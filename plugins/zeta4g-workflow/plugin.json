@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "zeta4g-workflow",
+  "version": "0.1.0-alpha.1",
+  "description": "Prepare and resume project handoffs in Codex using verified development context and optional Zeta4G memory.",
+  "author": { "name": "zeta4lab" },
+  "repository": "https://github.com/zeta4lab/zeta4g-plugins",
+  "license": "Apache-2.0",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Zeta4G Workflow",
+        "shortDescription": "Resume development work",
+        "longDescription": "Check the current Git state, summarize verified progress and identify the next step. Use a connected Zeta4G project when explicitly authorized.",
+        "developerName": "zeta4lab",
+        "category": "Developer Tools",
+        "defaultPrompt": [
+          "Prepare a handoff for this repository without saving it.",
+          "Compare my handoff with the current working tree."
+        ]
+      }
+    }
+  }
+}

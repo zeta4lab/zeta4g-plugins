@@ -1,0 +1,13 @@
+# Local credentials and development state
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.log
+.codex/
+.local/
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store

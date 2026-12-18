@@ -1,0 +1,12 @@
+{
+  "name": "zeta4g",
+  "interface": { "displayName": "Zeta4G" },
+  "plugins": [
+    {
+      "name": "zeta4g-workflow",
+      "source": { "source": "local", "path": "./plugins/zeta4g-workflow" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}
