@@ -1,0 +1,97 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" SessionStart",
+            "timeout": 12,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" UserPromptSubmit",
+            "timeout": 6,
+            "additionalContextLimit": 8000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" PreToolUse",
+            "timeout": 3
+          }
+        ],
+        "matcher": "^mcp__my[-_]zeta4g__.*$"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" PostToolUse",
+            "timeout": 10,
+            "additionalContextLimit": 8000
+          }
+        ],
+        "matcher": "^(Bash|apply_patch|mcp__my[-_]zeta4g__.*)$"
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" PreCompact",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" Stop",
+            "timeout": 4
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" Interrupt",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" SessionEnd",
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}

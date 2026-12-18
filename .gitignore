@@ -11,3 +11,9 @@
 __pycache__/
 *.py[cod]
 .DS_Store
+*.pk8
+license-v2/
+registration.json
+lease.json
+policy.json
+memory.json

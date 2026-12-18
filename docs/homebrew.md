@@ -1,12 +1,8 @@
 # Install Zeta4G Base with Homebrew
 
-Choose the path that fits your setup.
-
-| Goal | Where to start |
-| --- | --- |
-| Draft or review a handoff in the current chat | Install only the [Codex plugin](../README.md). |
-| Use an existing authorized memory service | Skip Base installation and [configure your connection](#connect-to-your-own-memory-service). |
-| Run Base on your own machine | Follow the steps below on the machine you control. |
+Zeta4G Workflow requires a running Zeta4G Base database and a memory-only MCP
+bridge on this computer. Install and register Base once. For an existing
+installation, [check its status](#existing-installation) and keep its data.
 
 ## Install on a new machine
 
@@ -41,8 +37,22 @@ z4g setup
 z4g setup --status
 ```
 
-Complete the email verification in the same terminal. Keep the sign-in link,
-registration and installation key private. Do not paste them into a chat.
+Homebrew installs the binaries. The interactive `z4g setup` step obtains
+the signed license required to run Base.
+
+1. Choose the currency, review the terms and the transfer notice, and continue
+   only if you agree.
+2. Enter your email and paste the sign-in link into the same terminal.
+3. After verification, the CLI stores the signed lease in
+   `$ZETA4G_HOME/license-v2/lease.json`. Its installation key is
+   `$ZETA4G_HOME/license-v2/install.pk8`. Keep both files and the login link
+   private. No manual download or upload to Codex is required.
+4. Verify the cached lease with `z4g setup --status` before starting Base.
+   The running server refreshes it. See the [registration guide](https://github.com/zeta4lab/homebrew-tap#register-and-manage-base)
+   for the trial, account and renewal terms.
+
+Registration and renewal contact the licensing service. The plugin never
+handles your sign-in link, license or installation key.
 
 ### Existing installation
 
@@ -52,6 +62,11 @@ Check your configured data directory and registration before changing anything.
 brew list --versions zeta4g
 z4g setup --status
 ```
+
+The status check above applies to v2 enrollment. If your server uses an
+explicit registration file or an older registration, verify it through the
+existing server setup. Preserve the original key and registration. Do not
+enroll again to fix a missing file.
 
 Keep the data directory and installation key. Before upgrading, back up the
 data and stop the service using its existing service manager. Follow the
@@ -74,26 +89,4 @@ memory-only bridge. Check `zeta4g-mcp --help` for `--memory-init`,
 when existing graph constraints could conflict. Start with read access.
 Running the bridge without a memory policy can expose general graph tools.
 
-## Connect to your own memory service
-
-The plugin has no default host, proxy or account. An existing approved Codex
-connection can be used as-is. Otherwise, for an operator-provided HTTPS
-memory endpoint, have your secret manager supply `Z4_MEMORY_TOKEN` to the
-Codex process. Set `Z4_MEMORY_URL` to your own approved full HTTPS URL ending
-in `/mcp`. Never put credentials in the URL or include them in Git.
-
-If the Zeta4G CLI is installed, check access with `z4g memory projects`.
-Stop if the expected project is missing. Verify the URL and token belong to
-the same environment before making a request.
-
-To register a new connection in Codex, choose an unused name. The example
-below writes to your Codex configuration. Check `codex mcp list` first.
-
-```sh
-codex mcp add my-zeta4g --url "${Z4_MEMORY_URL:?Set your approved HTTPS memory URL}" --bearer-token-env-var Z4_MEMORY_TOKEN
-```
-
-Start a new Codex session with the token available. Ask for a read-only check
-of the authorized project before requesting a save. Use a separate credential
-and connection for each trust boundary. The server must enforce these grants.
-If you no longer need this example connection, use `codex mcp remove my-zeta4g`.
+Continue to [local memory setup and connection verification](connections.md#local-base-and-stdio).

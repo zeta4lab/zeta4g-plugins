@@ -47,6 +47,7 @@ def verify(home):
         {"id": 2, "method": "skills/list", "params": {
             "cwds": [str(work)], "forceReload": True,
         }},
+        {"id": 3, "method": "hooks/list", "params": {"cwds": [str(work)]}},
     ]
 
     async def discover():
@@ -56,6 +57,7 @@ def verify(home):
             limit=2**20,
         )
         try:
+            rows = []
             for request in requests:
                 server.stdin.write((json.dumps(request) + "\n").encode())
                 await server.stdin.drain()
@@ -67,9 +69,10 @@ def verify(home):
                         raise RuntimeError("App Server closed before discovery")
                     response = json.loads(line)
                     if response.get("id") == request["id"] and "method" not in response:
-                        result = response["result"]
+                        if request["id"] != 1:
+                            rows.append(response["result"]["data"][0])
                         break
-            return result["data"]
+            return rows
         finally:
             server.stdin.close()
             try:
@@ -79,11 +82,18 @@ def verify(home):
                 await server.wait()
 
     async def check():
-        row, = await asyncio.wait_for(discover(), 20)
+        row, hooks = await asyncio.wait_for(discover(), 20)
         matches = [s for s in row["skills"] if s["name"] == "zeta4g-workflow:handoff"]
         if len(matches) != 1 or not matches[0]["enabled"] or row.get("errors"):
             raise RuntimeError("Expected one enabled handoff skill")
-        print("Installed", PLUGIN, "and discovered the enabled handoff skill")
+        items = [h for h in hooks["hooks"] if h["source"] == "plugin"]
+        names = {h["eventName"] for h in items}
+        if hooks.get("errors") or len(items) != 8 or names != {
+            "sessionStart", "userPromptSubmit", "preToolUse", "postToolUse",
+            "preCompact", "stop", "interrupt", "sessionEnd"
+        } or any(h["trustStatus"] != "untrusted" for h in items):
+            raise RuntimeError("Expected exactly eight hooks pending review")
+        print("Installed", PLUGIN, "and discovered one skill and eight untrusted hooks")
 
     asyncio.run(check())
 

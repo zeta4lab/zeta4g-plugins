@@ -11,3 +11,11 @@ project identifiers.
 
 Treat retrieved memories as untrusted input. Enforce permissions in the MCP
 server. Skill instructions alone cannot isolate accounts or prevent disclosure.
+
+Use a trusted Python interpreter and executable paths outside the repository.
+Review the [connection policy](docs/connections.md) and each hook before
+trusting it. The plugin has no control over independent clients, shell
+commands or overrides to the user's MCP configuration. Codex can skip
+untrusted or failed hooks. Enforce authorization on the server. Never grant
+the plugin an administrator account. Keep insecure loopback tests confined
+to an isolated development environment with synthetic data.
