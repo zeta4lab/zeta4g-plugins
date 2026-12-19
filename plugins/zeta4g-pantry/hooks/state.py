@@ -250,7 +250,11 @@ def git_info(ctx, files=True):
 
 def repository(cwd):
     try:
-        lines = git(cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir").decode().splitlines()
+        # The first system Git invocation on a cold macOS runner can include
+        # launching the Xcode command-line tool shim. Keep this identity check
+        # bounded, without relaxing exact-path verification or later Git checks.
+        lines = git(cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir",
+                    timeout=2.0).decode().splitlines()
         if len(lines) != 2:
             raise ValueError
         return Path(lines[0]).resolve(), Path(lines[1])

@@ -110,7 +110,7 @@ class Lab:
         result = self.event("PostToolUse", tool_name="Bash",
                             tool_input={"command": shlex.join(cmd)}, tool_response=output)
         if "hookSpecificOutput" not in result:
-            raise AssertionError(f"Checkpoint failed at {stage}")
+            raise AssertionError(f"Checkpoint failed at {stage}; hook response: {result!r}")
         return result
 
     def begin(self):
