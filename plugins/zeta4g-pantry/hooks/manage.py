@@ -1,10 +1,12 @@
 """Set up or diagnose Pantry from a checkout. Never print connection values."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import memory
@@ -16,6 +18,8 @@ def binding(policy):
     ctx = Binding(Path.cwd(), policy)
     if not ctx.enabled:
         raise SystemExit("No matching checkout. Check the exact root and worktree_of setting.")
+    if ctx.auto and urlsplit(ctx.url).path == "/oauth/mcp":
+        raise SystemExit("OAuth uses Codex manual sessions; disable automatic_sessions for this binding.")
     try:
         server, _ = memory.connection(ctx)
     except memory.ERRORS:
@@ -30,6 +34,13 @@ def binding(policy):
             if not memory.approved(server, op):
                 raise SystemExit(f"Automatic mode needs an explicit approval for {op}.")
     return ctx
+
+
+def transport_name(url, bridge):
+    if bridge:
+        return "local bridge"
+    return ("remote HTTPS (Codex OAuth)" if urlsplit(url).path == "/oauth/mcp"
+            else "remote HTTPS (bearer environment)")
 
 
 def setup(args):
@@ -68,7 +79,7 @@ def setup(args):
 
     proposed = proposal()
     print(f"Project {args.project} | {args.mode} | manual sessions | "
-          f"{'local bridge' if 'bridge' in entry else 'remote HTTPS'}")
+          f"{transport_name(entry['url'], 'bridge' in entry)}")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing the checkout and connection.")
         return
@@ -83,8 +94,16 @@ def doctor(args):
     if not os.path.lexists(POLICY):
         raise SystemExit("No Pantry policy. Use the setup skill for this checkout.")
     ctx = binding(read_json(POLICY))
+    transport = ("stdio" if ctx.bridge else
+                 "oauth" if urlsplit(ctx.url).path == "/oauth/mcp" else "bearer")
+    if args.json:
+        print(json.dumps({"configuration": "matched", "project": ctx.project,
+                          "requested_access": ctx.mode, "transport": transport,
+                          "automatic_sessions": ctx.auto, "live_mcp": "not_checked"},
+                         sort_keys=True))
+        return
     print(f"Policy and my-zeta4g configuration match | project {ctx.project} | {ctx.mode} | "
-          f"{'automatic' if ctx.auto else 'manual'} | {'local bridge' if ctx.bridge else 'remote HTTPS'}")
+          f"{'automatic' if ctx.auto else 'manual'} | {transport_name(ctx.url, ctx.bridge)}")
     if args.server:
         if not ctx.bridge:
             raise SystemExit("Run Base checks on the server host for a remote connection.")
@@ -116,7 +135,9 @@ def main():
     register.add_argument("--apply", action="store_true", help="Add the reviewed root to the policy.")
     register.set_defaults(run=setup)
     check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
-    check.add_argument("--server", action="store_true", help="Also run the local z4g checks.")
+    output = check.add_mutually_exclusive_group()
+    output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")
+    output.add_argument("--json", action="store_true", help="Print local status JSON, without secrets.")
     check.set_defaults(run=doctor)
     args = parser.parse_args()
     os.umask(0o077)

@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**GitHub preview · `0.3.0-beta.1`** · Codex CLI · Git · Python 3.11+
+**GitHub preview · `0.3.0-beta.2`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](docs/testing.md)
 for what has run. This checkout is under development.
 
@@ -44,7 +44,11 @@ codex plugin add zeta4g-pantry@zeta4g
 
 Once your chosen GitHub branch contains this package, you can use
 `codex plugin marketplace add zeta4lab/zeta4g-plugins` in place of the first
-command for the default branch. Use one source named `zeta4g` per profile.
+command for the default branch. Use one source named `zeta4g` per profile. If a development copy such as
+`zeta4g-local` is also installed, leave only the intended Pantry copy enabled.
+The source name does not decide where memory is stored. Keep any pending
+handoff in the old copy until it is reconciled; switching the enabled copy
+does not migrate local checkpoints.
 To try a disposable install first, run `python3 -B tests/install.py`.
 [See the expected output and removal steps](docs/demo.md).
 

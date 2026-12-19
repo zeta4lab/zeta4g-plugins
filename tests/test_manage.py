@@ -91,6 +91,33 @@ class ManageTests(unittest.TestCase):
         lab.manage(*SETUP, "--apply", success=False)
         self.assertFalse(lab.policy.exists())
 
+    def test_native_oauth_is_manual_and_passes_no_credentials_to_hooks(self):
+        lab = self.lab
+        native = ('[mcp_servers.my-zeta4g]\n'
+                  'url = "https://memory.example.invalid/oauth/mcp"\n')
+        lab.config.write_text(native)
+        self.assertIn("Codex OAuth", lab.manage(*SETUP, "--mode", "write"))
+        lab.manage(*SETUP, "--mode", "write", "--apply")
+        self.assertIn("manual | remote HTTPS (Codex OAuth)", lab.manage("doctor"))
+        raw = lab.manage("doctor", "--json")
+        self.assertEqual(json.loads(raw), {
+            "configuration": "matched", "project": "alpha", "requested_access": "write",
+            "transport": "oauth", "automatic_sessions": False, "live_mcp": "not_checked"})
+        self.assertNotIn("memory.example.invalid", raw)
+        lab.manage("doctor", "--server", "--json", success=False)
+        for suffix in ('bearer_token_env_var = "Z4_MEMORY_TOKEN"\n',
+                       'http_headers = {}\n', 'oauth_client_secret = "dummy"\n'):
+            lab.config.write_text(native + suffix)
+            self.assertNotIn("dummy", lab.manage("doctor", success=False))
+        lab.config.write_text(native.replace("https:", "http:"))
+        lab.manage("doctor", success=False)
+        lab.config.write_text(native)
+        policy = json.loads(lab.policy.read_text())
+        policy["repositories"][str(lab.repo)]["automatic_sessions"] = True
+        lab.policy.write_text(json.dumps(policy))
+        self.assertIn("OAuth uses Codex manual sessions", lab.manage("doctor", success=False))
+        self.assertFalse(lab.data.exists())
+
     def test_bridge_permissions_and_project_grants(self):
         lab = self.lab
         bridge, policy = self.local()

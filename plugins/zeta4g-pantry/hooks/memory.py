@@ -24,6 +24,7 @@ READ_ARGS = {
     "memory_search": FILTERS | {"query", "include_history"},
     "memory_get": {"project", "id", "history"},
     "memory_stats": {"project"},
+    "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
 WRITE = {
     "memory_session_start",
@@ -135,10 +136,20 @@ def connection(ctx):
                        "ZETA4G_MCP_WORKLOAD_CERT_REF", "ZETA4G_MCP_WORKLOAD_KEY_REF"}
         if set(server.get("env", {})) - allowed_env:
             raise PermissionError
-    elif (url.path != "/mcp" or server.get("url") != ctx.url
-          or server.get("bearer_token_env_var") != TOKEN
-          or any(key in server for key in ("http_headers", "env_http_headers", "command"))):
-        raise PermissionError
+    else:
+        if server.get("url") != ctx.url or any(
+            key in server for key in ("http_headers", "env_http_headers", "command")
+        ):
+            raise PermissionError
+        if url.path == "/oauth/mcp":
+            # Native Codex owns OAuth discovery, consent and refresh. Hooks never
+            # read its credentials or use the direct HTTP client for this route.
+            if (url.scheme != "https" or ctx.auto or any(
+                key in server for key in ("bearer_token_env_var", "oauth_client_secret")
+            )):
+                raise PermissionError
+        elif url.path != "/mcp" or server.get("bearer_token_env_var") != TOKEN:
+            raise PermissionError
     return server, url
 
 
@@ -329,6 +340,11 @@ def confirm_closure(ctx, d):
 def valid_read(tool, args):
     if set(args) - READ_ARGS[tool]:
         return False
+    if tool == "memory_by_pr":
+        number = args.get("pr_number")
+        if (type(number) is not int or not 1 <= number <= (1 << 53) - 1
+                or args.get("shared_only") is not False):
+            return False
     if tool == "memory_get" and not MEM_ID.fullmatch(args.get("id", "")):
         return False
     if "session_id" in args and not SESSION.fullmatch(args["session_id"]):
@@ -354,7 +370,7 @@ def valid_read(tool, args):
 def allowed(ctx, d, tool, args):
     if not ctx.project or not isinstance(args, dict) or (tool not in READ_ARGS and tool not in WRITE):
         return False
-    connection(ctx)
+    _, url = connection(ctx)
     if tool == "memory_projects":
         return not args
     if args.get("project") != ctx.project or args.get("shared", False) is not False:
@@ -378,6 +394,8 @@ def allowed(ctx, d, tool, args):
             and args.get("summary") in PUBLIC_SUMMARY.values()
             and not set(args) - {"project", "agent", "session_id", "summary"}
         )
+    if url.path == "/oauth/mcp" and mem.get("oauth_write") is not True:
+        return False
     if not re.fullmatch("[a-zA-Z0-9._-]{1,120}", args.get("request_id", "")):
         return False
     if tool == "memory_session_start":
@@ -436,6 +454,12 @@ def observe(ctx, d, tool, args, response):
             if not isinstance(obj.get("projects"), list) or ctx.project not in obj["projects"]:
                 raise PermissionError
             mem["access"] = True
+            if urlsplit(ctx.url).path == "/oauth/mcp":
+                access = obj.get("project_access")
+                rows = [row for row in access if isinstance(row, dict)
+                        and row.get("project") == ctx.project] if isinstance(access, list) else []
+                mem["oauth_write"] = (len(rows) == 1 and rows[0].get("role") == "write"
+                                      and rows[0].get("write_consent_required") is False)
         elif tool == "memory_context":
             if not mem.get("access") or not isinstance(obj.get("memories"), list):
                 raise PermissionError
@@ -472,6 +496,7 @@ def observe(ctx, d, tool, args, response):
         require_readback(d)
         if tool == "memory_projects":
             mem.pop("access", None)
+            mem.pop("oauth_write", None)
 
 
 def close_record(client, ctx, d):
@@ -612,6 +637,7 @@ def start(ctx, d):
         mem.setdefault("request", start_key())
     if not ctx.auto:
         mem.pop("access", None)
+        mem.pop("oauth_write", None)
         mem["health"] = "manual"
         return describe(ctx, d)
     ctx.save(d)

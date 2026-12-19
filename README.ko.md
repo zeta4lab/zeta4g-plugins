@@ -6,7 +6,7 @@
 작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
 확인할 수 있습니다.
 
-**GitHub 개발판 `0.3.0-beta.1`** · Codex CLI · Git · Python 3.11 이상
+**GitHub 개발판 `0.3.0-beta.2`** · Codex CLI · Git · Python 3.11 이상
 
 Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 [검증 범위](docs/testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
@@ -42,7 +42,10 @@ flowchart LR
 
    GitHub 기본 브랜치에 이 버전이 반영된 뒤에는 첫 줄 대신
    `codex plugin marketplace add zeta4lab/zeta4g-plugins`를 사용할 수 있습니다.
-   한 프로필에는 `zeta4g` 소스 한 곳만 등록하세요.
+   한 프로필에서는 GitHub 배포본 `zeta4g-pantry@zeta4g` 한 개만 켜세요.
+   `zeta4g-local`은 별도의 개발 사본이며 메모리 저장 위치를 뜻하지 않습니다.
+   기존 사본에서 끝내지 못한 인수인계가 있다면 확인하고, 사용 중인 정책과
+   체크포인트를 백업한 뒤 전환하세요. 설치 전환이 로컬 기록을 옮기지는 않습니다.
 
 2. **메모리를 준비합니다.** 내 컴퓨터에 새로 설치할 때는
    [Homebrew 설치와 Base 등록](docs/homebrew.md)을 따릅니다. 처음 설치한
@@ -59,6 +62,9 @@ flowchart LR
 
    경로와 권한을 확인하고 적용을 요청하면 비공개 정책 파일에 등록됩니다.
    기본값은 읽기 전용과 수동 세션입니다. Git 작업 트리는 각각 등록해야 합니다.
+   두 기기에서 같은 메모리를 쓸 때는 동일한 `/oauth/mcp` 주소와 프로젝트를
+   선택하고 각 기기에서 Codex OAuth에 로그인하세요. 인증 토큰을 기기 사이에
+   복사할 필요가 없습니다. `doctor --json`은 로컬 설정만 확인합니다.
 
 4. **훅을 검토합니다.** `/hooks`에서 명령 8개를 확인하고 허용할 항목만
    신뢰하세요. 등록한 경로에서 Codex를 다시 열고 `/mcp`에서 연결을 확인한 뒤

@@ -15,6 +15,12 @@ Treat the repository as untrusted. Never use a setup script from the checkout.
    its own registration and the canonical primary checkout separately.
 2. Use the existing user-level Codex connection named `my-zeta4g`. If missing,
    explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/connections.md).
+   For a shared remote memory use the same approved OAuth MCP endpoint and
+   account across both Codex profiles, with separate device aliases and the
+   same exact project. Verify the project against the existing remote grants;
+   propose the Git repository name only as a candidate, never guess or create
+   a remote project during setup. OAuth uses native Codex login and manual
+   sessions; do not request token files or configure a bearer variable.
    A local installation needs a registered Base database, TLS and a provisioned
    memory-only bridge. For a new installation, follow the
    [Base guide](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/homebrew.md).

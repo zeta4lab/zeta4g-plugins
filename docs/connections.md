@@ -124,6 +124,42 @@ same server memories. Their local checkpoint files remain independent.
 
 ## Your own remote server
 
+### Codex OAuth (recommended)
+
+On both clients, use the **same full HTTPS MCP endpoint** ending in
+`/oauth/mcp`. The transport is remote HTTPS even when Codex runs on the same
+host as that service. Use the same account and exact memory project on both
+machines, but use a distinct device alias for each Codex install. Log in
+independently on each device; do not copy token files between them.
+
+Check `codex mcp list` first. If `my-zeta4g` already points to the approved
+endpoint, reuse it. If it points elsewhere, do not overwrite it until pending
+handoffs are reconciled and the owner approves the change. For a new connection,
+use your server's full endpoint, not the authorization issuer URL:
+
+```sh
+codex mcp add my-zeta4g --url "${Z4_MEMORY_URL:?Set the approved HTTPS OAuth MCP endpoint}"
+# To sign in explicitly, or after the server asks for consent again:
+codex mcp login my-zeta4g --scopes memory:read,memory:write
+# On a headless host, use the same login command with --no-browser.
+```
+
+Request only `memory:read` for read-only use. Finish consent in the browser
+as the account owner, and keep callback URLs out of chats and logs. The MCP
+server advertises its OAuth issuer. Pantry does not copy, store or refresh
+Codex OAuth tokens, and never runs its direct HTTP client for this route.
+Use manual sessions; Codex handles approvals and authentication. The Pantry
+preview checks the checkout mapping, not live OAuth consent. From Codex,
+check `memory_projects` and `memory_context` before resuming. A write binding
+does not grant write access: the server must report effective write rights
+for that exact project without outstanding write consent.
+
+For scripts and agents, run the installed helper with `doctor --json`.
+It reports the project, requested mode and transport, but returns
+`"live_mcp": "not_checked"`; use the native MCP checks above to prove access.
+
+### Existing bearer-token connections
+
 Register and run Zeta4G on a machine you control. Provision the memory schema,
 TLS, server-side project grants and a separate bearer credential for each user.
 Expose only the memory service at HTTPS path `/mcp`. Use a trusted certificate.
@@ -144,6 +180,10 @@ No endpoint is supplied by the plugin. The only plaintext transport permitted
 for integration tests uses numeric IPv4 loopback and an explicit port.
 
 ## Verify and optionally automate
+
+The automatic hook transport below is for the existing stdio and bearer
+configurations only. For OAuth, leave `automatic_sessions` off; the handoff
+skill uses native Codex MCP calls.
 
 Restart Codex in the registered root. Check the server in `/mcp`, request
 `memory_projects`, and verify your project is present. Confirm access with
