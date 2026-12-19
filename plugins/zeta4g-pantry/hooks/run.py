@@ -6,7 +6,7 @@ import sys
 
 if __name__ == "__main__":
     event, = sys.argv[1:]
-    policy = Path.home() / ".config/zeta4g-workflow/policy.json"
+    policy = Path.home() / ".config/zeta4g-pantry/policy.json"
     if not os.path.lexists(policy):
         sys.exit(0)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -17,9 +17,9 @@ if __name__ == "__main__":
             print(json.dumps({"hookSpecificOutput": {
                 "hookEventName": event,
                 "permissionDecision": "deny",
-                "permissionDecisionReason": "Zeta4G Workflow could not check the policy.",
+                "permissionDecisionReason": "Zeta4G Pantry could not check the policy.",
             }}))
         else:
-            print(json.dumps({"systemMessage": "Zeta4G Workflow runtime unavailable."}))
+            print(json.dumps({"systemMessage": "Zeta4G Pantry runtime unavailable."}))
     else:
         main(event)

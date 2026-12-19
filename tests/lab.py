@@ -5,25 +5,26 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 import tempfile
 import uuid
 
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins/zeta4g-workflow"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins/zeta4g-pantry"
 TOOLS = "mcp__my-zeta4g__"
 
 
 class Lab:
     def __init__(self, plugin=PLUGIN):
-        self.temp = tempfile.TemporaryDirectory(prefix="workflow lab ")
+        self.temp = tempfile.TemporaryDirectory(prefix="pantry lab ")
         self.home = Path(self.temp.name).resolve()
         self.plugin = plugin
         self.data = self.home / "data"
         self.repo = self.home / "checkout"
         self.sid = str(uuid.uuid4())
         self.turn = str(uuid.uuid4())
-        self.policy = self.home / ".config/zeta4g-workflow/policy.json"
+        self.policy = self.home / ".config/zeta4g-pantry/policy.json"
         self.config = self.home / ".codex/config.toml"
-        self.policy.parent.mkdir(parents=True)
+        self.policy.parent.mkdir(parents=True, mode=0o700)
         self.config.parent.mkdir()
         self.env = dict(HOME=str(self.home), CODEX_HOME=str(self.config.parent),
                         PLUGIN_ROOT=str(plugin), PLUGIN_DATA=str(self.data),
@@ -38,6 +39,28 @@ class Lab:
 
     def close(self):
         self.temp.cleanup()
+
+    def synthetic_bridge(self):
+        binary = self.home / "zeta4g-mcp"
+        fixture = Path(__file__).with_name("bridge_fixture.py").read_text()
+        binary.write_text(f"#!{sys.executable} -I\n" + fixture)
+        binary.chmod(0o700)
+        policy = self.home / "memory.json"
+        policy.write_text(json.dumps(dict(subject="testing", projects=["alpha"], role="write")))
+        policy.chmod(0o600)
+        return dict(bridge=str(binary), memory_policy=str(policy), url="http://127.0.0.1:9966")
+
+    def manage(self, *args, cwd=None, success=True):
+        env = dict(self.env)
+        for key in ("PLUGIN_ROOT", "PLUGIN_DATA"):
+            env.pop(key, None)
+        command = ["python3", "-I", "-B", str(self.plugin / "hooks/manage.py"), *args]
+        proc = subprocess.run(command, cwd=cwd or self.repo, text=True, capture_output=True,
+                              env=env, timeout=8, stdin=subprocess.DEVNULL)
+        output = proc.stdout + proc.stderr
+        if (proc.returncode == 0) != success or "Traceback" in output:
+            raise AssertionError(f"Unexpected configuration result: {output}")
+        return output
 
     def configure(self, url=None, token=None, mode="write", auto=True, **entry):
         if url is None:
@@ -66,7 +89,7 @@ class Lab:
     def event(self, name, *, cwd=None, sid=None, **kwargs):
         cwd = cwd or self.repo
         event = dict(hook_event_name=name, session_id=sid or self.sid,
-                     cwd=str(cwd), turn_id=self.turn, **kwargs)
+                     cwd=str(cwd), turn_id=kwargs.pop("turn_id", self.turn), **kwargs)
         command = self.hooks[name][0]["hooks"][0]
         proc = subprocess.run(["/bin/sh", "-c", command["command"]], env=self.env, cwd=cwd,
                               input=json.dumps(event), capture_output=True, text=True,
@@ -81,7 +104,7 @@ class Lab:
 
     def checkpoint(self, stage, **kwargs):
         cmd = ["python3", "-I", "-B", str(self.plugin / "hooks/checkpoint.py"),
-               json.dumps(dict(stage=stage, **kwargs))]
+               json.dumps(dict(stage=stage, **kwargs), ensure_ascii=False)]
         output = subprocess.check_output(cmd, text=True, cwd=self.repo, stderr=subprocess.PIPE,
                                          env=dict(self.env, CODEX_THREAD_ID=self.sid))
         result = self.event("PostToolUse", tool_name="Bash",

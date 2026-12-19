@@ -4,16 +4,41 @@ Use one connection named `my-zeta4g` per Codex profile. Check `codex mcp list`
 before changing anything. Reserve the normalized name `my_zeta4g` as well.
 Do not configure a second server with that alias. Use a separate OS account or isolated environment
 for unrelated personal and organizational data. Never put credentials, keys,
-registration files or a real workflow policy in the repository.
+registration files or a real Pantry policy in the repository.
 
 ## Local Base and stdio
 
 Finish [Base registration and startup](homebrew.md). Use a dedicated memory
-database. The database administrator must provision the agent-memory ontology,
-the MCP service identity and TLS trust before use. Check the schema with
-`zeta4g-mcp --memory-schema`. Run `zeta4g-mcp --memory-init` once with the
-configured database URL and workload credentials, before setting any listener
-or policy options. This creates constraints. Back up existing data first.
+database. Provision the MCP service identity and TLS trust before use.
+
+### First-time administrator setup
+
+For a **new, empty** database, register the agent-memory ontology before
+initializing constraints and the search index. The schema POST replaces an
+existing ontology with the same name. Back up existing installations and
+follow the server's migration procedure for older data.
+
+Run in a private directory outside the project. Supply the production database
+URL in `ZETA4G_MCP_SERVER_URL`, its CA certificate path in `DATABASE_CA` and
+the path to a private file containing the administrator's authorization header
+in `ADMIN_HEADER`. Keep the file out of Codex and the MCP workload. The
+administrator runs the first two commands after setting the umask.
+
+```sh
+umask 077
+zeta4g-mcp --memory-schema > agent-memory.json
+curl --fail --cacert "${DATABASE_CA:?Set the CA path}" \
+  --header "@${ADMIN_HEADER:?Set the private header path}" \
+  --header 'Content-Type: application/json' --data-binary @agent-memory.json \
+  "${ZETA4G_MCP_SERVER_URL:?Set the HTTPS database URL}/api/ontology"
+```
+
+After the POST succeeds, run `zeta4g-mcp --memory-init` as the provisioned
+MCP workload with the same server URL and its TLS environment from the example
+below. Leave MCP listener and memory policy settings unset during initialization.
+Keep administrator privileges out of the plugin and service identity.
+
+### Configure the bridge
 
 Use a private directory outside the checkout. Replace the examples with your
 own absolute paths, project and server settings. Set each JSON file to mode
@@ -21,7 +46,7 @@ own absolute paths, project and server settings. Set each JSON file to mode
 
 ```sh
 umask 077
-mkdir -p "$HOME/.config/zeta4g-workflow"
+mkdir -p "$HOME/.config/zeta4g-pantry"
 command -v zeta4g-mcp
 ```
 
@@ -54,9 +79,15 @@ ZETA4G_MCP_WORKLOAD_KEY_REF = "file:/absolute/private/mcp.key"
 
 The database certificate must cover the loopback IP. Keep the private key
 accessible only to the service identity. Do not set an MCP listener port.
-The following file is the plugin's separate, user-owned
-`~/.config/zeta4g-workflow/policy.json`. Use the canonical Git root and the
-same executable, URL and bridge policy as above.
+
+### Bind a checkout
+
+The [setup skill](../plugins/zeta4g-pantry/skills/setup/SKILL.md) can preview
+and add a root from the connection above. See the [terminal demo](demo.md).
+It defaults to read-only access. For manual configuration, the following
+example shows an explicitly authorized **write** binding in the separate
+user-owned `~/.config/zeta4g-pantry/policy.json`. Use the canonical Git root
+and the same executable, URL and bridge policy as above.
 
 ```json
 {
@@ -79,6 +110,17 @@ same executable, URL and bridge policy as above.
 Use non-identifying labels. Project and device names start with a lowercase
 letter and contain up to 49 lowercase letters, digits, hyphens or underscores.
 Use a unique device alias per identity. Modes are `read` and `write`.
+Changing a local bridge's subject isolates its checkpoints even at the same
+policy path. A remote identity is opaque to the plugin. Change the device
+alias or use a different OS profile when the remote account changes.
+
+**Linked Git worktrees** require a separate entry under the linked root
+with `"worktree_of": "/absolute/path/to/primary"`. From the linked checkout
+add `--worktree-of "/absolute/path/to/primary"` to both setup commands.
+Pantry checks the Git directory, common directory and reverse link. Neither
+the primary root nor a surrounding directory grants access to another tree.
+Two roots explicitly bound to the same project and identity can recall the
+same server memories. Their local checkpoint files remain independent.
 
 ## Your own remote server
 
@@ -95,7 +137,8 @@ a URL, command argument, policy or chat. Register the connection once.
 codex mcp add my-zeta4g --url "${Z4_MEMORY_URL:?Set your own HTTPS memory URL}" --bearer-token-env-var Z4_MEMORY_TOKEN
 ```
 
-In the workflow policy above, omit `bridge` and `memory_policy` and set
+Use the [setup skill](demo.md) or, in the Pantry policy above, omit
+`bridge` and `memory_policy` and set
 `url` to that same full HTTPS endpoint. This selects the remote transport.
 No endpoint is supplied by the plugin. The only plaintext transport permitted
 for integration tests uses numeric IPv4 loopback and an explicit port.
@@ -104,7 +147,9 @@ for integration tests uses numeric IPv4 loopback and an explicit port.
 
 Restart Codex in the registered root. Check the server in `/mcp`, request
 `memory_projects`, and verify your project is present. Confirm access with
-`memory_context` using `shared=false`. If unavailable, check permissions,
+`memory_context` using `shared=false`. This excludes cross-project recall.
+Check the scope and status with `memory_get` before treating a same-project
+result as personal. If unavailable, check permissions,
 the project mapping and the database before retrying. Do not change identities
 to bypass a denial.
 

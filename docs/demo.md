@@ -1,0 +1,92 @@
+# Try Zeta4G Pantry in a disposable Codex profile
+
+[한국어 안내](../README.ko.md) · [English guide](../README.md)
+
+## 내 설정을 그대로 두고 설치해 보기
+
+Git, Python 3.11 이상과 Codex CLI가 있는 환경에서 이 저장소의 최상위 폴더로
+이동해 아래 명령을 실행하세요. 별도 데이터베이스나 계정 없이 확인할 수 있습니다.
+
+```sh
+python3 -B tests/install.py
+```
+
+The [demo](../tests/install.py) copies the package and marketplace into a
+temporary directory, sets a fresh HOME and CODEX_HOME, and runs the installed
+Codex CLI. It asks the local App Server for the skill and hook lists. It
+does not trust hooks or make a model request.
+
+아래는 Linux ARM64와 Codex CLI 0.179.0에서 실행한 결과입니다.
+
+```text
+Installed zeta4g-pantry@zeta4g 0.3.0-beta.1
+Discovered setup, doctor, status and handoff with 8 hooks awaiting review
+Checked the installed helpers in an isolated checkout
+Checked reinstall and a simulated version update
+Removed the plugin and marketplace from the test profile
+```
+
+마지막 두 줄은 임시 복사본에 시험용 버전을 적용하고 제거한 결과입니다.
+실제 계정에 설치하거나 훅을 승인하지 않습니다. 설정 도구와 훅 명령은 별도의
+임시 저장소에서 가상 설정으로 실행합니다. 메모리 서버에 접속하지 않습니다.
+
+## Install in your own profile
+
+Use one set of commands in the [installation guide](../README.md#install-the-github-preview).
+Then configure the [memory connection](connections.md). From the **target Git
+checkout** ask Codex to run the Pantry setup skill. You can also run the
+same helper yourself. Set `PANTRY_ROOT` to the absolute installed plugin
+directory shown as `installedPath` by `codex plugin add zeta4g-pantry@zeta4g --json`.
+Inspect the helper first. Keep the current directory in the target checkout.
+
+```sh
+python3 -I -B "${PANTRY_ROOT:?Set the installed plugin directory}/hooks/manage.py" setup --label Example --project alpha --device workstation
+```
+
+This example uses a user-configured HTTPS connection. The preview reads
+local files and prints a summary.
+
+```text
+Project alpha | read | manual sessions | remote HTTPS
+Preview only. Repeat with --apply after reviewing the checkout and connection.
+```
+
+Review the checkout, project and access first. Substitute the values you
+approved in both commands. Add `--mode write` only if the service grants
+write access and you want to save handoffs.
+
+```sh
+python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup --label Example --project alpha --device workstation --apply
+python3 -I -B "$PANTRY_ROOT/hooks/manage.py" doctor
+```
+
+The helper writes the new entry to `~/.config/zeta4g-pantry/policy.json`.
+It leaves other roots, connection settings, approvals and hook trust alone.
+Review `/hooks`, restart Codex and check `/mcp`. Ask for the active project
+and the last personal decision. A configuration match alone cannot confirm
+service availability.
+
+## Update or remove
+
+For a GitHub marketplace refresh the snapshot and install the reviewed version.
+For a local marketplace, switch the checkout to the reviewed version first and
+use just the second command. Check hook trust again after updates.
+
+```sh
+codex plugin marketplace upgrade zeta4g
+codex plugin add zeta4g-pantry@zeta4g
+```
+
+To remove Pantry, first review outstanding saves and manual session closures.
+After removal, remove the marketplace only if you no longer use it.
+
+```sh
+codex plugin remove zeta4g-pantry@zeta4g
+codex plugin marketplace remove zeta4g
+```
+
+삭제 전에는 미확인 저장과 종료 대기 목록을 확인하세요. 삭제 후에도 사용자가
+등록한 MCP 연결은 별도로 관리됩니다. 연결을 계속 쓸지 검토하고 필요하면
+Codex 설정에서 해제하세요. 훅이 꺼지면 Pantry의 경로 확인도 작동하지 않습니다.
+개인 정책 파일, 로컬 체크포인트, 서버 기억과 Base 등록 자료는 각각 별개입니다.
+서버 데이터와 등록 키를 삭제할 필요는 없습니다.

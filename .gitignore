@@ -6,6 +6,7 @@
 *.p12
 *.log
 .codex/
+.codex-attachments/
 .local/
 .venv/
 __pycache__/

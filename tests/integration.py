@@ -1,4 +1,4 @@
-"""Opt-in end-to-end check using only an ephemeral loopback Base and Codex home."""
+"""Disposable Codex App Server with a synthetic stdio peer or an opt-in loopback Base."""
 import http.client
 import json
 import shutil
@@ -15,7 +15,7 @@ sys.path.insert(0, str(PLUGIN / "hooks"))
 from transport import Stdio  # noqa: E402
 
 
-class LiveMemory(unittest.TestCase):
+class CodexMemory(unittest.TestCase):
     def setUp(self):
         self.lab = Lab()
         self.addCleanup(self.lab.close)
@@ -54,16 +54,22 @@ class LiveMemory(unittest.TestCase):
     def test_stdio(self):
         self.round_trip(True)
 
+    def test_simulated_stdio(self):
+        self.round_trip(True, simulated=True)
+
     def test_loopback_http(self):
         self.round_trip(False)
 
     def test_https(self):
         self.round_trip(False, tls=True)
 
-    def round_trip(self, stdio, tls=False):
+    def round_trip(self, stdio, tls=False, simulated=False):
         lab = self.lab
         with ExitStack() as stack:
-            url, token = stack.enter_context(memory_server(stdio))
+            if simulated:
+                url, token = lab.synthetic_bridge(), "unused"
+            else:
+                url, token = stack.enter_context(memory_server(stdio))
             if tls:
                 url, ca = stack.enter_context(tls_endpoint(urlsplit(url).port, lab.home))
                 lab.env.update(SSL_CERT_FILE=ca, CODEX_CA_CERTIFICATE=ca)
@@ -102,6 +108,13 @@ class LiveMemory(unittest.TestCase):
                 mid = call("memory_save", **data)["id"]
                 self.assertEqual(call("memory_save", **data)["id"], mid)
                 self.assertIn("hookSpecificOutput", pre("memory_save", dict(data, request_id="new")))
+                lab.event("Interrupt")
+                lab.turn = str(uuid.uuid4())
+                resumed = lab.event("SessionStart", source="resume")
+                self.assertIn(mid, json.dumps(resumed))
+                self.assertEqual(lab.state()["memory"]["id"], session)
+                self.assertNotIn("verified", lab.state()["memory"])
+                lab.begin()
                 recalled = call("memory_search", project="alpha", query="exact", shared=False)
                 self.assertEqual([m["id"] for m in recalled["memories"]], [mid])
                 detail = call("memory_get", project="alpha", id=mid)

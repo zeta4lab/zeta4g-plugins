@@ -1,0 +1,130 @@
+"""Set up or diagnose Pantry from a checkout. Never print connection values."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import memory
+from state import (Binding, HOME, POLICY, atomic, lock, private_dir, read_json,
+                   repository, trusted_executable)
+
+
+def binding(policy):
+    ctx = Binding(Path.cwd(), policy)
+    if not ctx.enabled:
+        raise SystemExit("No matching checkout. Check the exact root and worktree_of setting.")
+    try:
+        server, _ = memory.connection(ctx)
+    except memory.ERRORS:
+        raise SystemExit("Check my-zeta4g in config.toml, the endpoint, bridge and project grants.")
+    if ctx.codex:
+        try:
+            trusted_executable(ctx.codex, ctx.root, "codex")
+        except memory.ERRORS:
+            raise SystemExit("Check title_cli or disable automatic titles.")
+    if ctx.auto:
+        for op in memory.automatic_tools(ctx.mode):
+            if not memory.approved(server, op):
+                raise SystemExit(f"Automatic mode needs an explicit approval for {op}.")
+    return ctx
+
+
+def setup(args):
+    root, _ = repository(Path.cwd())
+    if not root:
+        raise SystemExit("Start in the Git checkout to register.")
+    if POLICY.is_relative_to(root):
+        raise SystemExit("Keep the Pantry policy outside the checkout.")
+    try:
+        server = memory.configured_server()
+    except memory.ERRORS:
+        raise SystemExit("Configure one my-zeta4g server in the user Codex config first.")
+    entry = dict(label=args.label, project=args.project, device=args.device,
+                 mode=args.mode, automatic_sessions=False)
+    if args.worktree_of:
+        entry["worktree_of"] = str(Path(args.worktree_of).resolve(strict=True))
+    if "command" in server:
+        argv = server.get("args", [])
+        if len(argv) != 4 or argv[0::2] != ["--server-url", "--memory-policy"]:
+            raise SystemExit("Use the documented production stdio bridge arguments.")
+        entry.update(bridge=server["command"], url=argv[1], memory_policy=argv[3])
+    else:
+        entry["url"] = server["url"]
+    if not entry["url"].startswith("https://"):
+        raise SystemExit("Setup requires HTTPS, including for a local database.")
+
+    def proposal():
+        config = (read_json(POLICY) if os.path.lexists(POLICY)
+                  else {"version": 1, "repositories": {}})
+        entries = config["repositories"]
+        if str(root) in entries:
+            raise SystemExit("This root already has a policy. Run doctor or edit it privately.")
+        entries[str(root)] = entry
+        binding(config)
+        return config
+
+    proposed = proposal()
+    print(f"Project {args.project} | {args.mode} | manual sessions | "
+          f"{'local bridge' if 'bridge' in entry else 'remote HTTPS'}")
+    if not args.apply:
+        print("Preview only. Repeat with --apply after reviewing the checkout and connection.")
+        return
+    with lock(private_dir(POLICY.parent)):
+        if proposal() != proposed:
+            raise SystemExit("Policy changed during setup. Preview again.")
+        atomic(POLICY, proposed)
+    print("Added this checkout to the private Pantry policy. Review /hooks and restart Codex.")
+
+
+def doctor(args):
+    if not os.path.lexists(POLICY):
+        raise SystemExit("No Pantry policy. Use the setup skill for this checkout.")
+    ctx = binding(read_json(POLICY))
+    print(f"Policy and my-zeta4g configuration match | project {ctx.project} | {ctx.mode} | "
+          f"{'automatic' if ctx.auto else 'manual'} | {'local bridge' if ctx.bridge else 'remote HTTPS'}")
+    if args.server:
+        if not ctx.bridge:
+            raise SystemExit("Run Base checks on the server host for a remote connection.")
+        try:
+            executable = trusted_executable(shutil.which("z4g"), ctx.root, "z4g")
+        except memory.ERRORS:
+            raise SystemExit("Use a trusted z4g installation outside the checkout.")
+        failed = False
+        for command in (["setup", "--status"], ["server", "doctor"]):
+            result = subprocess.run([executable, *command], cwd=HOME,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=30, check=False)
+            failed |= result.returncode != 0
+            print("z4g", *command, "failed" if result.returncode else "passed")
+        if failed:
+            raise SystemExit("Review failed checks privately. Do not re-enroll an existing installation.")
+    print("Check /hooks trust and /mcp separately. No MCP connection was tested.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    register = commands.add_parser("setup", help="Preview a new checkout binding.")
+    register.add_argument("--label", required=True)
+    register.add_argument("--project", required=True)
+    register.add_argument("--device", required=True)
+    register.add_argument("--mode", choices=("read", "write"), default="read")
+    register.add_argument("--worktree-of", help="Primary checkout for a Git linked worktree.")
+    register.add_argument("--apply", action="store_true", help="Add the reviewed root to the policy.")
+    register.set_defaults(run=setup)
+    check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
+    check.add_argument("--server", action="store_true", help="Also run the local z4g checks.")
+    check.set_defaults(run=doctor)
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        args.run(args)
+    except memory.ERRORS:
+        raise SystemExit("Invalid checkout, private settings or command. Review local permissions and input.")
+
+
+if __name__ == "__main__":
+    main()

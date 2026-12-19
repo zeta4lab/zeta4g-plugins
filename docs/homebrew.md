@@ -1,8 +1,9 @@
 # Install Zeta4G Base with Homebrew
 
-Zeta4G Workflow requires a running Zeta4G Base database and a memory-only MCP
-bridge on this computer. Install and register Base once. For an existing
-installation, [check its status](#existing-installation) and keep its data.
+For a local Pantry setup, run Zeta4G Base and its memory-only MCP bridge on
+this computer. Install and register Base once. For an existing installation,
+[check its status](#existing-installation) and keep its data. If you manage
+a server elsewhere, use the [HTTPS guide](connections.md#your-own-remote-server).
 
 ## Install on a new machine
 
@@ -61,6 +62,7 @@ Check your configured data directory and registration before changing anything.
 ```sh
 brew list --versions zeta4g
 z4g setup --status
+z4g server doctor
 ```
 
 The status check above applies to v2 enrollment. If your server uses an

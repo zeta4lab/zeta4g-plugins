@@ -19,3 +19,11 @@ commands or overrides to the user's MCP configuration. Codex can skip
 untrusted or failed hooks. Enforce authorization on the server. Never grant
 the plugin an administrator account. Keep insecure loopback tests confined
 to an isolated development environment with synthetic data.
+
+Keep `my-zeta4g` exclusive to the approved configuration. Do not override it
+in a project. Use private policy files outside the repository, a distinct
+subject for each bridge user and a separate device alias per remote identity.
+Trust the directories containing the Codex CLI, Node.js, Git, Python,
+`z4g` and the MCP bridge. Keep them outside project control. Only enable
+automatic sessions after reviewing their exact tool approvals. Always review
+the project and sanitized content before allowing a personal save.

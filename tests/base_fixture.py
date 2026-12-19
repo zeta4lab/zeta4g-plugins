@@ -54,13 +54,16 @@ def wait_for(proc, port, path, headers):
 
 @contextmanager
 def memory_server(stdio=False, *, on_ready=None):
-    license_file = Path(os.environ["ZETA4G_REGISTRATION_FILE"]).resolve(strict=True)
+    registration = os.environ.get("ZETA4G_REGISTRATION_FILE")
+    if not registration or not Path(registration).is_absolute() or not Path(registration).is_file():
+        raise RuntimeError("Set ZETA4G_REGISTRATION_FILE to an absolute offline test registration path.")
+    license_file = Path(registration).resolve(strict=True)
     server = shutil.which("zeta4gd")
     bridge = shutil.which("zeta4g-mcp")
     if not server or not bridge:
         raise RuntimeError("Install Zeta4G Base and its MCP bridge")
     with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
-        root = Path(directory)
+        root = Path(directory).resolve()
         http, bolt, grpc, mcp = ports(4)
         env = dict(HOME=directory, ZETA4G_HOME=str(root / "home"),
                    ZETA4G_REGISTRATION_FILE=str(license_file), RUST_LOG="warn",
@@ -81,6 +84,19 @@ def memory_server(stdio=False, *, on_ready=None):
                        str(root / "data"), "--log-dir", str(root / "logs")])
         wait_for(base, http, "/health", {})
         args = [bridge, *common, "--server-url", f"http://127.0.0.1:{http}"]
+        # Memory v2 requires administrator registration before --memory-init.
+        # The only target here is a new no-auth Base on test loopback.
+        schema = subprocess.check_output([*args, "--memory-schema"], env=env, cwd=root,
+                                         stderr=subprocess.DEVNULL, timeout=10)
+        if json.loads(schema).get("name") != "agent-memory":
+            raise RuntimeError("Unexpected memory ontology")
+        client = http.client.HTTPConnection("127.0.0.1", int(http), timeout=10)
+        try:
+            client.request("POST", "/api/ontology", schema, {"Content-Type": "application/json"})
+            if client.getresponse().status not in (200, 201):
+                raise RuntimeError("Could not register the test memory ontology")
+        finally:
+            client.close()
         subprocess.run([*args, "--memory-init"], env=env, timeout=20, check=True, **options)
         policy = root / "memory.json"
         policy.write_text(json.dumps(dict(subject="test-owner", agent="codex",

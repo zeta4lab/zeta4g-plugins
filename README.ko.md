@@ -1,0 +1,99 @@
+# Zeta4G Pantry
+
+[English](README.md) · [설치 시연](docs/demo.md) · [연결 설정](docs/connections.md) · [복구 절차](docs/lifecycle.md)
+
+오늘 내린 결정을 넣어 두고, 다음 작업 때 꺼내 쓰세요. Codex에서 어디까지
+작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
+확인할 수 있습니다.
+
+**GitHub 개발판 `0.3.0-beta.1`** · Codex CLI · Git · Python 3.11 이상
+
+Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
+[검증 범위](docs/testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
+관리하는 Zeta4G가 필요합니다. 플러그인에는 데이터베이스, 서비스 계정,
+기본 접속 주소나 라이선스 키가 들어 있지 않습니다.
+
+## 한 세션에서 다음 세션까지
+
+```mermaid
+flowchart LR
+    Start["1 · 세션 시작<br/>프로젝트 확인과 작업 재개"] --> Title["2 · 채팅 제목<br/>사용자가 정한 제목 보호"]
+    Title --> Work["3 · 개발 관리<br/>구현과 테스트, 변경 검토"]
+    Work <--> Context["4 · 컨텍스트 관리<br/>중단과 압축 후 복구"]
+    Work --> End["6 · 세션 마무리<br/>검증 결과와 다음 작업 정리"]
+    Memory[("5 · Zeta4G MCP<br/>프로젝트별 개인 기억")] -->|조회| Start
+    End -->|승인 후 저장하고 다시 확인| Memory
+```
+
+[훅 8개](docs/lifecycle.md)가 각 단계를 연결합니다. 채팅 제목 자동 지정과
+메모리 세션 자동 관리는 사용자가 켤 수 있습니다. 작업을 마쳤다고 대화를
+자동으로 닫지는 않습니다.
+
+## 처음 설치하기
+
+1. **플러그인을 설치합니다.** `plugins/zeta4g-pantry`가 있는 저장소의
+   최상위 폴더에서 실행하세요. 먼저 시험하려면 `python3 -B tests/install.py`로
+   임시 프로필에 설치해 볼 수 있습니다.
+
+   ```sh
+   codex plugin marketplace add "$PWD"
+   codex plugin add zeta4g-pantry@zeta4g
+   ```
+
+   GitHub 기본 브랜치에 이 버전이 반영된 뒤에는 첫 줄 대신
+   `codex plugin marketplace add zeta4lab/zeta4g-plugins`를 사용할 수 있습니다.
+   한 프로필에는 `zeta4g` 소스 한 곳만 등록하세요.
+
+2. **메모리를 준비합니다.** 내 컴퓨터에 새로 설치할 때는
+   [Homebrew 설치와 Base 등록](docs/homebrew.md)을 따릅니다. 처음 설치한
+   Base에서 `z4g setup`으로 등록하고 `z4g setup --status`로 확인한 뒤
+   데이터베이스와 메모리 서비스를 구성합니다. 직접 운영하는 원격 서버가
+   있다면 [HTTPS 연결](docs/connections.md#your-own-remote-server)을 선택할 수 있습니다.
+
+3. **Codex에 연결합니다.** [연결 예시](docs/connections.md)에 따라 사용자
+   설정에 메모리 전용 `my-zeta4g`를 한 개 등록합니다. 작업할 Git 저장소에서
+   Codex를 열고 아래처럼 요청하세요.
+
+   > Pantry로 이 저장소를 alpha 프로젝트에 연결할 설정을 미리 보여줘.
+   > 표시명은 Example, 기기 별칭은 workstation으로 하고 읽기만 허용해.
+
+   경로와 권한을 확인하고 적용을 요청하면 비공개 정책 파일에 등록됩니다.
+   기본값은 읽기 전용과 수동 세션입니다. Git 작업 트리는 각각 등록해야 합니다.
+
+4. **훅을 검토합니다.** `/hooks`에서 명령 8개를 확인하고 허용할 항목만
+   신뢰하세요. 등록한 경로에서 Codex를 다시 열고 `/mcp`에서 연결을 확인한 뒤
+   프로젝트 조회를 요청합니다.
+
+## 이렇게 써 보세요
+
+| 스킬 | 요청 예시 |
+| --- | --- |
+| `zeta4g-pantry:setup` | “이 작업 트리만 별도로 등록할 설정을 보여줘.” |
+| `zeta4g-pantry:doctor` | “서버에 접속하지 말고 설정이 맞는지 확인해 줘.” |
+| `zeta4g-pantry:status` | “확인이 덜 된 저장이나 종료 대기 중인 세션이 있어?” |
+| `zeta4g-pantry:handoff` | “지난번에 결정한 내용과 남은 테스트를 확인하고 이어서 작업해 줘.” |
+
+쓰기 권한이 있다면 저장할 프로젝트와 요약을 검토한 뒤 승인하세요.
+저장된 개인 기억의 내용과 프로젝트, 작성 에이전트, 원래 세션 연결까지
+다시 확인해야 저장 성공으로 처리합니다. 연결이 끊기면 로컬 기록으로
+작업을 복구할 수 있습니다. 세션 종료 요약은 프로젝트 구성원이 볼 수 있으므로
+구체적인 작업 내용을 넣지 않습니다.
+
+[목표부터 인수인계까지](plugins/zeta4g-pantry/skills/handoff/GOAL-CONTRACT.md)에서
+큰 목표를 세부 작업과 합격 기준으로 나누고, 같은 커밋의 검증 결과와 결정 이유를
+넘기는 방법을 설명합니다. PR 관계 조회에는 Base 1.1.0에서 확인한
+`memory_by_pr` 도구가 필요합니다.
+
+기존 Workflow 미리보기 사용자는 비공개 정책을 백업하고 진행 중인 메모리 저장을
+정리한 뒤, `zeta4g-workflow@zeta4g`를 제거하고 Pantry를 설치하세요.
+기존 `my-zeta4g` 연결은 유지하고 정확한 프로젝트·작업 트리와 새 훅을 다시 확인하세요.
+
+## 배포와 이용 조건
+
+이 베타는 GitHub에서 설치합니다.
+
+[라이선스](LICENSE)는 개인 사용과 직접 관리하는 인프라에서의 조직 내부
+사용을 허용합니다. 제3자에게 SaaS, 호스팅, 관리형 서비스나 클라우드 서비스로
+제공하려면 무료인 경우에도 별도의 서면 허가가 필요합니다. 기존
+[Apache-2.0](LICENSE-APACHE) 허가는 유지됩니다. 서버에는 별도 이용 조건이
+적용됩니다. [개인정보 처리](PRIVACY.md)와 [보안 안내](SECURITY.md)도 확인하세요.

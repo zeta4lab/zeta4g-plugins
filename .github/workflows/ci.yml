@@ -1,0 +1,50 @@
+name: Pantry checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Codex on ${{ matrix.os }} with Python ${{ matrix.python }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: "3.11"
+          - os: ubuntu-24.04-arm
+            python: "3.12"
+          - os: macos-15
+            python: "3.12"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Install test tools
+        run: |
+          python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
+          npm install --global --no-audit --no-fund @openai/codex@0.179.0
+          codex --version
+      - name: Check package, setup, worktrees and recovery
+        run: python3 -B -m unittest discover -s tests -v
+      - name: Check installation, discovery, update and removal
+        run: python3 -B tests/install.py
+      - name: Check title ownership with a disposable App Server
+        run: python3 -B tests/titles.py
+      - name: Exercise App Server tool calls with the synthetic stdio peer
+        run: python3 -B tests/integration.py CodexMemory.test_simulated_stdio
