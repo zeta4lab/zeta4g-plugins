@@ -1,46 +1,90 @@
 # Codex lifecycle and recovery
 
-The command hooks require Linux, Git, Python 3.11+ on a trusted PATH and
-a supported Codex CLI. The Homebrew formula has a wider platform range.
-Only Linux was tested for this preview. Use the [connection guide](connections.md)
-before enabling hooks. Review each installed command with `/hooks`. Avoid
-enabling another copy of these hooks for the same repository.
+Use Git at `/usr/bin/git`, Python 3.11+ on a trusted PATH and Codex CLI.
+See [verification](testing.md) for the Linux and Apple Silicon macOS test
+targets. Configure the [connection](connections.md), inspect the commands
+in `/hooks` and enable one copy of the hooks per repository.
 
 | Event | Action |
 | --- | --- |
-| SessionStart | Verify the exact root, collect Git status and recover a same-project checkpoint. In automatic mode, query Zeta4G and reuse or start the authorized session. |
-| UserPromptSubmit | Recognize development intent using a bounded vocabulary, prompt for checkpoints and respect custom titles. |
-| PreToolUse | Deny mismatched projects, sessions, writes outside personal scope and unsupported tools on the reserved connection. |
-| PostToolUse | Validate explicit checkpoints, track edits and verify saved content and session linkage. |
-| PreCompact | Snapshot the most recent checked summary, Git changes and verification flags. |
-| Stop | Request missing checks at most once per turn. Report blocked work and skip casual chat. |
-| Interrupt | Preserve progress and mark interrupted work for recovery. |
-| SessionEnd | Mark the session ended and clean temporary files without MCP calls. |
+| SessionStart | Check the exact root and recover a local checkpoint. In automatic mode, verify the project and reuse or start the authorized memory session. |
+| UserPromptSubmit | Recognize development requests with a limited vocabulary, prompt for checkpoints and respect user titles. |
+| PreToolUse | Check the reserved connection, project, session and personal write scope. Record a pending save before dispatch. |
+| PostToolUse | Validate explicit checkpoints, track edits and compare saved content with the original session. |
+| PreCompact | Snapshot the last progress summary, Git status and verification flags. |
+| Stop | Compare Git status with the reviewed state and request missing development checks at most once per turn. |
+| Interrupt | Preserve progress and outstanding save receipts for recovery. |
+| SessionEnd | Mark the session ended locally and clean temporary files without an MCP call. |
 
-Only normal Git checkouts with their own .git directory are eligible.
-Linked worktrees, symlinked Git directories and unregistered roots do not
-inherit parent access. With a policy in place, calls to the reserved
-`my-zeta4g` connection outside eligible roots are denied. Without a policy,
-the command hooks are inactive. Server permissions remain essential.
+A completed turn leaves the conversation open. The skill does not authorize
+a commit, push, deployment or conversation closure.
 
-Automatic titles are off by default. To opt in, set `title_cli` on a repository
-entry to the absolute path of your trusted Codex executable. Only a confirmed
-root thread in the same Codex home and working directory qualifies. A changed
-or pre-existing title is protected. If ownership cannot be verified, use
-`/rename` only for an untitled thread. The App Server does not provide an
-atomic conditional rename. Avoid simultaneous manual and automatic edits.
+## Checkout and title controls
 
-## Recovery
+The policy matches a canonical Git root. Linked worktrees require their own
+[explicit registration](connections.md#bind-a-checkout). With a policy in
+place, calls to the reserved `my-zeta4g` connection outside eligible roots
+are denied by the hook. Without a policy the hooks are inactive. Server
+permissions remain essential.
 
-A temporary checkpoint contains only structured progress supplied before the
-interruption and selected Git metadata. After a crash, compare the checkpoint
-with the working tree and Zeta4G before continuing. A missing SessionEnd is
-never inferred from age. With automatic sessions, the next eligible startup
-reconciles confirmed SessionEnd markers using fixed summaries. Manual sessions
-require an authorized end request. Switching the endpoint, project, device or
-mode isolates old state. Finish outstanding work before changing those values.
+Automatic titles are off by default. To opt in, set `title_cli` on the
+repository entry to the absolute path of your trusted Codex executable.
+Only a confirmed root thread in the same Codex home and working directory
+qualifies. Linux can use an owner-verified daemon socket. The stdio App
+Server also works without a daemon and is the path used on macOS.
+Pantry checks a title again before renaming. A changed or pre-existing title
+is protected. If ownership is uncertain, use `/rename` only for an untitled
+thread. The App Server has no atomic conditional rename, so avoid simultaneous edits.
 
-If recovery fails, inspect the binding and service availability. Do not resend
-a write with a new request ID. To stop the plugin, disable it in Codex and
-review the remaining MCP configuration separately. Existing server memories
-and license files remain under your control.
+## Resume or diagnose
+
+1. Ask the **status** skill for the project, last observed connection health,
+   pending save and ended manual sessions. It also lists up to two recent
+   unfinished checkpoints under the same binding. Another thread may still
+   be active. A fresh start cannot infer its end from age.
+2. If the project, device or access looks wrong, run **doctor**. It checks
+   local connection settings, bridge grants and explicit automatic approvals.
+   For a local Base check, `doctor --server` invokes `z4g setup --status`
+   and `z4g server doctor` without showing child output. It reports their
+   exit status. Inspect detailed diagnostics privately. It does not enroll,
+   renew, modify settings or verify MCP connectivity.
+3. Compare the checkpoint with the working tree. The hook keeps its restart
+   message within 8,000 UTF-8 bytes, shortening file lists and lower priority
+   fields in the displayed copy first. The stored note is unchanged.
+4. Check the actual service with `memory_projects` and `memory_context` for the
+   exact project with `shared=false`. Verify personal scope and active status
+   with `memory_get`. Let the **handoff** skill resume the task.
+
+## If a save was interrupted
+
+- **An ID was returned.** Read that record again and check the project,
+  authoring agent, personal scope, active status, title, type, content and
+  `IN_SESSION` link to the original session. A newer failed save invalidates
+  the earlier verification.
+- **The result is unknown.** Search the approved project and verify candidate
+  records. Retry only the same authorized input with its original request ID.
+  Pantry stores fingerprints, so it cannot reconstruct lost text. If the
+  original request is unavailable, report the unresolved write.
+- **The request was demonstrably never sent.** The handoff skill can clear
+  an attempt without an ID using `cancel-save` and a reason. This only changes
+  local state. A known ID still requires readback.
+
+After `finish`, another patch or a changed Git snapshot requires fresh
+review and tests. The snapshot includes HEAD, staged object IDs and metadata
+for dirty or untracked paths. Ignored files, submodule contents and changes
+that leave all observed metadata identical are outside this check. If Git
+cannot be checked safely, including repositories with executable clean or
+process filters, report the limitation and review manually.
+
+## When a session ends
+
+In automatic write mode the next eligible start can close explicitly ended
+sessions with fixed summaries. In manual mode ask **status** to list ended
+sessions, then explicitly authorize one ID. The skill checks the selected
+ID and fixed summary and confirms the response. It cannot infer permission
+to close the rest. Project members can see session summaries.
+
+Changing the endpoint, project, device, access mode, automation setting,
+worktree binding or local bridge subject isolates old state. Review pending
+work before making such changes. The [removal guide](demo.md#update-or-remove)
+explains where to review remaining settings.

@@ -16,6 +16,7 @@ import subprocess
 import time
 
 LIMIT = 2**20
+VERSION = json.loads((Path(__file__).resolve().parents[1] / "plugin.json").read_text())["version"]
 
 
 class RPCError(Exception):
@@ -56,7 +57,7 @@ class Client:
     def initialize(self):
         result = self.call(
             "initialize",
-            clientInfo={"name": "zeta4g_workflow", "title": "Zeta4G Workflow", "version": "1.0"},
+            clientInfo={"name": "zeta4g_pantry", "title": "Zeta4G Pantry", "version": VERSION},
         )
         self.notify("initialized")
         return result

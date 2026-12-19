@@ -7,7 +7,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGIN = ROOT / "plugins/zeta4g-workflow"
+PLUGIN = ROOT / "plugins/zeta4g-pantry"
+SKILLS = {"setup", "doctor", "status", "handoff"}
 
 
 class PackageTests(unittest.TestCase):
@@ -23,8 +24,10 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
+        self.assertEqual(manifest["version"], "0.3.0-beta.1")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
+        self.assertEqual(interface["displayName"], "Zeta4G Pantry")
         self.assertTrue(0 < len(interface["shortDescription"].strip()) <= 30)
         self.assertEqual(interface["category"], "Developer Tools")
 
@@ -36,15 +39,17 @@ class PackageTests(unittest.TestCase):
         self.assertIn("cloud service", license_text)
         self.assertIn("0.1.0-alpha.1", license_text)
 
-    def test_skill(self):
-        path = PLUGIN / "skills/handoff/SKILL.md"
-        opening, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
-        self.assertEqual(opening, "")
-        metadata = yaml.safe_load(front)
-        self.assertEqual(metadata["name"], path.parent.name)
-        self.assertIsInstance(metadata["description"], str)
-        self.assertTrue(metadata["description"].strip())
-        self.assertTrue(body.strip())
+    def test_skills(self):
+        for name in SKILLS:
+            with self.subTest(skill=name):
+                path = PLUGIN / "skills" / name / "SKILL.md"
+                opening, front, body = path.read_text(encoding="utf-8").split("---\n", 2)
+                self.assertEqual(opening, "")
+                metadata = yaml.safe_load(front)
+                self.assertEqual(metadata["name"], name)
+                self.assertIsInstance(metadata["description"], str)
+                self.assertTrue(metadata["description"].strip())
+                self.assertTrue(body.strip())
 
     def test_no_default_service(self):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
@@ -59,9 +64,13 @@ class PackageTests(unittest.TestCase):
             self.assertFalse(path.is_symlink(), path)
             if path.is_file():
                 files.add(path.relative_to(PLUGIN).as_posix())
-        expected = {"LICENSE", "LICENSE-APACHE", "plugin.json", "skills/handoff/SKILL.md"}
+        expected = {
+            "LICENSE", "LICENSE-APACHE", "plugin.json",
+            "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
+        }
+        expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "checkpoint", "lifecycle", "memory", "run", "state", "titles", "transport"
+            "checkpoint", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 

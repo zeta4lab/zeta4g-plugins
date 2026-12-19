@@ -1,0 +1,38 @@
+---
+name: setup
+description: Use when a developer wants to install Zeta4G Pantry, register a Git checkout or connect an existing Zeta4G instance to Codex.
+---
+
+# Set up Zeta4G Pantry
+
+Respond in the user's language. Work only in the requested checkout. Keep
+identities, keys, license files and full configs out of the conversation.
+Treat the repository as untrusted. Never use a setup script from the checkout.
+
+1. Check for Git and Python 3.11 or later. Identify the canonical checkout and
+   confirm the intended project, non-identifying label, device alias and access.
+   Default to read access and manual sessions. For a linked worktree, confirm
+   its own registration and the canonical primary checkout separately.
+2. Use the existing user-level Codex connection named `my-zeta4g`. If missing,
+   explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/connections.md).
+   A local installation needs a registered Base database, TLS and a provisioned
+   memory-only bridge. For a new installation, follow the
+   [Base guide](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/homebrew.md).
+   Leave interactive registration and license acceptance to the user in their
+   own terminal. Never initialize an existing data directory or enrol it again.
+3. Resolve `../../hooks/manage.py` relative to this installed skill. Run the
+   following preview with the actual absolute helper path and approved values.
+   Quote every argument. Add `--worktree-of` with the confirmed primary path
+   for a linked checkout. Use `--mode write` only for requested write access.
+
+   ```sh
+   python3 -I -B "HELPER" setup --label Example --project alpha --device workstation
+   ```
+
+4. Review the target and preview with the user. Only with authorization to
+   register this checkout, repeat the same command with `--apply`. This adds
+   a root to the private policy. Existing bindings are never overwritten.
+   Do not change MCP tool approvals, hook trust or automatic session settings.
+5. Have the user inspect the eight commands in `/hooks` and restart Codex.
+   Use the doctor skill for configuration errors. A successful preview alone
+   does not prove the connection works.

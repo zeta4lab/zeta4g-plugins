@@ -1,10 +1,12 @@
 """Rename only the root thread identified by a real hook. Never infer ownership of names."""
 
 import json
+import os
 from pathlib import Path
+import socket
 import subprocess
 import time
-from state import HOME, CODEX, ENV, digest
+from state import HOME, CODEX, ENV, digest, trusted_executable
 from checkpoint import title
 from transport import Unix, Stdio, RPCError
 
@@ -12,11 +14,14 @@ ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, 
 
 
 def connect(mode, left, executable):
+    # npm's Codex entry point uses /usr/bin/env node. Homebrew and CI
+    # install node beside the CLI rather than in /usr/bin.
+    env = dict(ENV, PATH=ENV["PATH"] + os.pathsep + str(executable.parent))
     if mode == "daemon":
         r = subprocess.run(
             [executable, "app-server", "daemon", "version"],
             cwd=HOME,
-            env=ENV,
+            env=env,
             timeout=min(left(), 1.3),
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -27,7 +32,7 @@ def connect(mode, left, executable):
         if socket_path.parent != CODEX / "app-server-control":
             raise RPCError
         return Unix(socket_path, left())
-    return Stdio([executable, "app-server", "--stdio"], left(), cwd=HOME, env=ENV)
+    return Stdio([executable, "app-server", "--stdio"], left(), cwd=HOME, env=env)
 
 
 def current(client, ctx):
@@ -52,7 +57,9 @@ def manage(ctx, d, requested, pivot=False):
     if t.get("status") == "protected":
         return "protected"
     wanted = f"[{ctx.label}] {title(requested)}"
-    if not ctx.codex or not Path(ctx.codex).is_absolute():
+    try:
+        executable = trusted_executable(ctx.codex, ctx.root, "codex")
+    except ERRORS:
         t["status"] = "manual"
         return "manual"
     deadline = time.monotonic() + 3.3
@@ -64,9 +71,10 @@ def manage(ctx, d, requested, pivot=False):
         return delta
 
     sent = False
-    for mode in ("daemon", "stdio"):
+    modes = ("daemon", "stdio") if hasattr(socket, "SO_PEERCRED") else ("stdio",)
+    for mode in modes:
         try:
-            with connect(mode, left, ctx.codex) as client:
+            with connect(mode, left, executable) as client:
                 info = client.initialize()
                 if info.get("codexHome") != str(CODEX):
                     raise RPCError

@@ -1,4 +1,4 @@
-"""Install the checkout in a disposable Codex home and check skill discovery."""
+"""Exercise a fresh install, update and removal in a disposable Codex profile."""
 
 import asyncio
 import json
@@ -7,10 +7,47 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from lab import Lab
 
 ROOT = Path(__file__).resolve().parents[1]
 CODEX = shutil.which("codex")
-PLUGIN = "zeta4g-workflow@zeta4g"
+PLUGIN = "zeta4g-pantry@zeta4g"
+
+
+def check_helpers(path):
+    """Use files installed in the cache, in a separate synthetic checkout."""
+    lab = Lab(plugin=path)
+    try:
+        lab.policy.unlink()
+        args = ("setup", "--label", "Example", "--project", "alpha", "--device", "workstation")
+        preview = lab.manage(*args)
+        if lab.policy.exists() or "Preview only" not in preview:
+            raise RuntimeError("Expected a read-only setup preview")
+        lab.manage(*args, "--apply")
+        if "remote HTTPS" not in lab.manage("doctor"):
+            raise RuntimeError("Installed doctor could not verify the synthetic policy")
+        lab.event("SessionStart", source="startup")
+        lab.begin()
+        status = lab.checkpoint("status")["hookSpecificOutput"]["additionalContext"]
+        if "project=alpha" not in status or lab.state()["note"]["goal"] != "Repair recall":
+            raise RuntimeError("Installed checkpoint and status helpers did not interact")
+    finally:
+        lab.close()
+
+
+def check_installed_contract(path, scratch):
+    """The installed skill must reach its helper and not treat a plan as proof."""
+    folder = path / "skills/handoff"
+    plan = (folder / "GOAL-CONTRACT.md").read_text().split("```json\n", 1)[1].split("\n```", 1)[0]
+    file = scratch / "contract.json"
+    file.write_text(plan)
+    result = subprocess.run(
+        [os.sys.executable, "-I", "-B", str(folder / "contract.py"), "plan",
+         str(file), "--require-complete"],
+        cwd=scratch, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
+    )
+    if result.returncode != 1 or json.loads(result.stdout)["completion_evidence_present"]:
+        raise RuntimeError("Installed contract did not hold the unverified goal open")
 
 
 def verify(home):
@@ -35,10 +72,23 @@ def verify(home):
         )
         return result.stdout
 
-    run("plugin", "marketplace", "add", str(ROOT), "--json")
-    installed = json.loads(run("plugin", "add", PLUGIN, "--json"))
-    if installed["pluginId"] != PLUGIN:
-        raise RuntimeError("Unexpected plugin identity")
+    source = home / "marketplace"
+    for package in (".agents/plugins", "plugins/zeta4g-pantry"):
+        shutil.copytree(ROOT / package, source / package)
+    manifest = source / "plugins/zeta4g-pantry/plugin.json"
+    metadata = json.loads(manifest.read_text())
+    run("plugin", "marketplace", "add", str(source), "--json")
+
+    def install():
+        installed = json.loads(run("plugin", "add", PLUGIN, "--json"))
+        path = Path(installed["installedPath"]).resolve()
+        if (installed["pluginId"] != PLUGIN or installed["version"] != metadata["version"]
+                or not path.is_relative_to(config) or json.loads((path / "plugin.json").read_text()) != metadata):
+            raise RuntimeError("Unexpected plugin identity, location or version")
+        return path
+
+    path = install()
+    print("Installed", PLUGIN, metadata["version"])
     requests = [
         {"id": 1, "method": "initialize", "params": {
             "clientInfo": {"name": "package_test", "version": "1.0.0"},
@@ -81,21 +131,48 @@ def verify(home):
                 server.kill()
                 await server.wait()
 
-    async def check():
+    async def check(present=True):
         row, hooks = await asyncio.wait_for(discover(), 20)
-        matches = [s for s in row["skills"] if s["name"] == "zeta4g-workflow:handoff"]
-        if len(matches) != 1 or not matches[0]["enabled"] or row.get("errors"):
-            raise RuntimeError("Expected one enabled handoff skill")
+        matches = [s for s in row["skills"] if s["name"].startswith("zeta4g-pantry:")]
         items = [h for h in hooks["hooks"] if h["source"] == "plugin"]
+        if row.get("errors") or hooks.get("errors"):
+            raise RuntimeError("Discovery returned errors")
+        if not present:
+            if matches or items:
+                raise RuntimeError("Removed plugin is still active")
+            return
+        expected = {"zeta4g-pantry:" + name for name in ("setup", "doctor", "status", "handoff")}
+        if (len(matches) != 4 or {s["name"] for s in matches} != expected
+                or not all(s["enabled"] for s in matches)):
+            raise RuntimeError("Expected four enabled Pantry skills")
         names = {h["eventName"] for h in items}
-        if hooks.get("errors") or len(items) != 8 or names != {
+        if len(items) != 8 or names != {
             "sessionStart", "userPromptSubmit", "preToolUse", "postToolUse",
             "preCompact", "stop", "interrupt", "sessionEnd"
         } or any(h["trustStatus"] != "untrusted" for h in items):
             raise RuntimeError("Expected exactly eight hooks pending review")
-        print("Installed", PLUGIN, "and discovered one skill and eight untrusted hooks")
 
     asyncio.run(check())
+    print("Discovered setup, doctor, status and handoff with 8 hooks awaiting review")
+    check_helpers(path)
+    check_installed_contract(path, scratch)
+    print("Checked the installed helpers in an isolated checkout")
+    if install() != path:
+        raise RuntimeError("Repeated installation changed the cache location")
+    # Simulate a newer version in the fixture only. No tag or release is created.
+    metadata["version"] = "99.0.0-fixture.1"
+    manifest.write_text(json.dumps(metadata))
+    upgraded = install()
+    asyncio.run(check())
+    if path == upgraded:
+        raise RuntimeError("Update did not use its own versioned cache")
+    print("Checked reinstall and a simulated version update")
+    removed = json.loads(run("plugin", "remove", PLUGIN, "--json"))
+    if removed["pluginId"] != PLUGIN or upgraded.exists():
+        raise RuntimeError("Plugin removal did not clear its active cache")
+    asyncio.run(check(False))
+    run("plugin", "marketplace", "remove", "zeta4g", "--json")
+    print("Removed the plugin and marketplace from the test profile")
 
 
 if __name__ == "__main__":

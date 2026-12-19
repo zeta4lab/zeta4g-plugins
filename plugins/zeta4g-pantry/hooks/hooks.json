@@ -88,7 +88,7 @@
           {
             "type": "command",
             "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" SessionEnd",
-            "timeout": 2
+            "timeout": 5
           }
         ]
       }

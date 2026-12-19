@@ -9,8 +9,10 @@ import sys
 import unicodedata
 
 MARK = "Z4CHECK1 "
-STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "chat")
+STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "chat",
+          "status", "close", "cancel-save")
 MEM_ID = re.compile(r"mem-[0-9a-f]{32}")
+SESSION = re.compile(r"ses-[0-9a-f]{32}")
 BAD = re.compile(
     r"(?i)(?:@|://|~[/\\]|/home/|/Users/|[A-Z]:\\|\.\.[/\\]|\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:= ]|"
     r"(?:암호|비밀번호|비밀키|인증키|토큰|주민번호|연락처|이메일|전화번호|성명)\s*[:=]|(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[bpar]-|eyJ)[\w.-]{7,}|"
@@ -69,6 +71,12 @@ def validate(d):
     if not isinstance(d, dict) or d.get("stage") not in STAGES:
         raise ValueError
     stage = d["stage"]
+    if stage == "close":
+        if set(d) != {"stage", "session_id"} or not SESSION.fullmatch(d["session_id"]):
+            raise ValueError
+        return d
+    if stage == "cancel-save" and set(d) != {"stage", "why"}:
+        raise ValueError
     if set(d) - (
         set(KEYS) | {"stage", "title", "files", "verification", "reviewed", "memory", "met"}
     ):
@@ -88,7 +96,7 @@ def validate(d):
         raise ValueError
     if stage == "progress" and "progress" not in d:
         raise ValueError
-    if stage in ("chat", "protect") and len(d) != 1:
+    if stage in ("chat", "protect", "status") and len(d) != 1:
         raise ValueError
     if stage == "blocked" and not all(k in d for k in ("reason", "next", "handoff")):
         raise ValueError

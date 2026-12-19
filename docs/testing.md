@@ -1,40 +1,67 @@
 # Verification
 
-Run from the checkout with Linux, Git, Python 3.11+, PyYAML and Codex CLI.
-Use a disposable environment for all server tests.
+## Local checks
+
+Use Python 3.11+, PyYAML, Git and Codex CLI. From the repository root run
 
 ```sh
 python3 -B -m unittest discover -s tests -v
 python3 -B tests/install.py
 python3 -B tests/titles.py
+python3 -B tests/integration.py CodexMemory.test_simulated_stdio
 ```
 
-The unit tests execute declared commands with synthetic event envelopes.
-The installation check asks Codex to install the checkout into a temporary
-profile and list skills and hooks. It leaves trust pending. The title check
-creates a disposable thread and uses official App Server calls.
+Run Python with `-B` to keep the plugin free of bytecode caches. Install
+PyYAML in a development environment if necessary. The plugin itself uses
+the standard library. These checks use temporary homes, synthetic settings
+and disposable repositories. They require no OpenAI account, Zeta4G license
+or model request.
+
+| Check | What it exercises |
+| --- | --- |
+| Package | Marketplace identity, version, licenses, four skill manifests, eight hook commands and the exact included files |
+| Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
+| Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
+| Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
+| Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
+| Installation | Actual Codex install, App Server discovery, repeat install, simulated update and removal in a temporary profile |
+| Title ownership | Actual App Server thread creation, managed rename and protection of a user-set title |
+| Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback and closure |
+
+The [CI workflow](../.github/workflows/ci.yml) runs these checks on Linux
+x86-64, Linux ARM64 and Apple Silicon macOS. It needs no repository secrets.
+A passing fixture test does not establish that a production server is available.
 
 ## Live Zeta4G integration
 
-This developer test requires `zeta4gd` and `zeta4g-mcp` on PATH and an
-existing valid offline test registration supplied by absolute path in
-`ZETA4G_REGISTRATION_FILE`. Use an isolated machine or network namespace.
-The Base fixture uses unauthenticated local-test mode on loopback, which
-other local processes could reach. Never point it at production data.
-Do not use a v2 lease as an offline registration file.
+This separate test needs `zeta4gd`, `zeta4g-mcp`, Codex CLI, OpenSSL and
+a valid **offline test registration** supplied by absolute path in
+`ZETA4G_REGISTRATION_FILE`. A v2 lease is not an offline registration.
+Use an isolated machine or network namespace. The test uses unauthenticated
+local-test mode on loopback, which other local processes could reach.
+Never point it at production data or commit a registration.
 
 ```sh
 python3 -B tests/integration.py
 ```
 
-The suite creates temporary data directories and a private Codex home.
-It exercises the real database, MCP bridge and App Server tool calls, then
-replays their inputs and results through the plugin commands. It covers
-session reuse, personal saves, idempotent retries, search, readback, closure,
-access failures and recovery. It does not need a model request. The test
-does not contact an external memory service or change your global hooks.
+The fixture starts a temporary Base, registers its agent-memory ontology,
+initializes the constraints and runs the real memory bridge. The suite
+passes tool calls through a temporary Codex App Server, then replays their
+inputs and responses through the plugin. It checks session reuse, idempotent
+saves, interruption before readback, search, verification, closure, read-only
+access and connection failures. No model call or external memory service is
+needed. A separate case adds an independent incident ontology.
 
-The HTTPS case also requires OpenSSL. It creates a temporary CA and a
-loopback TLS listener in front of the real memory bridge, verifies the
-certificate and exercises bearer authentication. The ontology case adds an
-independent incident model to the disposable Base server and reads it back.
+The HTTPS test uses a temporary CA and loopback TLS listener in front of the
+memory bridge. It checks certificate validation and bearer authentication.
+It does not exercise production workload certificates or registration renewal.
+
+## Before declaring a stable release
+
+- Run the CI matrix and the isolated live suite against the target Base build.
+- Try setup, hook trust, resume, a reviewed personal save, recovery and removal
+  in fresh Linux and Apple Silicon macOS profiles.
+- Verify the documented Homebrew paths, TLS and authentication on those hosts.
+- Review package contents, licensing and privacy. Keep the GitHub package and
+  the proposed OpenAI directory submission separate.

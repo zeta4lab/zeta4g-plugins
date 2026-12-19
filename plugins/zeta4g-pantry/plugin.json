@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "zeta4g-pantry",
+  "version": "0.3.0-beta.1",
+  "description": "Zeta4G Pantry helps you resume development in Codex with project memories, checkpoints and verified handoffs.",
+  "author": {
+    "name": "zeta4lab"
+  },
+  "repository": "https://github.com/zeta4lab/zeta4g-plugins",
+  "license": "LicenseRef-Zeta4G-Workflow-1.0",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Zeta4G Pantry",
+        "shortDescription": "Project memory for Codex",
+        "longDescription": "Pick up where you left off. Check your connection, recall past decisions and verify handoffs against your own Zeta4G installation. Requires a local Base installation or a remote instance you manage.",
+        "developerName": "zeta4lab",
+        "category": "Developer Tools",
+        "defaultPrompt": [
+          "Help me set up Zeta4G Pantry for this repository.",
+          "Check this repository’s Pantry configuration and pending handoffs.",
+          "Resume work from the last verified Zeta4G handoff."
+        ]
+      },
+      "hooks": "./hooks/hooks.json"
+    }
+  }
+}
