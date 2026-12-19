@@ -128,6 +128,46 @@ class HookTests(unittest.TestCase):
         self.assertIn("hookSpecificOutput", lab.event("PreToolUse",
                       tool_name=TOOLS + "memory_projects", tool_input={}))
 
+    def test_native_oauth_write_uses_effective_access_and_scopes_pr_reads(self):
+        lab = self.lab
+        lab.configure("https://memory.example.invalid/oauth/mcp", "unused", auto=False)
+        lab.config.write_text(lab.config.read_text().replace(
+            'bearer_token_env_var = "Z4_MEMORY_TOKEN"\n', ''))
+        lab.env.pop("Z4_MEMORY_TOKEN")
+        lab.event("SessionStart", source="startup")
+        lab.begin()
+        self.assertEqual(lab.state()["memory"]["health"], "manual")
+
+        def pre(op, **args):
+            return lab.event("PreToolUse", tool_name=TOOLS + op, tool_input=args)
+
+        def post(op, args, **result):
+            lab.event("PostToolUse", tool_name=TOOLS + op, tool_input=args,
+                      tool_response={"structuredContent": result})
+
+        def denied(result):
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+
+        exact = {"project": "alpha", "pr_number": 64, "shared_only": False}
+        self.assertEqual(pre("memory_by_pr", **exact), {})
+        for invalid in ({"project": "beta"}, {"pr_number": 0}, {"pr_number": True},
+                        {"shared_only": True}, {"limit": 51}, {"query": "not exact"}):
+            denied(pre("memory_by_pr", **(exact | invalid)))
+        denied(pre("memory_by_pr", project="alpha", pr_number=64))
+        req = {"project": "alpha", "agent": "codex", "device": "lab",
+               "request_id": lab.state()["memory"]["request"]}
+        context = {"project": "alpha", "shared": False}
+        for role, needs_consent in (("read", False), ("write", True), ("write", False)):
+            post("memory_projects", {}, projects=["alpha"], project_access=[
+                {"project": "alpha", "role": role, "write_consent_required": needs_consent}])
+            post("memory_context", context, memories=[])
+            if role == "write" and not needs_consent:
+                self.assertEqual(pre("memory_session_start", **req), {})
+            else:
+                denied(pre("memory_session_start", **req))
+        post("memory_projects", {}, projects=["alpha"])
+        denied(pre("memory_session_start", **req))
+
     def test_bad_checkpoint_or_workspace_is_not_success(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")

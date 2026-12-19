@@ -22,7 +22,9 @@ without the user's authorization.
    checkpoint for recovery and report that memory is unavailable.
 3. For an authorized write session use the supplied agent, device, project
    and start request ID with `memory_session_start`. Reuse an existing session
-   ID. Read-only connections must never start or write a memory session.
+   ID. On OAuth, require effective write access for this project from
+   `memory_projects`. Missing or pending write consent is not write access.
+   Read-only connections must never start or write a memory session.
    Use the doctor skill for setup failures and status for pending work.
 4. Use `memory_search` with `shared=false` and retrieve relevant records via
    `memory_get`. A project may also contain non-personal records even with
