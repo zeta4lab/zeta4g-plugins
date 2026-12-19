@@ -74,8 +74,12 @@ class CodexMemory(unittest.TestCase):
                 url, ca = stack.enter_context(tls_endpoint(urlsplit(url).port, lab.home))
                 lab.env.update(SSL_CERT_FILE=ca, CODEX_CA_CERTIFICATE=ca)
             lab.configure(url, token)
-            with Stdio([shutil.which("codex"), "app-server", "--stdio"], 55,
-                       cwd=lab.repo, env=lab.env) as rpc:
+            # This fixture exercises MCP plus the replayed hook inputs below.
+            # Plugin install/discovery have their own actual Codex test. An
+            # unrelated default marketplace clone can otherwise still write to
+            # this disposable profile as its TemporaryDirectory is removed.
+            command = [shutil.which("codex"), "--disable", "plugins", "app-server", "--stdio"]
+            with Stdio(command, 55, cwd=lab.repo, env=lab.env) as rpc:
                 rpc.initialize()
                 thread = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True)
                 lab.sid = thread["thread"]["id"]
