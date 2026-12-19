@@ -1,5 +1,6 @@
 """Replay Codex JSON events through the commands declared by the plugin."""
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 
 PLUGIN = Path(__file__).resolve().parents[1] / "plugins/zeta4g-pantry"
@@ -34,11 +36,24 @@ class Lab:
         self.hooks = json.loads((plugin / "hooks/hooks.json").read_text())["hooks"]
 
     def git_init(self, path):
-        subprocess.run(["git", "init", "-q", "-b", "main", str(path)],
-                       check=True, env=self.env)
+        # Use the same system Git as the hook. On macOS this initializes
+        # the command-line tool shim before the bounded identity read.
+        subprocess.run(["/usr/bin/git", "init", "-q", "-b", "main", str(path)],
+                       check=True, env=self.env, timeout=12)
 
     def close(self):
-        self.temp.cleanup()
+        # An App Server subprocess may still be winding down its temporary
+        # marketplace clone. Retry only a transient directory race, bounded;
+        # permissions, other errors and persistent leftovers remain failures.
+        pauses = (0.05, 0.10, 0.20, 0.40, 0.80)
+        for pause in (*pauses, None):
+            try:
+                self.temp.cleanup()
+                return
+            except OSError as exc:
+                if pause is None or exc.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+                    raise
+                time.sleep(pause)
 
     def synthetic_bridge(self):
         binary = self.home / "zeta4g-mcp"

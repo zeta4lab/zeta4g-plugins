@@ -16,6 +16,10 @@ class TitleTests(unittest.TestCase):
         self.addCleanup(lab.close)
         codex = shutil.which("codex")
         lab.configure(title_cli=codex)
+        # This exercises owned titles, not marketplace sync. The installation
+        # test still runs real marketplace discovery in its separate profile.
+        with lab.config.open("a") as config:
+            config.write("\n[features]\nplugins = false\n")
 
         def connect():
             return Stdio([codex, "app-server", "--stdio"], 15, cwd=lab.repo, env=lab.env)
