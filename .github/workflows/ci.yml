@@ -47,4 +47,4 @@ jobs:
       - name: Check title ownership with a disposable App Server
         run: python3 -B tests/titles.py
       - name: Exercise App Server tool calls with the synthetic stdio peer
-        run: python3 -B tests/integration.py CodexMemory.test_simulated_stdio
+        run: python3 -B tests/integration.py CodexMemory.test_simulated_stdio CodexMemory.test_shared_manual_stdio

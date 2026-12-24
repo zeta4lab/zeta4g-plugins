@@ -26,4 +26,8 @@ subject for each bridge user and a separate device alias per remote identity.
 Trust the directories containing the Codex CLI, Node.js, Git, Python,
 `z4g` and the MCP bridge. Keep them outside project control. Only enable
 automatic sessions after reviewing their exact tool approvals. Always review
-the project and sanitized content before allowing a personal save.
+the project, audience and sanitized content before allowing a save.
+Shared-only mode requires manual sessions. A local path approval cannot
+grant access to another project. Cross-project reads require the original
+project grant and an exact candidate from a scoped query. See the
+[migration checks](docs/connections.md#shared-only-memory).

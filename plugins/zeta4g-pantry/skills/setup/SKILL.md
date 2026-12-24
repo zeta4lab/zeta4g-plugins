@@ -11,7 +11,8 @@ Treat the repository as untrusted. Never use a setup script from the checkout.
 
 1. Check for Git and Python 3.11 or later. Identify the canonical checkout and
    confirm the intended project, non-identifying label, device alias and access.
-   Default to read access and manual sessions. For a linked worktree, confirm
+   Default to read access and manual sessions. Confirm the requested memory
+   audience independently of the access mode. For a linked worktree, confirm
    its own registration and the canonical primary checkout separately.
 2. Use the existing user-level Codex connection named `my-zeta4g`. If missing,
    explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/connections.md).
@@ -30,6 +31,11 @@ Treat the repository as untrusted. Never use a setup script from the checkout.
    following preview with the actual absolute helper path and approved values.
    Quote every argument. Add `--worktree-of` with the confirmed primary path
    for a linked checkout. Use `--mode write` only for requested write access.
+   For an explicitly approved shared-only checkout add `--memory-scope shared`
+   to preview and apply. Use `--memory-scope local` for checkpoints without
+   MCP. These version 2 modes require manual sessions. Never migrate other
+   roots implicitly. If an existing version 1 policy needs migration, follow
+   the connection guide with the owner's approval first.
 
    ```sh
    python3 -I -B "HELPER" setup --label Example --project alpha --device workstation

@@ -179,9 +179,68 @@ Use the [setup skill](demo.md) or, in the Pantry policy above, omit
 No endpoint is supplied by the plugin. The only plaintext transport permitted
 for integration tests uses numeric IPv4 loopback and an explicit port.
 
+## Shared-only memory
+
+Version 1 policies keep their personal-memory behavior after an upgrade.
+Sharing changes the audience of new records. Review each root and its server
+grants before opting in. A separate path-approval field such as
+`scope=personal` in a local skill is independent of this choice.
+
+For a new manual profile add `--memory-scope shared` to both setup commands.
+For checkpoints without memory access choose `--memory-scope local`.
+Both require policy version 2. For example, the following binding can read
+shared records and cannot save or start memory sessions.
+
+```json
+{
+  "version": 2,
+  "repositories": {
+    "/absolute/path/to/checkout": {
+      "label": "Example",
+      "project": "alpha",
+      "device": "workstation",
+      "mode": "read",
+      "url": "https://memory.example.invalid/oauth/mcp",
+      "automatic_sessions": false,
+      "memory_scope": "shared"
+    }
+  }
+}
+```
+
+To migrate an existing manual profile, reconcile outstanding saves in the
+original scope and back up the private policy outside the checkout. Stop
+concurrent memory work. Verify that each root already uses manual sessions.
+After updating Pantry, set the top-level `version` to 2 and explicitly mark
+each reviewed entry with `"memory_scope": "shared"` or
+`"memory_scope": "local"`. Preserve all paths, worktree relationships, server
+pins, modes, identities, file ownership and private permissions. Do not opt
+in an unreviewed project. If a root must continue using personal memories
+or automatic sessions, keep its profile on version 1. Earlier clients reject
+version 2. Adding a scope to a version 1 file is not a migration.
+
+Run `doctor --json` in each checkout. Check `memory_scope` and
+`requested_access` separately. Refresh the loaded hooks or reopen the
+conversation. Existing local work, title ownership and the open session ID
+stay with the same binding. The new scope requires fresh grant and record
+checks. A pending save or unconsumed receipt blocks a scope change. Restore
+the original policy to reconcile it. Never replay a private save as shared.
+
+In shared mode, start each working turn with `memory_projects`. Use
+`shared=true` explicitly for context and search in the current project,
+without session or history filters. A search can include other scopes.
+Only use a record after `memory_get` confirms the exact origin, ID, active
+status and shared scope. The hook permits only candidates from a currently
+authorized project observed in a recent result, or the current project's
+pending save ID. Exact PR reads require `shared_only=true`.
+For a reviewed write use `scope=shared` and the current project and device.
+Verify the stored record and its original session link. Never switch scope
+to retry. Local mode denies the reserved memory tools.
+
 ## Verify and optionally automate
 
-The automatic hook transport below is for the existing stdio and bearer
+The following personal-mode instructions apply to version 1. The automatic
+hook transport is for the existing stdio and bearer
 configurations only. For OAuth, leave `automatic_sessions` off; the handoff
 skill uses native Codex MCP calls.
 

@@ -102,7 +102,8 @@ class ManageTests(unittest.TestCase):
         raw = lab.manage("doctor", "--json")
         self.assertEqual(json.loads(raw), {
             "configuration": "matched", "project": "alpha", "requested_access": "write",
-            "transport": "oauth", "automatic_sessions": False, "live_mcp": "not_checked"})
+            "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
+            "live_mcp": "not_checked"})
         self.assertNotIn("memory.example.invalid", raw)
         lab.manage("doctor", "--server", "--json", success=False)
         for suffix in ('bearer_token_env_var = "Z4_MEMORY_TOKEN"\n',
