@@ -1,4 +1,4 @@
-"""Exercise manual shared-only bindings with real hook commands and synthetic MCP replies."""
+"""Common manual policy fixtures and shared-only tests with real hook commands."""
 
 import json
 import unittest
@@ -18,14 +18,16 @@ SAVE = dict(WRITE, session_id=SESSION, request_id="one-save", scope="shared",
 LINK = dict(relation="IN_SESSION", direction="out", target=SESSION)
 
 
-class SharedTests(unittest.TestCase):
+class ScopedCase(unittest.TestCase):
+    scope = "shared"
+
     def setUp(self):
         self.lab = lab = Lab()
         self.addCleanup(lab.close)
         lab.configure("https://memory.example.invalid/oauth/mcp", "unused", auto=False)
         lab.config.write_text('[mcp_servers.my-zeta4g]\nurl="https://memory.example.invalid/oauth/mcp"\n')
         lab.env.pop("Z4_MEMORY_TOKEN")
-        self.configure()
+        self.configure(self.scope)
 
     def configure(self, scope="shared", mode="write", auto=False, version=2):
         policy = json.loads(self.lab.policy.read_text())
@@ -47,6 +49,7 @@ class SharedTests(unittest.TestCase):
 
     def deny(self, tool, args):
         result = self.pre(tool, args)
+        self.assertIn("hookSpecificOutput", result, tool)
         self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny", tool)
 
     def call(self, tool, args, **output):
@@ -54,13 +57,13 @@ class SharedTests(unittest.TestCase):
         return self.lab.event("PostToolUse", tool_name=TOOLS + tool, tool_input=args,
                               tool_response={"structuredContent": output})
 
-    def projects(self, role="write", pending=False):
-        self.call("memory_projects", {}, projects=[PROJECT, "beta"], project_access=[
+    def projects(self, role="write", pending=False, mode=None):
+        return self.call("memory_projects", {}, mode=mode or self.scope, projects=[PROJECT, "beta"], project_access=[
             dict(project=PROJECT, role=role, write_consent_required=pending)])
 
     def access(self):
         self.projects()
-        self.call("memory_context", CONTEXT, memories=[])
+        self.call("memory_context", dict(project=PROJECT, shared=self.scope == "shared"), memories=[])
 
     def start(self):
         self.begin()
@@ -70,12 +73,15 @@ class SharedTests(unittest.TestCase):
 
     def readback(self, mid=MID, links=None, **changes):
         return self.call("memory_get", dict(project=PROJECT, id=mid),
-                         memory=dict(SAVE, id=mid, status="active") | changes,
+                         memory=dict(SAVE, id=mid, status="active", scope=self.scope) | changes,
                          links=[LINK] if links is None else links)
 
+
+class SharedTests(ScopedCase):
     def test_explicit_opt_in_no_downgrade_or_automatic_session(self):
         for scope, version, auto in (("shared", 1, False), (None, 2, False),
-                                    ("personal", 2, False), ("project", 2, False),
+                                    ("personal", 2, True), ("project", 2, False),
+                                    ("personal", 1, False), ("local", 2, True),
                                     ("shared", 2, True), ("shared", True, False)):
             with self.subTest(scope=scope, version=version, auto=auto):
                 self.configure(scope, version=version, auto=auto)
@@ -169,6 +175,72 @@ class SharedTests(unittest.TestCase):
         self.access()
         self.deny("memory_session_start", dict(WRITE, request_id="ignored"))
         self.deny("memory_save", SAVE)
+
+    def test_personal_connection_with_write_role_stops_before_context(self):
+        self.begin()
+        req = dict(WRITE, request_id=self.lab.state()["memory"]["request"])
+        reply = self.projects(mode="personal")
+        for message in (reply.get("systemMessage", ""),
+                        reply.get("hookSpecificOutput", {}).get("additionalContext", "")):
+            self.assertIn("mode=personal", message)
+            self.assertIn("mode=shared", message)
+        for tool, args in (("memory_context", CONTEXT),
+                           ("memory_search", dict(CONTEXT, query="design")),
+                           ("memory_by_pr", dict(project=PROJECT, pr_number=1, shared_only=True)),
+                           ("memory_session_start", req), ("memory_save", SAVE)):
+            self.deny(tool, args)
+        compact = self.lab.event("SessionStart", source="compact")
+        self.assertIn("mode=personal", compact["systemMessage"])
+        self.assertNotIn("Use start request_id", str(compact))
+        self.assertIn("mode=personal", self.lab.event("Stop", stop_hook_active=False)["systemMessage"])
+        self.assertEqual(self.lab.state()["outcome"], "blocked")
+        self.access()
+        self.assertEqual(self.pre("memory_session_start", req), {})
+
+    def test_missing_or_untrusted_mode_never_grants_shared_access(self):
+        self.configure(mode="read")
+        self.begin()
+        for fields in ({}, {"mode": None}, {"mode": True}, {"mode": ["shared"]},
+                       {"mode": "SHARED"}, {"mode": "unexpected-service-text"}):
+            with self.subTest(fields=fields):
+                self.projects()
+                reply = self.call("memory_projects", {}, projects=[PROJECT], **fields)
+                self.assertIn("mode=shared", reply.get("systemMessage", ""))
+                self.assertNotIn("unexpected-service-text", str(reply) + str(self.lab.state()))
+                self.deny("memory_context", CONTEXT)
+                self.assertNotIn("access", self.lab.state()["memory"])
+
+    def test_changed_mode_revokes_grants_and_preserves_pending_readback(self):
+        self.start()
+        self.call("memory_search", dict(CONTEXT, query="record"),
+                  memories=[dict(project="beta", id=OTHER)])
+        self.call("memory_save", SAVE, id=MID)
+        previous = self.lab.state()
+        self.projects(mode="personal")
+        blocked = self.lab.state()
+        for key in ("oauth_write", "project_write", "access", "origins", "candidates"):
+            self.assertNotIn(key, blocked["memory"])
+        self.assertEqual(previous["pending_save"], blocked["pending_save"])
+        self.assertEqual(blocked["memory"]["id"], SESSION)
+        self.deny("memory_get", dict(project="beta", id=OTHER))
+        self.deny("memory_get", dict(project=PROJECT, id=MID))
+        self.deny("memory_save", SAVE)
+        self.deny("memory_session_end", dict(project=PROJECT, agent="codex",
+                                             session_id=SESSION, summary="Work pending."))
+        self.access()
+        self.readback()
+        self.assertEqual(self.lab.state()["memory"]["verified"], MID)
+
+    def test_grants_from_a_client_without_a_mode_check_require_refresh(self):
+        self.start()
+        path, = self.lab.data.glob("sessions/*/" + self.lab.sid + "/state.json")
+        state = self.lab.state()
+        state["memory"].pop("server_mode", None)
+        path.write_text(json.dumps(state))
+        self.deny("memory_context", CONTEXT)
+        self.deny("memory_save", SAVE)
+        self.access()
+        self.assertEqual(self.pre("memory_save", SAVE), {})
 
     def test_save_and_retrieve_exact_session_proof(self):
         self.start()

@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.4`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.5`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](docs/testing.md)
 for what has run. This checkout is under development.
 
@@ -32,9 +32,13 @@ and automatic session management are opt-in. A handoff is verified only when
 the stored record matches its scope, content, project, agent and original
 session. If the service is unavailable, the local checkpoint helps you recover.
 
-Version 1 keeps personal storage. For manual checkouts you can opt in to
-[shared-only memory](docs/connections.md#shared-only-memory) or local
-checkpoints. An upgrade cannot change an existing record's audience.
+For manual sessions, [choose a scope per checkout](docs/connections.md#manual-memory-scopes).
+One person can use the same project on multiple devices with
+`--memory-scope personal`. Give each device its own alias and session.
+Use `shared` only for a separately approved audience, or `local` to keep
+checkpoints without MCP. Version 2 requires a matching server mode and
+current project access before recall or storage. Version 1 retains its
+existing behavior. An upgrade leaves existing records and permissions intact.
 
 ## Install the GitHub preview
 
@@ -75,7 +79,7 @@ to force a clean installation.
    [connection guide](docs/connections.md). Reserve this name for Pantry.
    Select a memory-only service with the minimum project grants you need.
 3. **Open the intended checkout in Codex.** Ask the setup skill to preview
-   your project, label and device alias. It defaults to read access and
+   your project, label, device alias and approved memory scope. It defaults to read access and
    manual sessions. Approve the exact root before applying. Register a linked
    Git worktree separately.
 4. **Inspect the eight commands in `/hooks`** and trust only those you accept.

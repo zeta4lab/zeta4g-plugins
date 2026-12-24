@@ -27,7 +27,10 @@ Trust the directories containing the Codex CLI, Node.js, Git, Python,
 `z4g` and the MCP bridge. Keep them outside project control. Only enable
 automatic sessions after reviewing their exact tool approvals. Always review
 the project, audience and sanitized content before allowing a save.
-Shared-only mode requires manual sessions. A local path approval cannot
-grant access to another project. Cross-project reads require the original
-project grant and an exact candidate from a scoped query. See the
-[migration checks](docs/connections.md#shared-only-memory).
+Version 2 requires manual sessions. For personal and shared checkouts,
+verify the account mode and project grant every turn. Use separate
+accounts for separate owners. A device alias and a local path approval
+cannot grant access to another project. Only shared mode permits reads
+from another authorized project, using an exact candidate from a scoped
+query. See the
+[migration checks](docs/connections.md#manual-memory-scopes).

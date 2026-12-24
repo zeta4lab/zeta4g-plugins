@@ -19,7 +19,7 @@ does not trust hooks or make a model request.
 아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 결과입니다.
 
 ```text
-Installed zeta4g-pantry@zeta4g 0.3.0-beta.4
+Installed zeta4g-pantry@zeta4g 0.3.0-beta.5
 Discovered setup, doctor, status and handoff with 8 hooks awaiting review
 Checked the installed helpers in an isolated checkout
 Checked reinstall and a simulated version update
@@ -40,14 +40,14 @@ directory shown as `installedPath` by `codex plugin add zeta4g-pantry@zeta4g --j
 Inspect the helper first. Keep the current directory in the target checkout.
 
 ```sh
-python3 -I -B "${PANTRY_ROOT:?Set the installed plugin directory}/hooks/manage.py" setup --label Example --project alpha --device workstation
+python3 -I -B "${PANTRY_ROOT:?Set the installed plugin directory}/hooks/manage.py" setup --label Example --project alpha --device workstation --memory-scope personal
 ```
 
-This example uses a user-configured HTTPS connection. The preview reads
+This example uses a new manual profile and a personal OAuth account. The preview reads
 local files and prints a summary.
 
 ```text
-Project alpha | read | manual sessions | remote HTTPS
+Project alpha | read | memory personal | manual sessions | remote HTTPS (Codex OAuth)
 Preview only. Repeat with --apply after reviewing the checkout and connection.
 ```
 
@@ -56,15 +56,16 @@ approved in both commands. Add `--mode write` only if the service grants
 write access and you want to save handoffs.
 
 ```sh
-python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup --label Example --project alpha --device workstation --apply
+python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup --label Example --project alpha --device workstation --memory-scope personal --apply
 python3 -I -B "$PANTRY_ROOT/hooks/manage.py" doctor
 ```
 
 The helper writes the new entry to `~/.config/zeta4g-pantry/policy.json`.
 It leaves other roots, connection settings, approvals and hook trust alone.
-Review `/hooks`, restart Codex and check `/mcp`. Ask for the active project
-and the last personal decision. A configuration match alone cannot confirm
-service availability.
+Review `/hooks`, restart Codex and check `/mcp`. When live checks are approved,
+confirm `mode=personal` and project access with `memory_projects`. Then ask
+for the last active personal decision. A configuration match alone cannot
+confirm service availability.
 
 ## Update or remove
 

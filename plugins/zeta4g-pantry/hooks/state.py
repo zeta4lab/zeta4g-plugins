@@ -22,6 +22,7 @@ CODEX = Path(os.environ.get("CODEX_HOME", HOME / ".codex")).resolve()
 POLICY = HOME / ".config" / "zeta4g-pantry" / "policy.json"
 ID = re.compile("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 NAME = re.compile("[a-z][a-z0-9_-]{0,48}")
+MANUAL_SCOPES = ("personal", "shared", "local")
 AGENT = "codex"
 ENV = {
     "HOME": str(HOME),
@@ -308,11 +309,12 @@ class Binding:
             raise PermissionError
         self.repo, git_dir = repository(self.cwd)
         self.root = self.repo or self.cwd
-        # Older clients must reject a shared-only policy rather than silently
-        # reverting to their personal-memory defaults.
+        # Version 1's implicit personal records can live on a shared server.
+        # Version 2 explicitly binds a manual checkout to an account mode.
         version = policy["version"]
         if type(version) is not int or version not in (1, 2) or "memory_scope" in policy:
             raise ValueError
+        self.policy_version = version
         entry = policy["repositories"].get(str(self.root))
         self.enabled = eligible(self.repo, git_dir, entry)
         if not self.enabled:
@@ -334,8 +336,9 @@ class Binding:
             self.memory_scope = "personal"
         else:
             self.memory_scope = entry["memory_scope"]
-            if self.memory_scope not in ("shared", "local") or self.auto:
+            if self.memory_scope not in MANUAL_SCOPES or self.auto:
                 raise ValueError
+        self.requires_mode = version == 2 and self.memory_scope != "local"
         if not NAME.fullmatch(self.project) or not NAME.fullmatch(self.device):
             raise ValueError
         if not isinstance(self.url, str) or not self.url or bool(self.bridge) != bool(self.policy):
@@ -354,8 +357,8 @@ class Binding:
             binding.append(self.subject_hash)
         if "worktree_of" in entry:
             binding.append(entry["worktree_of"])
-        # The checkout, identity and session do not change when a manual
-        # profile opts into sharing. Drop old permissions and proof on load.
+        # Keep the checkout and session stable across manual policy changes.
+        # Invalidate old permissions and proof on load.
         self.scope = digest(json.dumps(binding))[:32]
 
 
@@ -386,7 +389,11 @@ class Context(Binding):
             if d["version"] != 1 or d["session"] != self.sid or d["scope"] != self.scope:
                 raise ValueError
             previous = d.get("memory_scope", "personal")
-            if previous != self.memory_scope:
+            # Pre-beta.5 checkpoints used "personal" only with a v1 policy.
+            version = d.get("policy_version", 1 if previous == "personal" else 2)
+            if type(version) is not int or version not in (1, 2):
+                raise ValueError
+            if previous != self.memory_scope or version != self.policy_version:
                 if (previous not in ("personal", "shared", "local") or d.get("pending_save")
                         or d["memory"].get("written") or d["memory"].get("start_pending")):
                     raise PermissionError
@@ -399,9 +406,11 @@ class Context(Binding):
                 d.pop("selected_close", None)
                 d.pop("review_stamp", None)
                 d["memory_scope"] = self.memory_scope
+            d["policy_version"] = self.policy_version
             return d
         return {
             "version": 1,
+            "policy_version": self.policy_version,
             "memory_scope": self.memory_scope,
             "session": self.sid,
             "scope": self.scope,

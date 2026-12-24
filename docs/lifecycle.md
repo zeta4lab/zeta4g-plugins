@@ -72,16 +72,18 @@ pending state and use the doctor steps below before changing settings.
 3. Compare the checkpoint with the working tree. The hook keeps its restart
    message within 8,000 UTF-8 bytes, shortening file lists and lower priority
    fields in the displayed copy first. The stored note is unchanged.
-4. Check the [configured scope](connections.md#shared-only-memory). For local
-   checkpoints skip MCP. Otherwise use `memory_projects` and `memory_context`
-   for the current project with `shared=true` in shared mode or `shared=false`
-   in personal mode. Verify ID, project, scope and active status with
-   `memory_get`. Let the **handoff** skill resume the task.
+4. Check the [configured scope](connections.md#manual-memory-scopes). Local
+   checkouts skip MCP. For manual memory, verify the current project with
+   `memory_projects` each turn. Version 2 requires a matching account mode.
+   Keep the checkpoint local if the mode or project grant is missing or
+   mismatched. Use `shared=false` for personal recall and `shared=true`
+   for shared recall. Check the exact ID, project, scope and active status
+   with `memory_get`. Keep each device's work session separate.
 
 ## If a save was interrupted
 
 - **An ID was returned.** Read that record again and check the project,
-  authoring agent, configured scope, active status, title, type, content and
+  authoring agent, device, configured scope, active status, title, type, content and
   `IN_SESSION` link to the original session. A newer failed save invalidates
   the earlier verification.
 - **The result is unknown.** Search the approved project and verify candidate

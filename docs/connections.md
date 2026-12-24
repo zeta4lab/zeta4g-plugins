@@ -126,11 +126,12 @@ same server memories. Their local checkpoint files remain independent.
 
 ### Codex OAuth (recommended)
 
-On both clients, use the **same full HTTPS MCP endpoint** ending in
-`/oauth/mcp`. The transport is remote HTTPS even when Codex runs on the same
-host as that service. Use the same account and exact memory project on both
-machines, but use a distinct device alias for each Codex install. Log in
-independently on each device; do not copy token files between them.
+For one owner using several clients, use the **same full HTTPS MCP endpoint**
+ending in `/oauth/mcp`, the same account and the same exact project. Use a
+distinct device alias and sign in independently on each device. Never copy
+token files or session IDs between clients. A remote HTTPS connection can be
+personal even when several clients use it. Separate users need their own
+accounts and authorized project grants.
 
 Check `codex mcp list` first. If `my-zeta4g` already points to the approved
 endpoint, reuse it. If it points elsewhere, do not overwrite it until pending
@@ -148,15 +149,15 @@ Request only `memory:read` for read-only use. Finish consent in the browser
 as the account owner, and keep callback URLs out of chats and logs. The MCP
 server advertises its OAuth issuer. Pantry does not copy, store or refresh
 Codex OAuth tokens, and never runs its direct HTTP client for this route.
-Use manual sessions; Codex handles approvals and authentication. The Pantry
-preview checks the checkout mapping, not live OAuth consent. From Codex,
-check `memory_projects` and `memory_context` before resuming. A write binding
-does not grant write access: the server must report effective write rights
-for that exact project without outstanding write consent.
+OAuth uses manual sessions. Codex handles approvals and authentication.
+The preview checks the local mapping. When memory use is permitted,
+verify the [mode and project](#manual-memory-scopes) before sending context
+or search requests. A write binding still requires effective write rights
+for that exact project without outstanding consent.
 
 For scripts and agents, run the installed helper with `doctor --json`.
-It reports the project, requested mode and transport, but returns
-`"live_mcp": "not_checked"`; use the native MCP checks above to prove access.
+It reports the project, requested access and transport. The value
+`"live_mcp": "not_checked"` means that server access remains unverified.
 
 ### Existing bearer-token connections
 
@@ -179,17 +180,23 @@ Use the [setup skill](demo.md) or, in the Pantry policy above, omit
 No endpoint is supplied by the plugin. The only plaintext transport permitted
 for integration tests uses numeric IPv4 loopback and an explicit port.
 
-## Shared-only memory
+## Manual memory scopes
 
-Version 1 policies keep their personal-memory behavior after an upgrade.
-Sharing changes the audience of new records. Review each root and its server
-grants before opting in. A separate path-approval field such as
-`scope=personal` in a local skill is independent of this choice.
+For a new version 2 profile add the chosen `--memory-scope` to both the
+setup preview and its approved `--apply` command. Choose each root
+individually and keep `automatic_sessions` off. A local skill's path approval
+such as `scope=personal` only authorizes a checkout. The checkout's
+`mode=read` or `mode=write` limits access. Its `memory_scope` determines
+the required account mode, query flags and record audience.
 
-For a new manual profile add `--memory-scope shared` to both setup commands.
-For checkpoints without memory access choose `--memory-scope local`.
-Both require policy version 2. For example, the following binding can read
-shared records and cannot save or start memory sessions.
+| `--memory-scope` | Required `memory_projects.mode` | Context and search | Exact PR query | Approved save |
+| --- | --- | --- | --- | --- |
+| `personal` | `personal` | `shared=false` | `shared_only=false` | `scope=personal` |
+| `shared` | `shared` | `shared=true` | `shared_only=true` | `scope=shared` |
+| `local` | Skip MCP | None | None | Local checkpoint only |
+
+For example, this checkout may read personal records in one project.
+It cannot save records or start a session.
 
 ```json
 {
@@ -202,40 +209,72 @@ shared records and cannot save or start memory sessions.
       "mode": "read",
       "url": "https://memory.example.invalid/oauth/mcp",
       "automatic_sessions": false,
-      "memory_scope": "shared"
+      "memory_scope": "personal"
     }
   }
 }
 ```
 
-To migrate an existing manual profile, reconcile outstanding saves in the
-original scope and back up the private policy outside the checkout. Stop
-concurrent memory work. Verify that each root already uses manual sessions.
-After updating Pantry, set the top-level `version` to 2 and explicitly mark
-each reviewed entry with `"memory_scope": "shared"` or
-`"memory_scope": "local"`. Preserve all paths, worktree relationships, server
-pins, modes, identities, file ownership and private permissions. Do not opt
-in an unreviewed project. If a root must continue using personal memories
-or automatic sessions, keep its profile on version 1. Earlier clients reject
-version 2. Adding a scope to a version 1 file is not a migration.
+### One owner on multiple devices
 
-Run `doctor --json` in each checkout. Check `memory_scope` and
-`requested_access` separately. Refresh the loaded hooks or reopen the
-conversation. Existing local work, title ownership and the open session ID
-stay with the same binding. The new scope requires fresh grant and record
-checks. A pending save or unconsumed receipt blocks a scope change. Restore
-the original policy to reconcile it. Never replay a private save as shared.
+Select `personal` for clients of the same authenticated owner. Keep the
+current project fixed even if the server lists other projects. Check
+`memory_projects` first each working turn. Stop unless the response
+confirms the required mode and the current project. Version 2 requires
+one matching `project_access` row with role `read` or `write`. Pantry never
+creates a missing project through a first save. A failed check clears
+current grants and preview candidates. Keep outstanding receipts local
+and review the approved connection. Never retry on another account or scope.
 
-In shared mode, start each working turn with `memory_projects`. Use
-`shared=true` explicitly for context and search in the current project,
-without session or history filters. A search can include other scopes.
-Only use a record after `memory_get` confirms the exact origin, ID, active
-status and shared scope. The hook permits only candidates from a currently
-authorized project observed in a recent result, or the current project's
-pending save ID. Exact PR reads require `shared_only=true`.
-For a reviewed write use `scope=shared` and the current project and device.
-Verify the stored record and its original session link. Never switch scope
-to retry. Local mode denies the reserved memory tools.
+After confirmation, use `memory_context` and `memory_search` with the
+current project and the explicit flag in the table. Omit agent, session
+and history filters for cross-device recall. Previews may lack a scope.
+Use `memory_get` with an observed project and ID pair or the current
+project's pending save ID. Check the exact ID, project, active status
+and configured scope before using any content.
+
+For writes require local write access, effective `role=write`
+and `write_consent_required=false` on the current project. Reuse only the
+current thread's open session. Start a session only for authorized work
+using the supplied request ID, project, agent and device. Obtain approval
+for the exact project, audience and sanitized summary. Use a fresh save
+request ID and explicit scope. Verify the stored ID, active scope, project,
+agent, device, type, title, content and outgoing `IN_SESSION` link to the
+original session. Another device can read the record without using that
+session. Keep session closure explicit.
+
+### Shared-only memory
+
+Use a separately approved shared account and project grants for distinct
+users. The same turn, consent, candidate and receipt checks apply. A
+shared search may include records of other scopes and records from other
+authorized projects. Look up each candidate in its authorized origin
+and accept only active `shared` records. Always save in the current
+project. Project-only writes and automatic scope changes are disabled.
+A personal account's write role never grants sharing.
+
+### Upgrading a manual policy
+
+Version 1 retains its implicit personal storage behavior. Keep version 1
+for automatic sessions. Version 2 requires an explicit scope per root.
+The beta.4 client only understands `shared` and `local` in version 2.
+Upgrade all clients that read a policy to beta.5 or later before selecting
+explicit `personal`. Never downgrade a policy to bypass verification.
+
+Pause concurrent memory work, reconcile outstanding saves in the original
+scope and back up the private policy outside the checkout. Review every
+root with the owner. Preserve paths, worktree relationships, server pins,
+access levels, identities and private permissions. For a version 1 migration
+confirm all roots are manual before setting `version` to 2 and adding
+`memory_scope` to each root. For version 2 change only the reviewed entries.
+
+Run `doctor --json` in each checkout. Check `memory_scope`, `requested_access`
+and, for networked version 2 roots, `required_server_mode`. Review the hooks
+and refresh the conversation. The same binding preserves the local work,
+title and open session ID. A policy change resets cached grants and proof.
+A pending save or unconsumed receipt blocks a scope change. Restore the
+original binding to reconcile it. Never transfer approvals or requests
+between audiences. Existing records retain their original visibility.
 
 ## Verify and optionally automate
 

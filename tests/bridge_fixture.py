@@ -9,15 +9,40 @@ PERSONAL = "mem-" + "a" * 32
 PUBLIC = "mem-" + "b" * 32
 SAVED = "mem-" + "d" * 32
 RECORD = ROOT / "synthetic-record"
+PERSONAL_ACCOUNT = ROOT / "personal-account"
+
+
+def personal_tool(name, args):
+    """One synthetic owner with two independently opened client sessions."""
+    store = ROOT / "personal-records"
+    records = json.loads(store.read_text()) if store.exists() else {}
+    if name in ("memory_context", "memory_search") and args.get("shared") is False:
+        return {"memories": [{"id": mid, "project": row["project"]} for mid, row in records.items()
+                             if args.get("query", "") in row["content"]]}
+    if name == "memory_save" and args.get("scope") == "personal":
+        mid = "mem-" + hashlib.sha256(args["request_id"].encode()).hexdigest()[:32]
+        if records.setdefault(mid, args) != args:
+            raise ValueError
+        store.write_text(json.dumps(records))
+        return {"id": mid}
+    if name == "memory_get":
+        data = records[args["id"]]
+        return {"memory": dict(data, id=args["id"], status="active", subject="testing"),
+                "links": [{"direction": "out", "relation": "IN_SESSION", "target": data["session_id"]}]}
+    raise ValueError
 
 
 def tool(name, args):
     with (ROOT / "requests").open("a") as log:
         log.write(json.dumps([name, args]) + "\n")
     if name == "memory_projects":
-        return {"projects": ["alpha"]}
+        mode = "personal" if PERSONAL_ACCOUNT.exists() else "shared"
+        return {"mode": mode, "projects": ["alpha"], "project_access": [
+            {"project": "alpha", "role": "write", "write_consent_required": False}]}
     if args["project"] != "alpha":
         raise ValueError
+    if PERSONAL_ACCOUNT.exists() and name not in ("memory_session_start", "memory_session_end"):
+        return personal_tool(name, args)
     if name == "memory_save":
         if RECORD.exists() and json.loads(RECORD.read_text()) != args:
             raise ValueError

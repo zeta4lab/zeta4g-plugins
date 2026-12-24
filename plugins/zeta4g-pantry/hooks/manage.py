@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import memory
-from state import (Binding, HOME, POLICY, atomic, lock, private_dir, read_json,
+from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
 
 
@@ -74,7 +74,7 @@ def setup(args):
         if str(root) in entries:
             raise SystemExit("This root already has a policy. Run doctor or edit it privately.")
         if config["version"] == 2 and not args.memory_scope:
-            raise SystemExit("Version 2 requires an explicit --memory-scope shared or local.")
+            raise SystemExit("Version 2 requires an explicit --memory-scope personal, shared or local.")
         if config["version"] == 1 and args.memory_scope:
             raise SystemExit("Review all manual bindings and migrate the policy to version 2 first.")
         if args.memory_scope:
@@ -103,15 +103,19 @@ def doctor(args):
     transport = ("stdio" if ctx.bridge else
                  "oauth" if urlsplit(ctx.url).path == "/oauth/mcp" else "bearer")
     if args.json:
-        print(json.dumps({"configuration": "matched", "project": ctx.project,
-                          "requested_access": ctx.mode, "transport": transport,
-                          "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
-                          "live_mcp": "not_checked"},
-                         sort_keys=True))
+        report = {"configuration": "matched", "project": ctx.project,
+                  "requested_access": ctx.mode, "transport": transport,
+                  "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
+                  "live_mcp": "not_checked"}
+        if ctx.requires_mode:
+            report["required_server_mode"] = ctx.memory_scope
+        print(json.dumps(report, sort_keys=True))
         return
     print(f"Policy and my-zeta4g configuration match | project {ctx.project} | {ctx.mode} | "
           f"{'automatic' if ctx.auto else 'manual'} | {transport_name(ctx.url, ctx.bridge)} | "
           f"memory {ctx.memory_scope}")
+    if ctx.requires_mode:
+        print(f"Require memory_projects mode={ctx.memory_scope} before any other memory call.")
     if args.server:
         if not ctx.bridge:
             raise SystemExit("Run Base checks on the server host for a remote connection.")
@@ -139,7 +143,7 @@ def main():
     register.add_argument("--project", required=True)
     register.add_argument("--device", required=True)
     register.add_argument("--mode", choices=("read", "write"), default="read")
-    register.add_argument("--memory-scope", choices=("shared", "local"),
+    register.add_argument("--memory-scope", choices=MANUAL_SCOPES,
                           help="Explicit version 2 memory policy for this manual checkout.")
     register.add_argument("--worktree-of", help="Primary checkout for a Git linked worktree.")
     register.add_argument("--apply", action="store_true", help="Add the reviewed root to the policy.")
