@@ -19,6 +19,27 @@ in `/hooks` and enable one copy of the hooks per repository.
 A completed turn leaves the conversation open. The skill does not authorize
 a commit, push, deployment or conversation closure.
 
+## Automatic prompt optimization
+
+Before planning, [handoff](../plugins/zeta4g-pantry/skills/handoff/SKILL.md)
+uses the original request and relevant verified context to clarify what to
+deliver and how to check it. Clear requests stay as written. A follow-up
+updates the affected constraints. A handoff reuses the goal and evidence to
+draft one next task or blocking question. Asking only to rewrite a prompt
+does not authorize the work described inside it.
+
+The active skill declares `metadata.prompt-optimizer-owner: handoff`. A
+compatible global `pantry` defers to this declaration. With an older plugin
+or no active handoff, global Pantry can apply the same principles itself.
+Only the active installed skill determines ownership. This choice does not
+change session ownership or memory permissions.
+
+`UserPromptSubmit` adds a fixed reminder on the first recognized development
+request of a new turn. Its limited vocabulary can miss requests. The skill
+also handles direct use, repeated reminders and resumes. The hook does not
+rewrite the input. Prompt preparation requires no second model call,
+separate optimizer installation or additional storage.
+
 ## Checkout and title controls
 
 The policy matches a canonical Git root. Linked worktrees require their own

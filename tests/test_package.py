@@ -24,7 +24,7 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
-        self.assertEqual(manifest["version"], "0.3.0-beta.5")
+        self.assertEqual(manifest["version"], "0.3.0-beta.6")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
         self.assertEqual(interface["displayName"], "Zeta4G Pantry")
@@ -50,6 +50,8 @@ class PackageTests(unittest.TestCase):
                 self.assertIsInstance(metadata["description"], str)
                 self.assertTrue(metadata["description"].strip())
                 self.assertTrue(body.strip())
+                owner = metadata.get("metadata", {}).get("prompt-optimizer-owner")
+                self.assertEqual(owner, "handoff" if name == "handoff" else None)
 
     def test_no_default_service(self):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())

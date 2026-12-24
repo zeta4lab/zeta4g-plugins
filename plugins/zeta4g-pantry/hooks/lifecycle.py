@@ -175,7 +175,8 @@ def prepare(ctx, d, source):
 
 
 def prompt(ctx, d, event):
-    if event.get("turn_id") != d.get("turn"):
+    new_turn = event.get("turn_id") != d.get("turn")
+    if new_turn:
         clear_turn(d)
         if ctx.requires_mode:
             memory.reset_access(d["memory"])
@@ -195,6 +196,10 @@ def prompt(ctx, d, event):
     d["status"] = "open"
     if resumed or d["active"]:
         text = BEGIN + scope_hint(ctx)
+        # Route once using the existing turn boundary. Never echo or persist prompt text.
+        if new_turn and candidate and not resumed:
+            text += (" Let handoff alone clarify this request once before planning."
+                     " Reuse any existing clarification. A prompt draft grants no execution permission.")
         if resumed and d["note"]:
             text = bounded_summary(text + " Interrupted checkpoint data ", {"last": d["note"]})
         return extra("UserPromptSubmit", text)
