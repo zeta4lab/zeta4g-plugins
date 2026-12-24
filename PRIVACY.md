@@ -41,6 +41,13 @@ It is never copied into the checkpoint. Use a separate device alias for each
 remote identity. The doctor and status skills inspect local state by default.
 Optional server diagnostics report the exit status of local Zeta4G commands.
 
+Optional global setup creates or migrates `~/.agents/skills/pantry/SKILL.md`.
+Migration keeps a private copy of the prior file as `.before-delegation`.
+The entry contains local fingerprints for detecting edits. Session startup
+and doctor check compatibility locally without copying skill text into
+checkpoints. Duplicate prompt delivery is detected with the last guided
+turn ID. Removing the plugin leaves the global skill and any backup in place.
+
 The selected Zeta4G service receives project-scoped queries and approved
 memory content. Automatic sessions additionally exchange identifiers and a
 generic outcome. Session metadata may be visible to project members. Personal

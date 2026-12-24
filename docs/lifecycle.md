@@ -7,7 +7,7 @@ in `/hooks` and enable one copy of the hooks per repository.
 
 | Event | Action |
 | --- | --- |
-| SessionStart | Check the exact root and recover a local checkpoint. In automatic mode, verify the project and reuse or start the authorized memory session. |
+| SessionStart | Check the exact root, global delegation and enabled copies. Recover a local checkpoint. In automatic mode, verify the project and reuse or start the authorized memory session. |
 | UserPromptSubmit | Recognize development requests with a limited vocabulary, prompt for checkpoints and respect user titles. |
 | PreToolUse | Check the reserved connection, project, session and configured memory scope. Record a pending save before dispatch. |
 | PostToolUse | Validate explicit checkpoints, track edits and compare saved content with the original session. |
@@ -18,6 +18,33 @@ in `/hooks` and enable one copy of the hooks per repository.
 
 A completed turn leaves the conversation open. The skill does not authorize
 a commit, push, deployment or conversation closure.
+
+## Global delegation
+
+The optional [one-time setup](demo.md#one-time-global-setup) installs a
+stable entry for `$pantry`. It selects the active installed handoff by name
+and checks its `metadata.pantry-delegation: v1` declaration. Future workflow
+changes belong in the plugin. Keep the v1 declaration and the legacy
+optimizer ownership marker on compatible releases. No checkout copy,
+newest cache folder, shell alias or versioned path selects the workflow.
+The global skill adds no process, hook, credential, session or model call.
+
+On registered checkouts `SessionStart` checks the entry without changing it.
+`doctor --json` reports these local `global_skill` values.
+
+| Value | Meaning |
+| --- | --- |
+| `absent` | Plugin-only use. The global entry is optional. |
+| `legacy` | A recognized older device skill can be migrated. |
+| `linked` | The entry is intact and the installed handoff declares the expected capability. |
+| `custom`, `changed`, `unsafe`, `incompatible` | Review the skill, permissions and installed package privately before combining workflows. |
+
+When user configuration explicitly enables competing Pantry installations
+or an older Workflow copy, `duplicate_plugins` warns of the conflict. These
+hooks pause and deny calls to the reserved server. Other versions and
+project-level hooks can act independently. Check Codex's actual skills and
+`/hooks` list as well. A local diagnostic cannot establish hook trust or
+authorize memory access. Keep the existing path, scope and session checks.
 
 ## Automatic prompt optimization
 
@@ -35,7 +62,9 @@ Only the active installed skill determines ownership. This choice does not
 change session ownership or memory permissions.
 
 `UserPromptSubmit` adds a fixed reminder on the first recognized development
-request of a new turn. Its limited vocabulary can miss requests. The skill
+request of a new turn. The per-thread lock and last guided turn ID suppress
+another start or clarification on repeated delivery, compaction and resume.
+Required scope guidance can still appear. Its limited vocabulary can miss requests. The skill
 also handles direct use, repeated reminders and resumes. The hook does not
 rewrite the input. Prompt preparation requires no second model call,
 separate optimizer installation or additional storage.

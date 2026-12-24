@@ -19,10 +19,10 @@ does not trust hooks or make a model request.
 아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 결과입니다.
 
 ```text
-Installed zeta4g-pantry@zeta4g 0.3.0-beta.6
+Installed zeta4g-pantry@zeta4g 0.3.0-beta.7
 Discovered setup, doctor, status and handoff with 8 hooks awaiting review
 Checked the installed helpers in an isolated checkout
-Checked reinstall and a simulated version update
+One global entry follows the updated handoff with eight unique plugin hooks
 Removed the plugin and marketplace from the test profile
 ```
 
@@ -67,11 +67,50 @@ confirm `mode=personal` and project access with `memory_projects`. Then ask
 for the last active personal decision. A configuration match alone cannot
 confirm service availability.
 
+## One-time global setup
+
+This optional step applies to the user's global `$pantry` skill on this
+device. It works independently of checkout registration. In the default
+Codex home, enable just one Pantry installation. Use the installed setup
+skill or set `PANTRY_ROOT` to its reviewed directory as described above.
+
+```sh
+python3 -I -B "${PANTRY_ROOT:?Set the installed plugin directory}/hooks/manage.py" setup-global
+```
+
+Review the preview. To create the entry or migrate a recognized previous
+skill, authorize this device-wide change and repeat with `--apply`.
+
+```sh
+python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup-global --apply
+```
+
+The target is `~/.agents/skills/pantry/SKILL.md`. Migration preserves the
+device checks and stores the previous file in `.before-delegation` next to it.
+Subsequent runs leave a linked skill alone. Reopen Codex and run
+`doctor --json` in a registered checkout. Look for `"global_skill": "linked"`
+and `"duplicate_plugins": false`. Confirm one enabled global skill, one
+Pantry plugin and eight reviewed plugin hooks in Codex.
+
+전역 연결은 기기별로 한 번만 설정합니다. 이미 연결했다면 새 버전 설치 후
+다시 실행할 필요가 없습니다. 기존 전역 파일의 형식을 인식하지 못하거나
+파일이 바뀌었다는 안내가 나오면 원본을 직접 확인하세요. 복구하려면
+플러그인을 제거하기 전에 아래 미리보기를 확인한 뒤 적용하세요.
+
+```sh
+python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup-global --restore
+python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup-global --restore --apply
+```
+
+Restore replaces an unchanged entry with the verified prior file. If setup
+created a new skill, restore removes just that entry. The backup stays private.
+
 ## Update or remove
 
 For a GitHub marketplace refresh the snapshot and install the reviewed version.
 For a local marketplace, switch the checkout to the reviewed version first and
-use just the second command. Check hook trust again after updates.
+use just the second command. If pinned to a Git ref, update that pin to the
+intended release first. Review changed hooks and reopen Codex after updating.
 
 ```sh
 codex plugin marketplace upgrade zeta4g
@@ -79,6 +118,8 @@ codex plugin add zeta4g-pantry@zeta4g
 ```
 
 To remove Pantry, first review outstanding saves and manual session closures.
+Restore the previous global entry first if desired. Removing a plugin leaves
+the independent global file in place and the linked skill falls back to local work.
 After removal, remove the marketplace only if you no longer use it.
 
 ```sh

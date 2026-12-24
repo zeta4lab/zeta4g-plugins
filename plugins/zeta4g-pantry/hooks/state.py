@@ -107,6 +107,10 @@ def lock(directory, timeout=0.35):
 
 def atomic(path, data):
     raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    atomic_bytes(path, raw)
+
+
+def atomic_bytes(path, raw, *, replace=True):
     if len(raw) > 65536:
         raise ValueError
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".zp-")
@@ -115,7 +119,12 @@ def atomic(path, data):
             out.write(raw)
             out.flush()
             os.fsync(out.fileno())
-        os.replace(tmp, path)
+        if replace:
+            os.replace(tmp, path)
+        else:
+            # An existing skill or recovery copy must never be clobbered.
+            os.link(tmp, path)
+            os.unlink(tmp)
         d = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(d)

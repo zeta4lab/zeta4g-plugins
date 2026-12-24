@@ -83,20 +83,22 @@ class HookTests(unittest.TestCase):
 
         def submit(request):
             reply = lab.event("UserPromptSubmit", prompt=request)
-            return reply["hookSpecificOutput"]["additionalContext"]
+            return reply["hookSpecificOutput"]["additionalContext"] if reply else ""
 
         request = "메모리 검색을 개선해 줘. PRIVATE-example"
         first = submit(request)
         repeated = submit(request)
-        self.assertTrue(first.startswith(repeated))
-        self.assertNotEqual(first, repeated)
+        self.assertIn("Let handoff alone", first)
+        self.assertEqual(repeated, "")
         lab.checkpoint("begin", title="Search", goal="Improve recall", plan="Review tests")
         lab.event("PreCompact", trigger="auto")
         lab.event("SessionStart", source="compact")
         self.assertEqual(submit(request), repeated)
         lab.event("Interrupt")
         lab.turn = str(uuid.uuid4())
-        self.assertTrue(submit(request).startswith(repeated + " Interrupted checkpoint data "))
+        resumed = submit(request)
+        self.assertIn(" Interrupted checkpoint data ", resumed)
+        self.assertNotIn("Let handoff alone", resumed)
         for task in (
             "Improve the prompt optimizer tests",
             "프롬프트 최적화 플러그인을 구현해 줘",

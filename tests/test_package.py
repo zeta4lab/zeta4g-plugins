@@ -24,7 +24,7 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
-        self.assertEqual(manifest["version"], "0.3.0-beta.6")
+        self.assertEqual(manifest["version"], "0.3.0-beta.7")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
         self.assertEqual(interface["displayName"], "Zeta4G Pantry")
@@ -52,6 +52,8 @@ class PackageTests(unittest.TestCase):
                 self.assertTrue(body.strip())
                 owner = metadata.get("metadata", {}).get("prompt-optimizer-owner")
                 self.assertEqual(owner, "handoff" if name == "handoff" else None)
+                delegate = metadata.get("metadata", {}).get("pantry-delegation")
+                self.assertEqual(delegate, "v1" if name == "handoff" else None)
 
     def test_no_default_service(self):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
@@ -69,10 +71,11 @@ class PackageTests(unittest.TestCase):
         expected = {
             "LICENSE", "LICENSE-APACHE", "plugin.json",
             "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
+            "skills/setup/global-pantry.md",
         }
         expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "checkpoint", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
+            "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 
