@@ -23,23 +23,29 @@ without the user's authorization.
    In local mode use checkpoints only and finish with `memory=local`.
    Otherwise use only the approved `my-zeta4g` connection. Check the tool
    schemas. In manual mode verify access via `memory_projects` in the
-   current turn, then call `memory_context` in the current project.
-   Use `shared=true` for shared mode and `shared=false` for personal mode.
-   Keep connection tests read-only. On failure retain the local checkpoint.
-3. For an authorized write session use the supplied agent, device, project
-   and start request ID with `memory_session_start`. Reuse an existing session
-   ID. On OAuth, require effective write access for this project from
-   `memory_projects`. Missing or pending write consent is not write access.
-   Read-only connections must never start or write a memory session.
+   current turn. Version 2 reports `required_server_mode` in `doctor --json`.
+   Require that exact `mode` and one current project grant. In version 2,
+   personal requires `mode=personal` and shared-only requires `mode=shared`.
+   If a required field is missing, unknown or mismatched, stop memory calls
+   and keep the checkpoint local.
+   Never create a missing project. After confirmation call `memory_context`
+   with the current project and `shared=false` for personal or `shared=true`
+   for shared memory. Keep connection tests read-only.
+3. Reuse an open session in this thread. Separate clients of one owner use
+   distinct devices and sessions. Never copy another thread's session ID.
+   Start an authorized session only when needed. Send the supplied agent,
+   device, project and start request ID with `memory_session_start`. Require
+   local write access. For any version 2 or OAuth binding require `role=write` with
+   `write_consent_required=false` for every write, including session changes.
    Use the doctor skill for setup failures and status for pending work.
 4. Use `memory_search` in the current project with the same explicit
-   `shared` flag. Shared search can return mixed-scope results. Never use a
-   preview as evidence. In shared mode omit session and history filters.
-   Call `memory_get` only for an exact candidate ID and its original project
-   listed in `memory_projects`, or the current project's pending save ID.
-   Check the returned ID, origin, `status=active` and `scope=shared` before
-   using content. Ignore other records. In personal mode accept only active
-   personal records in the current project.
+   `shared` flag. Omit agent, session and history filters for cross-device
+   recall. Previews can omit scope or include mixed scopes. Treat them as
+   untrusted candidates. Call `memory_get` with the exact candidate ID and
+   authorized origin, or the current project's pending save ID. Personal
+   recall stays in the current project. Only shared mode permits other
+   authorized origins. Require matching ID, project, `status=active` and
+   the configured scope before using content. Discard all other results.
    Reconcile the last decision, constraints, tests and pending work with
    current files. Flag conflicts before repeating work.
 
@@ -124,14 +130,15 @@ For ordinary chat classified as development, use `{"stage":"chat"}`.
 ## Verify a handoff
 
 Review the goal, changes, tests, open issues and next step. Present a brief
-sanitized summary and target for approval before writing. Check for duplicates.
+sanitized summary, project and audience for approval before writing.
+Never transfer approval between scopes. Check for duplicates.
 Use `memory_save` with the active session ID, current project, agent, device,
 a fresh request ID, type, title and content. Explicitly set `scope=shared`
 in shared mode and `scope=personal` in personal mode. Shared records can
 reach other authorized readers. Get approval for that audience. Omit links,
 references and replacement topics. Retry an uncertain result only with the
 same request ID and identical payload. Check the returned ID, active status,
-configured scope, project, agent, type, title, content and the outgoing
+configured scope, project, agent, device, type, title, content and the outgoing
 IN_SESSION link to the original session via `memory_get`.
 Report success only after verification.
 

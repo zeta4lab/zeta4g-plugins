@@ -24,7 +24,7 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
-        self.assertEqual(manifest["version"], "0.3.0-beta.4")
+        self.assertEqual(manifest["version"], "0.3.0-beta.5")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
         self.assertEqual(interface["displayName"], "Zeta4G Pantry")

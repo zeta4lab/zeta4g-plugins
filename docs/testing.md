@@ -8,7 +8,8 @@ Use Python 3.11+, PyYAML, Git and Codex CLI. From the repository root run
 python3 -B -m unittest discover -s tests -v
 python3 -B tests/install.py
 python3 -B tests/titles.py
-python3 -B tests/integration.py CodexMemory.test_simulated_stdio CodexMemory.test_shared_manual_stdio
+python3 -B tests/integration.py CodexMemory.test_simulated_stdio \
+  CodexMemory.test_shared_manual_stdio CodexMemory.test_personal_manual_stdio
 ```
 
 Run Python with `-B` to keep the plugin free of bytecode caches. Install
@@ -24,11 +25,12 @@ or model request.
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
 | Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
-| Shared-only mode | Explicit manual opt-in, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
+| Personal mode | Two devices in one project, independent sessions, bidirectional lookup, wrong owner or device, read-only access, consent, interrupted saves, beta.4 migration and mixed local policies |
+| Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
 | Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
 | Installation | Actual Codex install, App Server discovery, repeat install, simulated update and removal in a temporary profile |
 | Title ownership | Actual App Server thread creation, managed rename and protection of a user-set title |
-| Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback and closure |
+| Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback, closure and manual checks across two threads |
 
 The [CI workflow](../.github/workflows/ci.yml) runs these checks on Linux
 x86-64, Linux ARM64 and Apple Silicon macOS. It needs no repository secrets.

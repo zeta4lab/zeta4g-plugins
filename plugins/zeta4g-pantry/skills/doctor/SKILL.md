@@ -24,12 +24,15 @@ refresh licenses or change identities during diagnosis.
    A legacy installation can use a different registration mechanism. Do not
    re-register it to fix a status check. A remote server needs its own operator.
 3. Confirm hook trust in `/hooks` and the reserved connection in `/mcp`.
-   Only when a live check is requested and project policy permits it, verify
-   `memory_projects` and then `memory_context` for the exact project.
-   Check `doctor --json` first. For `memory_scope=shared` require `shared=true`.
-   For `memory_scope=personal` use `shared=false`. Skip all memory calls in
-   local mode or on conflicting instructions. Do not include record contents
-   in diagnostics. Make no writes and never change scope to retry.
+   Run `doctor --json` first. Skip all memory calls for local checkpoints
+   or conflicting instructions. Only when a live check is requested and
+   allowed, use `memory_projects` to verify the current project. If the
+   report includes `required_server_mode`, require that exact response
+   `mode` and one matching project grant. Stop on any failure
+   or missing field. Write access cannot override an account mismatch.
+   Then use `memory_context` in the current project with `shared=false` for
+   personal and `shared=true` for shared memory. Keep diagnostics free of
+   record contents. Never write, start a session or change scope to retry.
 4. Report configuration, server checks, trust and live access separately.
    Mark any checks that did not run. Never treat static configuration as a
    successful MCP call.

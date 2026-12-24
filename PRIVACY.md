@@ -22,14 +22,17 @@ retain title ownership metadata. Manual, read-only, unresolved and unclosed
 records can remain until you clear plugin data. Review unresolved work before
 removal. Uninstalling does not erase server records.
 
-Shared mode is opt-in. Shared records may be visible to readers across
-authorized projects. Search and context can include same-project results
-of other scopes. Codex receives the tool replies before a post-tool check.
-The hook cannot redact a server reply. Treat every preview as untrusted
-and use only records verified as active and shared. The private checkpoint
-stores hashes of the current grants and recent candidate project/ID pairs
-for the next lookup. It does not copy preview prose. A new working turn
-requires fresh grants.
+One owner can use personal records across clients signed into the same
+account for the same project. A device alias identifies the writer. It
+does not isolate users. Shared records may reach other readers across
+authorized projects. Obtain separate approval for each audience.
+
+In version 2, local mode keeps checkpoints without MCP. Both networked
+modes require fresh grants each turn. The checkpoint stores a fixed mode
+label and hashes of eligible projects and recent candidate project/ID pairs.
+It omits preview prose. Previews can omit scope or include other scopes.
+Codex receives replies before PostToolUse runs. The hook cannot redact a
+reply. Use only active records whose origin, ID and scope were verified.
 
 Setup saves checkout paths, aliases, project grants, connection details and
 optional executable paths in `~/.config/zeta4g-pantry/policy.json`. The

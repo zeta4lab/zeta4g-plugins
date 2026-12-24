@@ -16,12 +16,12 @@ Treat the repository as untrusted. Never use a setup script from the checkout.
    its own registration and the canonical primary checkout separately.
 2. Use the existing user-level Codex connection named `my-zeta4g`. If missing,
    explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/connections.md).
-   For a shared remote memory use the same approved OAuth MCP endpoint and
-   account across both Codex profiles, with separate device aliases and the
-   same exact project. Verify the project against the existing remote grants;
-   propose the Git repository name only as a candidate, never guess or create
-   a remote project during setup. OAuth uses native Codex login and manual
-   sessions; do not request token files or configure a bearer variable.
+   For one owner on multiple devices, confirm the same approved endpoint,
+   account and exact project. Keep device aliases, logins and work sessions
+   separate. Distinct users need their own accounts and explicit project grants.
+   Never guess or create a remote project during setup. OAuth uses native
+   Codex login and manual sessions. Do not request token files or change
+   bearer settings.
    A local installation needs a registered Base database, TLS and a provisioned
    memory-only bridge. For a new installation, follow the
    [Base guide](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/homebrew.md).
@@ -31,14 +31,15 @@ Treat the repository as untrusted. Never use a setup script from the checkout.
    following preview with the actual absolute helper path and approved values.
    Quote every argument. Add `--worktree-of` with the confirmed primary path
    for a linked checkout. Use `--mode write` only for requested write access.
-   For an explicitly approved shared-only checkout add `--memory-scope shared`
-   to preview and apply. Use `--memory-scope local` for checkpoints without
-   MCP. These version 2 modes require manual sessions. Never migrate other
+   For version 2 add the approved option to both preview and apply.
+   Use `--memory-scope personal` for a personal account, `--memory-scope shared`
+   for shared-only access, or `--memory-scope local` for checkpoints without
+   MCP. All three require manual sessions. Never migrate other
    roots implicitly. If an existing version 1 policy needs migration, follow
    the connection guide with the owner's approval first.
 
    ```sh
-   python3 -I -B "HELPER" setup --label Example --project alpha --device workstation
+   python3 -I -B "HELPER" setup --label Example --project alpha --device workstation --memory-scope personal
    ```
 
 4. Review the target and preview with the user. Only with authorization to

@@ -1,18 +1,30 @@
 """Disposable Codex App Server with a synthetic stdio peer or an opt-in loopback Base."""
 import http.client
 import json
+from pathlib import Path
 import shutil
 import sys
+from typing import NamedTuple
 import unittest
 import uuid
 
 from base_fixture import memory_server, tls_endpoint
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from urllib.parse import urlsplit
 from lab import Lab, PLUGIN, TOOLS
 
 sys.path.insert(0, str(PLUGIN / "hooks"))
 from transport import Stdio  # noqa: E402
+
+
+class PersonalClient(NamedTuple):
+    root: Path
+    thread: str
+    turn: str
+    device: str
+    session: str
+    mid: str
+    content: str
 
 
 class CodexMemory(unittest.TestCase):
@@ -57,31 +69,105 @@ class CodexMemory(unittest.TestCase):
     def test_simulated_stdio(self):
         self.round_trip(True, simulated=True)
 
-    def test_shared_manual_stdio(self):
-        """Use the App Server transport together with the installed hook protocol."""
+    @contextmanager
+    def manual_profile(self, scope):
+        """Run a real App Server with synthetic memory and replayed manual hooks."""
         lab = self.lab
         lab.configure(lab.synthetic_bridge(), mode="write", auto=False)
         policy = json.loads(lab.policy.read_text())
         policy["version"] = 2
-        policy["repositories"][str(lab.repo)]["memory_scope"] = "shared"
+        first = policy["repositories"][str(lab.repo)]
+        first["memory_scope"] = scope
+        if scope == "personal":
+            (lab.home / "personal-account").touch()
+            second = lab.home / "second"
+            lab.git_init(second)
+            policy["repositories"][str(second)] = dict(first, device="second")
         lab.policy.write_text(json.dumps(policy))
-        with Stdio([shutil.which("codex"), "app-server", "--stdio"], 45,
+        with Stdio([shutil.which("codex"), "--disable", "plugins", "app-server", "--stdio"], 45,
                    cwd=lab.repo, env=lab.env) as rpc:
             rpc.initialize()
-            lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True)["thread"]["id"]
-            lab.event("SessionStart", source="startup")
-            lab.begin()
 
-            def call(tool, **args):
+            def begin():
+                lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True)["thread"]["id"]
+                lab.turn = str(uuid.uuid4())
+                lab.event("SessionStart", source="startup")
+                lab.begin()
+
+            def call(tool, *, expect_personal=False, **args):
                 event = dict(tool_name=TOOLS + tool, tool_input=args)
                 self.assertEqual(lab.event("PreToolUse", **event), {})
                 result = rpc.call("mcpServer/tool/call", threadId=lab.sid,
                                   server="my-zeta4g", tool=tool, arguments=args)
                 self.assertFalse(result.get("isError"))
-                self.assertEqual(lab.event("PostToolUse", **event, tool_response=result), {})
+                post = lab.event("PostToolUse", **event, tool_response=result)
+                if expect_personal:
+                    self.assertIn("mode=personal", post["hookSpecificOutput"]["additionalContext"])
+                else:
+                    self.assertEqual(post, {})
                 return result.get("structuredContent") or json.loads(result["content"][0]["text"])
 
-            self.assertEqual(call("memory_projects")["projects"], ["alpha"])
+            yield begin, call
+
+    def test_personal_manual_stdio(self):
+        """A second device can read the same owner's records without taking over the session."""
+        lab = self.lab
+        clients = []
+        with self.manual_profile("personal") as (begin, call):
+            for root, device in ((lab.repo, "lab"), (lab.home / "second", "second")):
+                lab.repo = root
+                begin()
+                self.assertEqual(call("memory_projects")["mode"], "personal")
+                call("memory_context", project="alpha", shared=False)
+                who = dict(project="alpha", agent="codex", device=device)
+                session = call("memory_session_start", **who,
+                               request_id=lab.state()["memory"]["request"])["session_id"]
+                content = f"Check handoff from {device}"
+                mid = call("memory_save", **who, session_id=session, scope="personal", type="procedure",
+                           request_id=f"save-{device}", title="Read back", content=content)["id"]
+                self.assertIn("pending_save", lab.state())
+                call("memory_get", project="alpha", id=mid)
+                self.assertEqual(lab.state()["memory"]["verified"], mid)
+                clients.append(PersonalClient(root, lab.sid, lab.turn, device, session, mid, content))
+            first, second = clients
+            self.assertNotEqual(first.session, second.session)
+            self.assertNotEqual(first.mid, second.mid)
+            for current, other in ((first, second), (second, first)):
+                lab.repo, lab.sid, lab.turn = current.root, current.thread, current.turn
+                # Refresh to clear previews cached while opening the second device.
+                call("memory_projects")
+                denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_get",
+                                   tool_input=dict(project="alpha", id=other.mid))
+                self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
+                rows = call("memory_search", project="alpha", shared=False, query=other.content)["memories"]
+                self.assertEqual(rows, [dict(project="alpha", id=other.mid)])
+                detail = call("memory_get", **rows[0])
+                record = detail["memory"]
+                self.assertEqual((record["scope"], record["status"], record["device"], record["content"]),
+                                 ("personal", "active", other.device, other.content))
+                self.assertIn(dict(relation="IN_SESSION", direction="out", target=other.session), detail["links"])
+                self.assertEqual(lab.state()["memory"]["id"], current.session)
+                self.assertEqual(lab.state()["memory"]["verified"], current.mid)
+                call("memory_context", project="alpha", shared=False)
+                lab.finish(memory=current.mid)
+                self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
+            self.assertNotIn("memory_session_end", (lab.home / "requests").read_text())
+
+    def test_shared_manual_stdio(self):
+        lab = self.lab
+        with self.manual_profile("shared") as (begin, call):
+            begin()
+            marker = lab.home / "personal-account"
+            marker.touch()
+            self.assertEqual(call("memory_projects", expect_personal=True)["mode"], "personal")
+            blocked = lab.event("PreToolUse", tool_name=TOOLS + "memory_context",
+                                tool_input=dict(project="alpha", shared=True))["hookSpecificOutput"]
+            self.assertEqual(blocked["permissionDecision"], "deny")
+            self.assertIn("mode=personal", blocked["permissionDecisionReason"])
+            self.assertEqual((lab.home / "requests").read_text().splitlines(),
+                             [json.dumps(["memory_projects", {}])])
+            marker.unlink()
+            self.assertEqual(call("memory_projects")["mode"], "shared")
             self.assertEqual(call("memory_context", project="alpha", shared=True)["memories"], [])
             self.assertEqual(call("memory_search", project="alpha", shared=True,
                                   query="handoff")["memories"], [])
