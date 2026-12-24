@@ -308,7 +308,10 @@ class Binding:
             raise PermissionError
         self.repo, git_dir = repository(self.cwd)
         self.root = self.repo or self.cwd
-        if policy["version"] != 1:
+        # Older clients must reject a shared-only policy rather than silently
+        # reverting to their personal-memory defaults.
+        version = policy["version"]
+        if type(version) is not int or version not in (1, 2) or "memory_scope" in policy:
             raise ValueError
         entry = policy["repositories"].get(str(self.root))
         self.enabled = eligible(self.repo, git_dir, entry)
@@ -325,6 +328,14 @@ class Binding:
         self.auto = entry.get("automatic_sessions", False)
         if type(self.auto) is not bool or self.mode not in ("read", "write"):
             raise ValueError
+        if version == 1:
+            if "memory_scope" in entry:
+                raise ValueError
+            self.memory_scope = "personal"
+        else:
+            self.memory_scope = entry["memory_scope"]
+            if self.memory_scope not in ("shared", "local") or self.auto:
+                raise ValueError
         if not NAME.fullmatch(self.project) or not NAME.fullmatch(self.device):
             raise ValueError
         if not isinstance(self.url, str) or not self.url or bool(self.bridge) != bool(self.policy):
@@ -343,6 +354,8 @@ class Binding:
             binding.append(self.subject_hash)
         if "worktree_of" in entry:
             binding.append(entry["worktree_of"])
+        # The checkout, identity and session do not change when a manual
+        # profile opts into sharing. Drop old permissions and proof on load.
         self.scope = digest(json.dumps(binding))[:32]
 
 
@@ -372,9 +385,24 @@ class Context(Binding):
             d = read_json(self.path)
             if d["version"] != 1 or d["session"] != self.sid or d["scope"] != self.scope:
                 raise ValueError
+            previous = d.get("memory_scope", "personal")
+            if previous != self.memory_scope:
+                if (previous not in ("personal", "shared", "local") or d.get("pending_save")
+                        or d["memory"].get("written") or d["memory"].get("start_pending")):
+                    raise PermissionError
+                # Never turn an unconsumed receipt into a different kind of
+                # proof. Preserve open session identity, title and local work.
+                d["memory"] = {k: v for k, v in d["memory"].items()
+                               if k in ("id", "request", "closed")}
+                d["memory"]["health"] = "manual"
+                d["checks"].pop("memory", None)
+                d.pop("selected_close", None)
+                d.pop("review_stamp", None)
+                d["memory_scope"] = self.memory_scope
             return d
         return {
             "version": 1,
+            "memory_scope": self.memory_scope,
             "session": self.sid,
             "scope": self.scope,
             "status": "new",

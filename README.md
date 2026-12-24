@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.3`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.4`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](docs/testing.md)
 for what has run. This checkout is under development.
 
@@ -23,14 +23,18 @@ flowchart LR
     Title --> Work["3 · Develop<br/>Implement, test, review"]
     Work <--> Context["4 · Checkpoint<br/>Recover after interruption"]
     Work --> End["6 · Finish<br/>Check results and hand off"]
-    Memory[("5 · Zeta4G MCP<br/>Personal decisions")] -->|Recall| Start
+    Memory[("5 · Zeta4G MCP<br/>Reviewed decisions")] -->|Recall| Start
     End -->|Approved save and readback| Memory
 ```
 
 Eight [Codex hooks](docs/lifecycle.md) connect these steps. Automatic titles
 and automatic session management are opt-in. A handoff is verified only when
-the stored personal record matches its content, project, agent and original
+the stored record matches its scope, content, project, agent and original
 session. If the service is unavailable, the local checkpoint helps you recover.
+
+Version 1 keeps personal storage. For manual checkouts you can opt in to
+[shared-only memory](docs/connections.md#shared-only-memory) or local
+checkpoints. An upgrade cannot change an existing record's audience.
 
 ## Install the GitHub preview
 
@@ -76,14 +80,14 @@ to force a clean installation.
    Git worktree separately.
 4. **Inspect the eight commands in `/hooks`** and trust only those you accept.
    Restart Codex in the registered root. Check `/mcp` and ask for a live
-   project check. Inspect personal records before relying on them.
+   project check. Verify the configured scope before using a record.
 
 | Skill | Try asking Codex |
 | --- | --- |
 | `zeta4g-pantry:setup` | “Preview read access for project alpha on this checkout. Use Example and workstation as aliases.” |
 | `zeta4g-pantry:doctor` | “Check Pantry settings without contacting MCP.” |
 | `zeta4g-pantry:status` | “Which project is active, and which handoffs still need verification?” |
-| `zeta4g-pantry:handoff` | “Resume the last personal decision and list the checks still to run.” |
+| `zeta4g-pantry:handoff` | “Resume the last verified decision and list the checks still to run.” |
 
 For write access, review the target and sanitized summary before authorizing
 a save. Keep credentials, raw prompts and private project details out of

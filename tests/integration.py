@@ -57,6 +57,50 @@ class CodexMemory(unittest.TestCase):
     def test_simulated_stdio(self):
         self.round_trip(True, simulated=True)
 
+    def test_shared_manual_stdio(self):
+        """Use the App Server transport together with the installed hook protocol."""
+        lab = self.lab
+        lab.configure(lab.synthetic_bridge(), mode="write", auto=False)
+        policy = json.loads(lab.policy.read_text())
+        policy["version"] = 2
+        policy["repositories"][str(lab.repo)]["memory_scope"] = "shared"
+        lab.policy.write_text(json.dumps(policy))
+        with Stdio([shutil.which("codex"), "app-server", "--stdio"], 45,
+                   cwd=lab.repo, env=lab.env) as rpc:
+            rpc.initialize()
+            lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True)["thread"]["id"]
+            lab.event("SessionStart", source="startup")
+            lab.begin()
+
+            def call(tool, **args):
+                event = dict(tool_name=TOOLS + tool, tool_input=args)
+                self.assertEqual(lab.event("PreToolUse", **event), {})
+                result = rpc.call("mcpServer/tool/call", threadId=lab.sid,
+                                  server="my-zeta4g", tool=tool, arguments=args)
+                self.assertFalse(result.get("isError"))
+                self.assertEqual(lab.event("PostToolUse", **event, tool_response=result), {})
+                return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+
+            self.assertEqual(call("memory_projects")["projects"], ["alpha"])
+            self.assertEqual(call("memory_context", project="alpha", shared=True)["memories"], [])
+            self.assertEqual(call("memory_search", project="alpha", shared=True,
+                                  query="handoff")["memories"], [])
+            who = dict(project="alpha", agent="codex", device="lab")
+            session = call("memory_session_start", **who,
+                           request_id=lab.state()["memory"]["request"])["session_id"]
+            mid = call("memory_save", **who, session_id=session, scope="shared",
+                       type="procedure", request_id="shared-save", title="Read back",
+                       content="Confirm the shared handoff")["id"]
+            self.assertIn("pending_save", lab.state())
+            row = call("memory_search", project="alpha", shared=True, query="handoff")["memories"][0]
+            self.assertEqual(row, dict(project="alpha", id=mid))
+            self.assertEqual(call("memory_get", **row)["memory"]["scope"], "shared")
+            self.assertEqual(lab.state()["memory"]["verified"], mid)
+            lab.finish(memory=mid)
+            self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
+            self.assertEqual(lab.state()["outcome"], "complete")
+            self.assertNotIn("memory_session_end", (lab.home / "requests").read_text())
+
     def test_loopback_http(self):
         self.round_trip(False)
 

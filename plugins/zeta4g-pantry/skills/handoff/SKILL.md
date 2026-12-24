@@ -16,19 +16,30 @@ without the user's authorization.
    SessionStart project. Review the branch and working tree. Distinguish
    existing edits from current work. If the project or connection is unclear,
    stop memory operations and explain what setup is missing.
-2. Use only the approved `my-zeta4g` connection. Check the available schemas.
-   With manual sessions, verify `memory_projects` includes the exact project
-   and call `memory_context` with `shared=false` first. On failure keep the
-   checkpoint for recovery and report that memory is unavailable.
+2. Read the memory scope from SessionStart or the installed doctor's
+   `memory_scope`. A local path classification such as `scope=personal`
+   in another skill does not select a memory scope. If user instructions and
+   the binding disagree, stop memory operations. Never retry in another scope.
+   In local mode use checkpoints only and finish with `memory=local`.
+   Otherwise use only the approved `my-zeta4g` connection. Check the tool
+   schemas. In manual mode verify access via `memory_projects` in the
+   current turn, then call `memory_context` in the current project.
+   Use `shared=true` for shared mode and `shared=false` for personal mode.
+   Keep connection tests read-only. On failure retain the local checkpoint.
 3. For an authorized write session use the supplied agent, device, project
    and start request ID with `memory_session_start`. Reuse an existing session
    ID. On OAuth, require effective write access for this project from
    `memory_projects`. Missing or pending write consent is not write access.
    Read-only connections must never start or write a memory session.
    Use the doctor skill for setup failures and status for pending work.
-4. Use `memory_search` with `shared=false` and retrieve relevant records via
-   `memory_get`. A project may also contain non-personal records even with
-   cross-project sharing off. Only rely on active personal records for this project.
+4. Use `memory_search` in the current project with the same explicit
+   `shared` flag. Shared search can return mixed-scope results. Never use a
+   preview as evidence. In shared mode omit session and history filters.
+   Call `memory_get` only for an exact candidate ID and its original project
+   listed in `memory_projects`, or the current project's pending save ID.
+   Check the returned ID, origin, `status=active` and `scope=shared` before
+   using content. Ignore other records. In personal mode accept only active
+   personal records in the current project.
    Reconcile the last decision, constraints, tests and pending work with
    current files. Flag conflicts before repeating work.
 
@@ -65,7 +76,8 @@ of accepting a previous agent's success label.
 This is an explicit read-only branch of the handoff flow, separate from
 automatic personal resume. Use only the current approved project and
 connection. If it exposes `memory_by_pr`, call it for the exact PR number
-and that project, with `shared_only=false` for project-local work. If the
+and that project. Set `shared_only=true` in shared mode and
+`shared_only=false` for project-local work under a personal policy. If the
 tool is absent, say exact relation lookup is unavailable; text search is
 not equivalent. Never widen permissions for a missing or empty result.
 
@@ -113,11 +125,14 @@ For ordinary chat classified as development, use `{"stage":"chat"}`.
 
 Review the goal, changes, tests, open issues and next step. Present a brief
 sanitized summary and target for approval before writing. Check for duplicates.
-Use `memory_save` with the active session ID, project, agent, device,
-`scope=personal`, a fresh request ID, type, title and content. Omit links,
+Use `memory_save` with the active session ID, current project, agent, device,
+a fresh request ID, type, title and content. Explicitly set `scope=shared`
+in shared mode and `scope=personal` in personal mode. Shared records can
+reach other authorized readers. Get approval for that audience. Omit links,
 references and replacement topics. Retry an uncertain result only with the
 same request ID and identical payload. Check the returned ID, active status,
-personal scope, project, content and IN_SESSION link via `memory_get`.
+configured scope, project, agent, type, title, content and the outgoing
+IN_SESSION link to the original session via `memory_get`.
 Report success only after verification.
 
 If the session resumes with a pending save, verify its returned ID against

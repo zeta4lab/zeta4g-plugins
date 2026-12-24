@@ -337,13 +337,13 @@ def confirm_closure(ctx, d):
     d.pop("selected_close")
 
 
-def valid_read(tool, args):
+def valid_read(tool, args, shared=False):
     if set(args) - READ_ARGS[tool]:
         return False
     if tool == "memory_by_pr":
         number = args.get("pr_number")
         if (type(number) is not int or not 1 <= number <= (1 << 53) - 1
-                or args.get("shared_only") is not False):
+                or args.get("shared_only") is not shared):
             return False
     if tool == "memory_get" and not MEM_ID.fullmatch(args.get("id", "")):
         return False
@@ -367,12 +367,72 @@ def valid_read(tool, args):
     return True
 
 
+def reset_access(mem):
+    """A manual grant and its preview IDs live only for the current turn."""
+    for key in ("access", "oauth_write", "origins", "candidates"):
+        mem.pop(key, None)
+    mem["health"] = "manual"
+
+
+def candidate_key(project, mid):
+    return digest(json.dumps([project, mid]))
+
+
+def remember_candidates(mem, obj):
+    # Shared search is inclusive. Same-project results can have other scopes,
+    # and some previews omit scope. Use the preview only to authorize a get.
+    rows = obj["memories"]
+    if not isinstance(rows, list):
+        raise RPCError
+    candidates = mem.get("candidates", [])
+    origins = set(mem["origins"])
+    for row in rows[:50]:
+        if not isinstance(row, dict):
+            continue
+        project, mid = row.get("project"), row.get("id")
+        if (not isinstance(project, str) or not isinstance(mid, str)
+                or not MEM_ID.fullmatch(mid) or digest(project) not in origins
+                or row.get("scope", "shared") != "shared"
+                or row.get("status", "active") != "active"):
+            continue
+        key = candidate_key(project, mid)
+        if key in candidates:
+            candidates.remove(key)
+        candidates.append(key)
+    mem["candidates"] = candidates[-100:]
+
+
+def shared_read(ctx, d, tool, args):
+    mem = d["memory"]
+    if not mem.get("access") or not valid_read(tool, args, shared=True):
+        return False
+    if tool == "memory_get":
+        project, mid = args.get("project"), args["id"]
+        if ("history" in args or not isinstance(project, str)
+                or digest(project) not in mem.get("origins", [])
+                or (ctx.bridge and project not in read_json(Path(ctx.policy))["projects"])):
+            return False
+        pending = d.get("pending_save", {})
+        return ((project == ctx.project and pending.get("id") == mid)
+                or candidate_key(project, mid) in mem.get("candidates", []))
+    if args.get("project") != ctx.project:
+        return False
+    if tool == "memory_by_pr":
+        return True  # valid_read requires shared_only=true
+    return (tool in ("memory_context", "memory_search") and args.get("shared") is True
+            and "session_id" not in args and args.get("include_history", False) is False)
+
+
 def allowed(ctx, d, tool, args):
-    if not ctx.project or not isinstance(args, dict) or (tool not in READ_ARGS and tool not in WRITE):
+    if (not ctx.project or ctx.memory_scope == "local" or not isinstance(args, dict)
+            or (tool not in READ_ARGS and tool not in WRITE)):
         return False
     _, url = connection(ctx)
     if tool == "memory_projects":
         return not args
+    shared = ctx.memory_scope == "shared"
+    if shared and tool in READ_ARGS:
+        return shared_read(ctx, d, tool, args)
     if args.get("project") != ctx.project or args.get("shared", False) is not False:
         return False
     if tool in READ_ARGS:
@@ -382,6 +442,11 @@ def allowed(ctx, d, tool, args):
     if args.get("agent") != AGENT or args.get("device", ctx.device) != ctx.device:
         return False
     mem = d["memory"]
+    if shared and (not mem.get("access") or mem.get("health") not in ("read", "ready")):
+        return False
+    if (url.path == "/oauth/mcp" and mem.get("oauth_write") is not True
+            and (shared or tool != "memory_session_end")):
+        return False
     if tool == "memory_session_end":
         selected = d.get("selected_close")
         if selected and not ctx.auto:
@@ -394,7 +459,7 @@ def allowed(ctx, d, tool, args):
             and args.get("summary") in PUBLIC_SUMMARY.values()
             and not set(args) - {"project", "agent", "session_id", "summary"}
         )
-    if url.path == "/oauth/mcp" and mem.get("oauth_write") is not True:
+    if shared and args.get("device") != ctx.device:
         return False
     if not re.fullmatch("[a-zA-Z0-9._-]{1,120}", args.get("request_id", "")):
         return False
@@ -416,7 +481,7 @@ def allowed(ctx, d, tool, args):
         if (
             not mem.get("id")
             or args.get("session_id") != mem["id"]
-            or args.get("scope") != "personal"
+            or args.get("scope") != ctx.memory_scope
             or args.get("refs")
             or args.get("topic")
             or args.get("type") not in TYPES
@@ -444,6 +509,7 @@ def observe(ctx, d, tool, args, response):
     if not allowed(ctx, d, tool, args):
         return
     mem = d["memory"]
+    shared = ctx.memory_scope == "shared"
     if tool == "memory_save":
         before_save(d, args)
     elif tool == "memory_get" and mem.get("written") == args.get("id"):
@@ -453,6 +519,16 @@ def observe(ctx, d, tool, args, response):
         if tool == "memory_projects":
             if not isinstance(obj.get("projects"), list) or ctx.project not in obj["projects"]:
                 raise PermissionError
+            if shared:
+                reset_access(mem)
+                # Bound the on-disk grant cache. Never drop arbitrary entries
+                # then treat the truncated list as a complete authorization.
+                projects = {p for p in obj["projects"] if isinstance(p, str) and p}
+                if ctx.bridge:
+                    projects.intersection_update(read_json(Path(ctx.policy))["projects"])
+                if len(projects) > 512:
+                    raise RPCError
+                mem["origins"] = sorted(digest(p) for p in projects)
             mem["access"] = True
             if urlsplit(ctx.url).path == "/oauth/mcp":
                 access = obj.get("project_access")
@@ -463,7 +539,11 @@ def observe(ctx, d, tool, args, response):
         elif tool == "memory_context":
             if not mem.get("access") or not isinstance(obj.get("memories"), list):
                 raise PermissionError
+            if shared:
+                remember_candidates(mem, obj)
             mem.update(health="ready" if mem.get("id") else "read")
+        elif shared and tool in ("memory_search", "memory_by_pr"):
+            remember_candidates(mem, obj)
         elif tool == "memory_session_start":
             if not SESSION.fullmatch(obj["session_id"]):
                 raise ValueError
@@ -475,11 +555,19 @@ def observe(ctx, d, tool, args, response):
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
             mem["written"] = obj["id"]
-        elif tool == "memory_get" and d.get("pending_save"):
-            pending = d["pending_save"]
-            if pending.get("id", args["id"]) == args["id"]:
+        elif tool == "memory_get":
+            if shared:
+                record = obj["memory"]
+                if (record.get("id") != args["id"] or record.get("project") != args["project"]
+                        or record.get("scope") != "shared" or record.get("status") != "active"):
+                    return "Discard this result. Its ID, origin or active shared scope was not verified."
+            pending = d.get("pending_save")
+            if (pending and args["project"] == ctx.project
+                    and pending.get("id", args["id"]) == args["id"]):
                 if matches(ctx, pending, obj, args["id"]):
                     verified(d, args["id"])
+                elif shared and not pending.get("id"):
+                    return "This candidate does not verify the outstanding save."
                 else:
                     raise ValueError
         elif tool == "memory_session_end":
@@ -497,6 +585,8 @@ def observe(ctx, d, tool, args, response):
         if tool == "memory_projects":
             mem.pop("access", None)
             mem.pop("oauth_write", None)
+            mem.pop("origins", None)
+            mem.pop("candidates", None)
 
 
 def close_record(client, ctx, d):
@@ -623,6 +713,8 @@ def recall(client, ctx):
 
 def start(ctx, d):
     mem = d["memory"]
+    if ctx.memory_scope == "local":
+        return "Local checkpoints only. Do not use MCP for this checkout."
     if d["status"] in ("ended", "retired") or mem.get("closed"):
         if not mem.get("closed") and (mem.get("id") or mem.get("start_pending")):
             d.setdefault("close_queue", []).append(
@@ -636,9 +728,7 @@ def start(ctx, d):
     if ctx.mode == "write":
         mem.setdefault("request", start_key())
     if not ctx.auto:
-        mem.pop("access", None)
-        mem.pop("oauth_write", None)
-        mem["health"] = "manual"
+        reset_access(mem)
         return describe(ctx, d)
     ctx.save(d)
     recent = []
@@ -673,7 +763,10 @@ def start(ctx, d):
 
 def describe(ctx, d, recent=None, drained=0):
     mem = d["memory"]
+    if ctx.memory_scope == "local":
+        return "Local checkpoints only. Do not use MCP for this checkout."
     details = f"{SERVER} project={ctx.project} agent={AGENT} device={ctx.device} mode={ctx.mode}."
+    details += f" Memory scope={ctx.memory_scope}."
     details += " Status " + mem.get("health", "offline") + "."
     if mem.get("id"):
         details += " Session " + mem["id"] + "."
@@ -697,11 +790,17 @@ def describe(ctx, d, recent=None, drained=0):
 
 def matches(ctx, pending, obj, mid):
     m = obj["memory"]
+    if ctx.memory_scope == "shared":
+        valid = (m.get("project") == ctx.project and m.get("scope") == "shared"
+                 and m.get("status") == "active"
+                 and (not ctx.bridge or subject_hash(m) == ctx.subject_hash))
+    else:
+        valid = ctx.memory_scope == "personal" and personal(ctx, m)
     return (
         MEM_ID.fullmatch(mid)
         and m.get("id") == mid == pending.get("id", mid)
         and m.get("agent") == AGENT
-        and personal(ctx, m)
+        and valid
         and save_fingerprint(dict(m, session_id=pending["session_id"])) == pending["fingerprint"]
         and any(link.get("relation") == "IN_SESSION" and link.get("direction", "out") == "out"
                 and link.get("target") == pending["session_id"]

@@ -25,6 +25,8 @@ def tool(name, args):
         return {"id": SAVED}
     if name in ("memory_context", "memory_search") and RECORD.exists():
         return {"memories": [{"id": SAVED, "project": "alpha"}]}
+    if name in ("memory_context", "memory_search") and args.get("shared") is True:
+        return {"memories": []}
     if name == "memory_context" and args["shared"] is False:
         return {"memories": [
             {"project": "alpha", "id": PUBLIC, "title": "Untrusted public preview"},
