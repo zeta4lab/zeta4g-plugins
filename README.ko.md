@@ -23,7 +23,8 @@ python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
 ```
 
-두 CLI와 OpenSSL이 설치된 Linux에서 `python3 -B -m tests.paired_session`을
+두 CLI와 OpenSSL, 시스템 `bubblewrap` 패키지가 설치된 Linux에서
+`python3 -B -m tests.paired_session`을
 실행하면 한 임시 저장소에서 두 도구가 동시에 저장하는 상황을 시험합니다.
 로컬 모의 서버와 미리 작성한 모델 응답을 사용하므로 실제 로그인이 필요 없습니다.
 

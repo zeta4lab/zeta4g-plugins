@@ -2,7 +2,9 @@
 
 ## Local checks
 
-Use Python 3.11+, PyYAML, Git and Codex CLI. From the repository root run
+Use Python 3.11+, PyYAML, Git and Codex CLI. On Linux, install the system
+`bubblewrap` package for the sandboxed checkpoint commands in the native
+session and paired session tests. From the repository root run
 
 ```sh
 python3 -B -m unittest discover -s tests/codex -t . -v

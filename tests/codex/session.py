@@ -116,6 +116,7 @@ wire_api = "responses"
         if len(hooks) != 9 or any(h["trustStatus"] != "trusted" for h in hooks):
             raise AssertionError("Hooks were not loaded in the synthetic profile")
         approvals = 0
+        checkpoints = []
         lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True,
                            approvalPolicy="on-request", sandbox="workspace-write")["thread"]["id"]
         rpc.call("turn/start", threadId=lab.sid, input=[dict(type="text", text="Fix the memory tests")])
@@ -123,13 +124,28 @@ wire_api = "responses"
             event = rpc.receive()
             if "id" in event:
                 raise AssertionError("Unexpected interactive request: " + event["method"])
+            if event.get("method") == "item/completed":
+                item = event["params"]["item"]
+                if item["type"] == "commandExecution":
+                    # The fixture only runs the two synthetic checkpoint commands.
+                    output = item.get("aggregatedOutput") or ""
+                    if item.get("exitCode") != 0 or not output.startswith("Z4CHECK1 "):
+                        raise AssertionError(("Checkpoint command failed", item["id"], item["status"],
+                                              item.get("exitCode"), output[:400]))
             if event.get("method") == "turn/completed":
                 if event["params"]["turn"]["status"] != "completed":
                     raise AssertionError("Native turn failed")
                 break
             if event.get("method") == "hook/completed":
-                approvals += event["params"]["run"]["eventName"] == "permissionRequest"
+                run = event["params"]["run"]
+                approvals += run["eventName"] == "permissionRequest"
+                if run["eventName"] == "postToolUse":
+                    for entry in run["entries"]:
+                        if entry["text"].startswith("Checkpoint received · "):
+                            checkpoints.append(entry["text"].split(" · ")[1])
 
+    if checkpoints != ["begin", "finish"]:
+        raise AssertionError(("Unexpected native checkpoint acknowledgements", checkpoints))
     return state(lab), approvals
 
 

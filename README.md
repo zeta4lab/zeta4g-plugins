@@ -23,7 +23,8 @@ python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
 ```
 
-With both CLIs and OpenSSL available on Linux, run `python3 -B -m tests.paired_session`
+On Linux with both CLIs, OpenSSL and the system `bubblewrap` package,
+run `python3 -B -m tests.paired_session`
 to race two disposable installations against one local HTTPS memory fixture.
 It uses scripted model replies and no real login.
 
