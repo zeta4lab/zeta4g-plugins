@@ -58,6 +58,10 @@ aliases, access and scope, optional title preference and selected connection
 details. For a bridge these include a private policy path and hashes of the
 server definition and subject. The hook checks the user MCP definition in
 `~/.claude.json` for networked access. Claude Code handles authentication.
+For a preconfigured OAuth connection, the policy stores the endpoint and
+a fingerprint of the supported server definition. Pantry leaves the original
+client ID, callback port and consent header in the Claude profile. It never
+copies those options into a checkpoint or opens the OAuth credential store.
 
 The personal entry lives in `~/.claude/skills/pantry/SKILL.md` and survives
 plugin removal. The session checkpoint under `CLAUDE_PLUGIN_DATA` tracks up

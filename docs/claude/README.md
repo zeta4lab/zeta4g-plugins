@@ -2,15 +2,16 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-This preview targets Claude Code 2.1.357, Git and Python 3.11+. The tests use
-Linux, disposable profiles and synthetic data. Use a trusted checkout containing
-`.claude-plugin/marketplace.json` and `plugins/claude/zeta4g-pantry`. The older
-published beta.7 tag predates the Claude package.
+**Development preview `0.3.0-beta.8`** · Claude Code 2.1.357, Git and Python 3.11+.
+Already using beta.7? Keep your personal skill and user MCP connection.
+[Update the plugin](#update-and-remove) when available, then
+[register any new checkout](#reuse-an-existing-oauth-connection) once.
 
 ## Install from this checkout
 
-Run from the repository root. A local marketplace can load code directly from
-this folder. Keep it under your control and inspect changes before updating.
+For development, use a trusted checkout and a fresh profile. A local marketplace
+can load code directly from this folder. Keep it under your control. Avoid
+adding a second marketplace named `zeta4g` to an existing profile.
 
 ```sh
 claude plugin validate .claude-plugin/marketplace.json --strict
@@ -51,11 +52,47 @@ without pinning a cache path. Existing custom skills are preserved. Inspect
 `/zeta4g-pantry:doctor` for the local binding, duplicates and link status.
 Use `/zeta4g-pantry:status` to inspect pending work.
 
+## Reuse an existing OAuth connection
+
+Leave the user-scoped `my-zeta4g` server and login in place. Verify the
+connection in `/mcp`. From the checkout, ask `/zeta4g-pantry:setup` to preview
+personal memory using the existing connection, a dedicated device alias and
+automatic titles. The equivalent preview with the installed helper is
+
+```sh
+python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --device claude-workstation --memory-scope personal --mode read --auto-title
+```
+
+Substitute your approved project, label and device. After review, repeat with
+`--apply`. Restart Claude Code and check `/zeta4g-pantry:doctor`. Expect
+`transport=oauth`, `memory_scope=personal` and `duplicate_plugins=false`.
+`oauth_options_pinned=true` means Pantry verified additional OAuth options.
+An unchanged basic beta.7 connection keeps its original binding and reports
+`false`. The diagnostic reads local files only.
+
+The HTTPS `/oauth/mcp` connection can include either or both of Claude Code's
+[preconfigured OAuth fields](https://code.claude.com/docs/en/mcp#use-pre-configured-oauth-credentials).
+Pantry accepts an opaque `oauth.clientId` of 1–128 ASCII letters, digits or
+`._:~-` and an integer `oauth.callbackPort` from 1 through 65535. The sole
+optional static header is `X-Zeta4G-Memory-Consent: read-write`. It can request
+consent during discovery. Every write still needs an approved write policy,
+server grant and user authorization. Inline credentials, other headers,
+dynamic helpers and metadata overrides are rejected. Keep authentication
+in Claude Code. If the approved definition changes, stop and review it privately.
+
+In a registered checkout, try a request such as “Review the parser tests”.
+`SessionStart` supplies context. `UserPromptSubmit` routes the request to
+`handoff` for one clarification and an optional title. You can skip `/pantry`.
+Repeated delivery, compaction and resume reuse the same prompt's work.
+New prompts require a fresh account and project check. With a checkout
+policy in place, the hooks deny `my-zeta4g` calls from local-only and
+unregistered checkouts. Register each approved checkout separately.
+
 ## Optional Zeta4G memory
 
-Use only one user-scoped `my-zeta4g` definition and check it in `/mcp`.
-For a server you operate, replace the reserved example host and authenticate
-through Claude Code before previewing a networked checkout.
+Only add a server if you have no existing user-scoped `my-zeta4g` definition.
+Replace the reserved host with the approved endpoint. Authenticate in
+`/mcp` before previewing a networked checkout.
 
 ```sh
 claude mcp add --scope user --transport http my-zeta4g https://memory.example.invalid/oauth/mcp
@@ -94,8 +131,9 @@ python3 -B -m tests.claude.install
 python3 -B -m tests.claude.session
 ```
 
-The last two checks need Claude Code. The session test runs a scripted
-loopback endpoint and a synthetic user MCP process. It checks native prompt
-delivery and scoped reads without a model subscription or production server.
+The last two checks need Claude Code. The session test also uses OpenSSL.
+It drives the real CLI against scripted loopback servers over stdio and HTTPS,
+checking the existing OAuth options, header, prompt delivery and scoped reads.
+It uses no production service and skips browser sign-in and token exchange.
 See the Claude Code [marketplace guide](https://code.claude.com/docs/en/plugins/create-marketplace)
 and [hook reference](https://code.claude.com/docs/en/hooks) for host behavior.

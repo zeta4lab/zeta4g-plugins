@@ -33,7 +33,8 @@ def setup(args):
         try:
             entry["connection"] = connection.configured(root, args.project, args.mode)
         except memory.ERRORS:
-            raise SystemExit("Configure one approved user-level server named my-zeta4g first.")
+            raise SystemExit("Check the user-level my-zeta4g definition and supported connection options. "
+                             "Leave existing OAuth settings in place.")
     elif args.mode != "read":
         raise SystemExit("Local checkpoints do not require write access.")
 
@@ -49,6 +50,8 @@ def setup(args):
     proposed = proposal()
     print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | "
           f"manual sessions | automatic titles {args.auto_title}")
+    if entry.get("connection", {}).get("transport") == "oauth":
+        print("Reuse Claude Code OAuth. Only the checkout policy will be written.")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing this checkout.")
         return
@@ -70,6 +73,8 @@ def doctor(args):
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins())
     if ctx.requires_mode:
         report["required_server_mode"] = ctx.memory_scope
+        if report["transport"] == "oauth":
+            report["oauth_options_pinned"] = "server_hash" in ctx.connection
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:

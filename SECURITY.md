@@ -42,3 +42,10 @@ configuration file. Project, plugin and SDK definitions cannot substitute
 for the approved user connection. Use a separate device alias and a separate
 manual session for each client. Folder marketplaces can run hooks directly
 from source. Keep that source under your control.
+
+For Claude Code OAuth, Pantry accepts the existing HTTPS `/oauth/mcp` user
+connection and a limited set of [static options](docs/claude/README.md#reuse-an-existing-oauth-connection).
+The consent hint cannot grant write access. A changed connection invalidates
+the current grant. Check the approved definition privately before resuming.
+An existing login, an automatic title or a linked skill never authorizes
+starting a memory session or saving a record.

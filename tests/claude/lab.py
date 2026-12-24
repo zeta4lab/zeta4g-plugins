@@ -14,6 +14,8 @@ PLUGIN = "zeta4g-pantry@zeta4g"
 VERSION = json.loads((PACKAGE / ".claude-plugin/plugin.json").read_text())["version"]
 SERVER = "my-zeta4g"
 URL = "https://memory.example.invalid/oauth/mcp"
+OAUTH = {"clientId": "fixture-public-client", "callbackPort": 23871}
+CONSENT = {"X-Zeta4G-Memory-Consent": "read-write"}
 
 
 def write_json(path, obj):
@@ -66,8 +68,8 @@ class Lab:
                            "workstation", "--memory-scope", scope, *flags,
                            *(["--apply"] if apply else []), **kwargs)
 
-    def oauth(self, url=URL):
-        write_json(self.home / ".claude.json", {"mcpServers": {SERVER: {"type": "http", "url": url}}})
+    def oauth(self, url=URL, **options):
+        write_json(self.home / ".claude.json", {"mcpServers": {SERVER: dict(type="http", url=url, **options)}})
 
     def event(self, name, *, cwd=None, **fields):
         cwd = cwd or self.repo

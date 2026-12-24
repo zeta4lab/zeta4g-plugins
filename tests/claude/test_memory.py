@@ -3,7 +3,7 @@ import json
 import unittest
 import uuid
 
-from .lab import Lab, SERVER, URL, write_json
+from .lab import CONSENT, OAUTH, Lab, SERVER, URL, write_json
 
 MID = "mem-" + "a" * 32
 SID = "ses-" + "b" * 32
@@ -104,6 +104,47 @@ class Memory(unittest.TestCase):
         self.lab.prompt = str(uuid.uuid4())
         self.lab.submit()
         self.deny("context", CONTEXT)
+
+    def test_oauth_consent_hint_never_grants_write_access(self):
+        self.lab.oauth(oauth=OAUTH, headers=CONSENT)
+        self.begin()
+        request = dict(IDENTITY, request_id=self.lab.state()["memory"]["request"])
+        self.deny("context", CONTEXT)
+        self.projects(mode="shared")
+        self.deny("context", CONTEXT)
+        for role, consent in (("read", False), ("write", True)):
+            self.projects(role=role, consent=consent)
+            self.context()
+            self.deny("session_start", request)
+        self.projects()
+        self.context()
+        self.deny("session_start", dict(request, agent="codex"))
+        self.call("session_start", request, dict(session_id=SID))
+        self.deny("session_start", request)
+
+    def test_recheck_oauth_options_before_calls_and_before_trusting_results(self):
+        lab = self.lab
+        lab.oauth(oauth=OAUTH, headers=CONSENT)
+        self.begin(mode="read")
+        self.projects()
+        self.context()
+        self.deny("session_start", dict(IDENTITY, request_id="fixture"))
+        lab.oauth(oauth=dict(OAUTH, clientId="different"), headers=CONSENT)
+        self.deny("context", CONTEXT)
+        self.assertNotIn("access", lab.state()["memory"])
+        lab.oauth(oauth=OAUTH, headers=CONSENT)
+        self.deny("context", CONTEXT)
+        self.projects()
+        fields = self.envelope("context", CONTEXT)
+        self.assertFalse(lab.event("PreToolUse", **fields))
+        lab.oauth(oauth=OAUTH)
+        result = lab.event("PostToolUse", **fields, tool_response={"memories": []})
+        self.assertIn("unverified", str(result))
+        self.assertNotIn("access", lab.state()["memory"])
+        self.deny("projects", {})
+        lab.oauth(oauth=OAUTH, headers=CONSENT)
+        self.projects(role="read")
+        self.context()
 
     def test_personal_and_shared_scope_are_distinct(self):
         self.begin(mode="read")

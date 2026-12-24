@@ -137,6 +137,27 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_skill"], "incompatible")
         lab.manage("setup-global", "--apply", ok=False)
 
+    def test_interrupted_request_resumes_without_a_second_begin_or_title(self):
+        lab = self.lab
+        lab.setup("local", "--auto-title")
+        lab.event("SessionStart", source="startup")
+        task = "Refactor the parser"
+        self.assertEqual(lab.submit(task)["hookSpecificOutput"]["sessionTitle"], "[Example] 리팩터링")
+        lab.begin()
+        lab.checkpoint("progress", progress="Parser reviewed")
+        lab.event("Interrupt", reason="user")
+        lab.event("SessionStart", source="resume")
+        self.assertFalse(lab.submit(task))
+        self.assertIn("already recorded", lab.begin())
+        self.assertEqual(lab.state()["note"]["progress"], "Parser reviewed")
+        self.assertNotIn(" · Check ", lab.finish())
+        self.assertFalse(lab.event("Stop", stop_hook_active=False))
+        lab.prompt = str(uuid.uuid4())
+        next_prompt = lab.submit("이 기능을 구현해 줘")["hookSpecificOutput"]
+        self.assertNotIn("sessionTitle", next_prompt)
+        self.assertEqual(next_prompt["additionalContext"].count("Let handoff alone clarify"), 1)
+        self.assertNotIn("already recorded", lab.begin())
+
     def test_manual_title_is_never_replaced_and_chat_is_quiet(self):
         lab = self.lab
         lab.setup("local", "--auto-title")

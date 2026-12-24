@@ -1,12 +1,15 @@
-"""Drive Claude Code against loopback-only scripted responses and a synthetic MCP process."""
+"""Drive native Claude Code hooks with scripted responses and local stdio and HTTPS peers."""
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shutil
+import ssl
 import sys
 from threading import Thread
 
-from .lab import Lab, PLUGIN, ROOT, SERVER, write_json
+from .lab import CONSENT, OAUTH, Lab, PLUGIN, ROOT, SERVER, write_json
+from .peer import response
 
 TOOLS = ["mcp__my-zeta4g__memory_projects", "mcp__my-zeta4g__memory_context"]
 
@@ -62,7 +65,75 @@ class Fixture(BaseHTTPRequestHandler):
             self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
 
 
-def verify(lab, server):
+class MemoryHandler(BaseHTTPRequestHandler):
+    """Use the OAuth endpoint shape with no issuer, login, token store or real credentials."""
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.send_error(405)
+
+    def do_POST(self):
+        size = int(self.headers.get("Content-Length", "0"))
+        if self.path != "/oauth/mcp" or not 0 < size <= 1024 * 1024:
+            return self.send_error(400)
+        if self.headers.get_all("X-Zeta4G-Memory-Consent") != ["read-write"]:
+            return self.send_error(403)
+        reply = response(json.loads(self.rfile.read(size)), self.server.record)
+        body = json.dumps(reply).encode() if reply else b""
+        self.send_response(200 if reply else 202)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@contextmanager
+def serve(handler, tls=None):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as service:
+        if tls:
+            service.socket = tls.wrap_socket(service.socket, server_side=True)
+        thread = Thread(target=service.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield service
+        finally:
+            service.shutdown()
+            thread.join(timeout=5)
+
+
+@contextmanager
+def https_peer(lab, record):
+    cert, key = lab.home / "test.pem", lab.home / "test.key"
+    lab.run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+            "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+            "-keyout", str(key), "-out", str(cert))
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    with serve(MemoryHandler, tls) as service:
+        service.record = record
+        url = f"https://127.0.0.1:{service.server_port}/oauth/mcp"
+        definition = dict(type="http", url=url, headers=CONSENT, oauth=OAUTH)
+        lab.run("claude", "mcp", "add-json", "--scope", "user", SERVER, json.dumps(definition))
+        lab.env["NODE_EXTRA_CA_CERTS"] = str(cert)
+        yield
+        if json.loads((lab.home / ".claude.json").read_text())["mcpServers"][SERVER] != definition:
+            raise AssertionError("Claude OAuth settings changed")
+
+
+@contextmanager
+def stdio_peer(lab, record):
+    peer = lab.home / "zeta4g-mcp"
+    peer.write_text(f"#!{sys.executable} -I\n" + Path(__file__).with_name("peer.py").read_text())
+    peer.chmod(0o700)
+    policy = lab.home / "memory.json"
+    write_json(policy, dict(subject="fixture", agent="claude", role="read", projects=["alpha"]))
+    lab.run("claude", "mcp", "add", "--scope", "user", SERVER, "--", str(peer),
+            "--server-url", "https://127.0.0.1:9044", "--memory-policy", str(policy))
+    yield
+
+
+def verify(lab, server, record):
     source = lab.home / "marketplace"
     for folder in (".claude-plugin", "plugins/claude"):
         shutil.copytree(ROOT / folder, source / folder)
@@ -70,17 +141,11 @@ def verify(lab, server):
     lab.run("claude", "plugin", "install", PLUGIN, "--scope", "user")
     rows = json.loads(lab.run("claude", "plugin", "list", "--json"))
     lab.plugin = Path(next(item["installPath"] for item in rows if item["id"] == PLUGIN))
-    peer = lab.home / "zeta4g-mcp"
-    peer.write_text(f"#!{sys.executable} -I\n" + Path(__file__).with_name("peer.py").read_text())
-    peer.chmod(0o700)
-    record = lab.home / "synthetic"
-    record.touch()
-    policy = lab.home / "memory.json"
-    write_json(policy, dict(subject="fixture", agent="claude", role="read", projects=["alpha"]))
-    lab.run("claude", "mcp", "add", "--scope", "user", SERVER, "--", str(peer),
-            "--server-url", "https://127.0.0.1:9044", "--memory-policy", str(policy))
     lab.setup("personal", "--auto-title")
     lab.manage("setup-global", "--apply")
+    doctor = json.loads(lab.manage("doctor", "--json"))
+    if doctor["global_skill"] != "linked" or doctor["duplicate_plugins"] or doctor["automatic_sessions"]:
+        raise AssertionError("Expected a single handoff owner with manual memory sessions")
     env = dict(lab.env, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
                ANTHROPIC_API_KEY="synthetic-local-only", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
                CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1", CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL="1",
@@ -96,18 +161,17 @@ def verify(lab, server):
         raise AssertionError(("Unexpected delivery", events, server.counts))
     if record.read_text().splitlines() != ["memory_projects", "memory_context"] or state["memory"].get("health") != "read":
         raise AssertionError(("Check native tool events", events, record.read_text(), state["memory"].get("health")))
-    print("Claude delivered one prompt, one title and one scoped read through the synthetic user MCP server")
+    print("Claude delivered one prompt, one title and one scoped read through", doctor["transport"])
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as service:
-        service.counts = []
-        thread = Thread(target=service.serve_forever, daemon=True)
-        thread.start()
+    for peer in (stdio_peer, https_peer):
         profile = Lab(install=False)
         try:
-            verify(profile, service)
+            record = profile.home / "synthetic"
+            record.touch()
+            with peer(profile, record), serve(Fixture) as service:
+                service.counts = []
+                verify(profile, service, record)
         finally:
-            service.shutdown()
-            thread.join(timeout=5)
             profile.close()

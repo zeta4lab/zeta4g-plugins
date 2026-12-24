@@ -2,14 +2,17 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-Claude Code 2.1.357, Git, Python 3.11 이상을 기준으로 검증했습니다.
-기존 공개 태그에는 이 패키지가 없습니다. `.claude-plugin/marketplace.json`과
-`plugins/claude/zeta4g-pantry`가 있는 현재 작업 사본을 사용하세요.
+**개발판 `0.3.0-beta.8`** · Claude Code 2.1.357, Git, Python 3.11 이상
+
+beta.7에서 전역 스킬을 연결했다면 그대로 유지하세요. 새 버전을 사용할 수 있을 때
+[플러그인을 갱신](#갱신과-제거)하고 [사용할 작업 경로](#기존-oauth-연결-사용하기)만
+한 번 등록하면 됩니다.
 
 ## 설치하기
 
-신뢰하는 저장소 루트에서 실행하세요. 로컬 마켓플레이스는 저장소의 코드를
-직접 읽을 수 있으므로, 변경 내용을 확인한 뒤 갱신하세요.
+개발판을 시험할 때는 새 프로필에서 신뢰하는 저장소 루트로 이동하세요.
+로컬 마켓플레이스는 저장소의 코드를 직접 읽을 수 있습니다.
+기존 프로필에 같은 이름의 `zeta4g` 마켓플레이스를 중복 등록하지 마세요.
 
 ```sh
 claude plugin validate .claude-plugin/marketplace.json --strict
@@ -45,10 +48,48 @@ claude plugin details zeta4g-pantry@zeta4g
 `global_skill=linked`와 `duplicate_plugins=false`를 확인하세요.
 `/zeta4g-pantry:status`로 미확인 작업을 볼 수 있습니다.
 
+## 기존 OAuth 연결 사용하기
+
+Claude Code의 사용자 범위 `my-zeta4g`와 로그인 상태를 유지하세요. `/mcp`에서
+연결을 확인한 다음 작업할 저장소에서 `/zeta4g-pantry:setup`에 요청합니다.
+
+> 기존 OAuth를 그대로 쓰고 이 저장소에서 Pantry와 제목 자동 지정을 켤 설정을
+> 미리 보여 줘. 프로젝트는 alpha, 표시명은 Example, 기기 별칭은 claude-workstation,
+> 개인 메모리는 읽기 전용으로 해 줘.
+
+터미널에서는 `claude plugin list --json`으로 활성 사용자 설치본의 `installPath`를
+확인하고 그 절대 경로를 `PANTRY`로 지정합니다. 프로젝트와 표시명, 기기 별칭을
+승인된 값으로 바꿔 미리보기를 실행하세요.
+
+```sh
+python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --device claude-workstation --memory-scope personal --mode read --auto-title
+```
+
+확인 후 같은 명령에 `--apply`를 추가합니다. Claude Code를 다시 열고
+`/zeta4g-pantry:doctor`에서 `transport=oauth`, `memory_scope=personal`,
+`duplicate_plugins=false`를 확인하세요. 추가 옵션을 검증한 연결은
+`oauth_options_pinned=true`입니다. 기본 OAuth만 쓰던 beta.7 연결은 기존
+등록을 유지하며 이 항목이 `false`입니다. 진단은 로컬 설정만 확인합니다.
+
+HTTPS `/oauth/mcp`에서 [Claude Code의 OAuth 옵션](https://code.claude.com/docs/en/mcp#use-pre-configured-oauth-credentials)
+`oauth.clientId`와 `oauth.callbackPort`를 각각 또는 함께 사용할 수 있습니다.
+클라이언트 ID는 영문자, 숫자, `._:~-`로 구성된 1~128자이며 포트는 1~65535 사이
+정수입니다. 선택적으로 허용하는 헤더는 `X-Zeta4G-Memory-Consent: read-write`
+하나입니다. 로그인 시 동의를 요청하는 용도이며 쓰기는 서버 권한과 별도 승인이
+필요합니다. 인증 정보 직접 입력, 다른 헤더, 동적 명령과 메타데이터 주소 재정의는
+허용하지 않습니다. 등록한 연결이 달라지면 메모리 호출을 중단하고 설정을 확인하세요.
+
+등록한 저장소에서 “테스트 코드를 리뷰해 줘”처럼 바로 요청하세요. 세션 시작 훅은
+기존 작업 정보를 전달하고 요청 훅이 `handoff`에 한 번만 위임합니다. `/pantry`를
+따로 실행할 필요가 없습니다. 같은 요청이 재전달되거나 대화를 압축·재개해도
+앞선 진행 기록을 재사용합니다. 새 요청마다 계정 모드와 프로젝트 권한을 다시
+확인합니다. 경로 정책을 만든 뒤에는 미등록 경로와 로컬 전용 경로에서
+`my-zeta4g` 호출이 차단되므로 승인된 저장소를 각각 등록하세요.
+
 ## 원격 메모리 사용하기
 
-직접 관리하는 HTTPS 주소로 아래 예시를 바꾸세요. Claude Code 사용자 범위에
-`my-zeta4g` 하나만 등록하고 `/mcp`에서 해당 계정으로 인증합니다.
+기존 사용자 범위 `my-zeta4g`가 없을 때만 아래 예시를 사용하세요.
+직접 관리하는 HTTPS 주소로 바꿔 등록하고 `/mcp`에서 해당 계정으로 인증합니다.
 
 ```sh
 claude mcp add --scope user --transport http my-zeta4g https://memory.example.invalid/oauth/mcp
@@ -70,4 +111,6 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 사용합니다. 별도 경로 정책은 유지됩니다.
 
 [검증 명령](README.md#verify-in-disposable-profiles)은 임시 프로필을 사용합니다.
-실제 CLI와 로컬 모의 서버로 훅 전달과 조회를 검증하며 운영 메모리에 접속하지 않습니다.
+실제 CLI와 OpenSSL로 만든 로컬 HTTPS 서버 및 stdio 모의 서버를 사용해
+OAuth 옵션 유지, 훅 전달과 조회를 검증합니다. 브라우저 로그인, 토큰 교환과
+운영 메모리 접속은 시험하지 않습니다.

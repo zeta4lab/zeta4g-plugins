@@ -20,7 +20,7 @@ def propose(ctx, d, candidate, output):
 
 DOMAINS = (
     (r"메모리|memory", "Memory"),
-    (r"인증|authentication", "Auth"),
+    (r"인증|로그인|authentication|oauth", "Auth"),
     (r"문서|documentation", "Docs"),
     (r"테스트|tests?", "Tests"),
     (r"버그|오류|bug|error", "Bug"),
@@ -37,7 +37,7 @@ VERBS = (
     (r"오류\s*수정|버그\s*수정|고쳐|고치|\bfix\b", "오류 수정"),
     (r"전환|\bmigrate\b", "전환"),
     (r"구축|구성해|\bset up\b", "구축"),
-    (r"구현|\bimplement\b", "구현"),
+    (r"구현|개발해|\bimplement\b", "구현"),
     (r"추가|\badd\b", "추가"),
     (r"개선|최적화|\bimprove\b|\boptimi[sz]e\b", "개선"),
     (r"수정|패치|\bpatch\b|\bupdate\b", "수정"),
@@ -94,6 +94,10 @@ def intent(text):
     issue = ("#" + next(iter(numbers)) + " ") if len(numbers) == 1 else ""
     domain = next((v for pattern, v in DOMAINS if re.search(pattern, line, re.I)), None)
     if not domain and not issue:
+        # A refactor or explicit implementation request need not name a
+        # domain. Keep the title generic and never include the user's text.
+        if action in ("리팩터링", "구현"):
+            return action
         return None
     if not domain or action.startswith(domain + " ") or (issue and action == "코드 리뷰"):
         return issue + action

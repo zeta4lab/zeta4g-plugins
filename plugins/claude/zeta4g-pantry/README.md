@@ -1,12 +1,19 @@
 # Zeta4G Pantry for Claude Code
 
-Development preview `0.3.0-beta.7`. Requires Git, Python 3.11+ and a current
+Development preview `0.3.0-beta.8`. Requires Git, Python 3.11+ and a current
 Claude Code CLI. The native hook tests use Claude Code 2.1.357 on Linux.
 
-After installing `zeta4g-pantry@zeta4g`, review the eight commands in
+Install from the Zeta4G marketplace with `claude plugin install zeta4g-pantry@zeta4g --scope user`.
+Review the eight commands in
 `/hooks`. In the desired Git checkout ask `/zeta4g-pantry:setup` for a
 preview. The default saves local checkpoints only. Confirm any registration
 before applying it. Use a separate device alias for each client.
+
+Already signed into `my-zeta4g`? Keep the existing user connection. Ask
+`/zeta4g-pantry:setup` to preview personal access for this checkout and
+optional automatic titles. Once registered, a recognized development prompt
+routes to `handoff` once, including when you have linked `/pantry`. The
+shortcut is optional. A compatible upgrade keeps the existing link.
 
 | Skill | Use |
 | --- | --- |
