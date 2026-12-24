@@ -6,7 +6,7 @@ import shlex
 import sys
 from pathlib import Path
 from state import Context, git_info, lock, pending, worktree_stamp
-from checkpoint import MEM_ID, stamp, validate
+from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import memory
 import titles
 
@@ -27,7 +27,7 @@ COMMAND = str(Path(__file__).resolve().with_name("checkpoint.py"))
 OFFLINE = "Zeta4G unavailable or unverified. Keep the handoff local. Report the limitation."
 DENY = "Check the repository binding, connection, project, session and personal scope."
 BEGIN = ("For development, follow the zeta4g-pantry:handoff skill and send begin or pivot. "
-         "Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
+         f"{START_HINT} Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
 Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 
 
@@ -67,10 +67,10 @@ def parse_command(ctx, ev):
         or argv[3] != COMMAND
     ):
         return None
-    data = validate(json.loads(argv[4]))
+    data = decode(argv[4])
     output = json.dumps(ev.get("tool_response"), ensure_ascii=False)
     if stamp(data, ctx.sid) not in output:
-        raise ValueError
+        raise CheckpointError("Missing or mismatched helper stamp. Check the root thread and command.")
     return data
 
 
@@ -465,9 +465,12 @@ def main(expected):
             output = handle(ctx, d, ev)
             if expected != "PreToolUse":
                 ctx.save(d)
-    except Exception:
+    except Exception as exc:
         if expected == "PreToolUse":
             output = deny()
+        elif expected == "PostToolUse" and isinstance(exc, CheckpointError):
+            # Do not persist the event or acknowledge a rejected checkpoint.
+            output = warning(f"Checkpoint rejected. {exc} No automatic retries.")
         elif expected == "SessionEnd":
             sys.stderr.write(TAG + " · Could not record session end. Check on resume.\n")
             sys.exit(1)

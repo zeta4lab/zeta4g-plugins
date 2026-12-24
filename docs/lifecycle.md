@@ -36,6 +36,27 @@ Pantry checks a title again before renaming. A changed or pre-existing title
 is protected. If ownership is uncertain, use `/rename` only for an untitled
 thread. The App Server has no atomic conditional rename, so avoid simultaneous edits.
 
+## Diagnose a rejected checkpoint
+
+Use the [handoff examples](../plugins/zeta4g-pantry/skills/handoff/SKILL.md#checkpoint-protocol).
+Every `begin` and `pivot` needs a short task `title`, `goal` and `plan`, even
+when the conversation title is protected. Use `progress` for updates to the
+same goal. Only `begin` and `pivot` accept `title`.
+
+The helper validates its JSON argument before emitting a thread-specific
+stamp. PostToolUse independently checks the argument and stamp before
+recording the checkpoint. On beta.2 a rejected argument could produce both
+`Invalid or sensitive checkpoint` and `Invalid hook input, policy or state`.
+In beta.3 a recognized checkpoint failure reports `Checkpoint rejected`
+with a field or stamp hint. A rejected checkpoint leaves the previous
+record intact. Review the input locally and look for `Checkpoint received`
+after correcting it. Keep validation enabled and never paste rejected values
+into diagnostics.
+
+If a valid command still reports a hook, policy or state error, check the
+event, checkout binding, file ownership and private permissions. Preserve
+pending state and use the doctor steps below before changing settings.
+
 ## Resume or diagnose
 
 1. Ask the **status** skill for the project, last observed connection health,

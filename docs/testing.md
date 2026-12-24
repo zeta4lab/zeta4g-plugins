@@ -22,6 +22,7 @@ or model request.
 | Package | Marketplace identity, version, licenses, four skill manifests, eight hook commands and the exact included files |
 | Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
+| Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
 | Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
 | Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
 | Installation | Actual Codex install, App Server discovery, repeat install, simulated update and removal in a temporary profile |

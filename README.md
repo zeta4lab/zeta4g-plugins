@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**GitHub preview · `0.3.0-beta.2`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.3`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](docs/testing.md)
 for what has run. This checkout is under development.
 

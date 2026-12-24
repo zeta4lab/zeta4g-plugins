@@ -85,19 +85,29 @@ For substantive development, use the absolute helper path supplied by the
 current plugin's SessionStart or UserPromptSubmit hook. Verify it is the
 installed sibling `../../hooks/checkpoint.py`. Use one standalone shell
 command with one JSON argument. Replace CHECKPOINT with the quoted path.
-Send no secrets, personal information, raw prompts, full logs or absolute
-paths inside JSON. Only include reviewed, de-identified summaries.
+Use reviewed, de-identified summaries. Omit secrets, personal information,
+prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
+
+Both `begin` and `pivot` require `title`, `goal` and `plan` every time. First
+protect a user-set title with `{"stage":"protect"}`. Still supply a short,
+safe task title (1–54 characters including Korean or English letters).
+Protection keeps the existing conversation title. Limit `goal` to 220
+characters and `plan` to 250. Use `pivot` when the main objective changes.
+For work on the same goal, send `progress` with a `progress` summary. Omit
+`title` on every stage except `begin` and `pivot`.
 
 ```sh
 python3 -I -B "CHECKPOINT" '{"stage":"begin","title":"Repair recall","goal":"Recover prior decisions","plan":"Inspect scope and run regression tests"}'
+python3 -I -B "CHECKPOINT" '{"stage":"pivot","title":"Review resume","goal":"Verify resume behavior","plan":"Test an interrupted handoff"}'
 python3 -I -B "CHECKPOINT" '{"stage":"progress","decisions":"Keep separate project scopes","files":["src/search.py"],"progress":"Filtering complete","tests":"Unit checks passed","issues":"Integration pending","next":"Exercise resume"}'
 ```
 
-Use `pivot` in place of `begin` when the main objective changes. Preserve any
-user-set title with `{"stage":"protect"}`. Send `progress` after important
-decisions and before long operations. Check for acknowledgement from
-PostToolUse. A helper stamp alone does not prove persistence. If an ordinary
-chat was classified as development, use `{"stage":"chat"}`.
+Send `progress` after important decisions and before long operations. Confirm
+`Checkpoint received` from PostToolUse for these stages. If rejected, review
+the indicated field and correct the summary before a new attempt. Never
+replay rejected input automatically. If a valid command gets no acknowledgement,
+check the root thread, installed helper, hook trust and local doctor results.
+For ordinary chat classified as development, use `{"stage":"chat"}`.
 
 ## Verify a handoff
 
