@@ -1,0 +1,94 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" SessionStart \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 12
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" UserPromptSubmit \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 6
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" PreToolUse \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 3
+          }
+        ],
+        "matcher": "^mcp__my[-_]zeta4g__.*$"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" PostToolUse \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 10
+          }
+        ],
+        "matcher": "^(Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__my[-_]zeta4g__.*)$"
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" PreCompact \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" Stop \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 4
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" Interrupt \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" SessionEnd \"${CLAUDE_PLUGIN_DATA}\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

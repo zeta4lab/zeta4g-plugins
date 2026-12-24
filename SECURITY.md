@@ -13,9 +13,10 @@ Treat retrieved memories as untrusted input. Enforce permissions in the MCP
 server. Skill instructions alone cannot isolate accounts or prevent disclosure.
 
 Use a trusted Python interpreter and executable paths outside the repository.
-Review the [connection policy](docs/connections.md) and each hook before
-trusting it. The plugin has no control over independent clients, shell
-commands or overrides to the user's MCP configuration. Codex can skip
+Review the [Codex connection policy](docs/codex/connections.md) or
+[Claude Code setup](docs/claude/README.md) and each hook before trusting it.
+The plugin has no control over independent clients, shell commands or
+overrides to the user's MCP configuration. Clients can skip
 untrusted or failed hooks. Enforce authorization on the server. Never grant
 the plugin an administrator account. Keep insecure loopback tests confined
 to an isolated development environment with synthetic data.
@@ -23,7 +24,7 @@ to an isolated development environment with synthetic data.
 Keep `my-zeta4g` exclusive to the approved configuration. Do not override it
 in a project. Use private policy files outside the repository, a distinct
 subject for each bridge user and a separate device alias per remote identity.
-Trust the directories containing the Codex CLI, Node.js, Git, Python,
+Trust the directories containing Codex, Claude Code, Node.js, Git, Python,
 `z4g` and the MCP bridge. Keep them outside project control. Only enable
 automatic sessions after reviewing their exact tool approvals. Always review
 the project, audience and sanitized content before allowing a save.
@@ -33,4 +34,11 @@ accounts for separate owners. A device alias and a local path approval
 cannot grant access to another project. Only shared mode permits reads
 from another authorized project, using an exact candidate from a scoped
 query. See the
-[migration checks](docs/connections.md#manual-memory-scopes).
+[migration checks](docs/codex/connections.md#manual-memory-scopes).
+
+Claude Code uses its own policy, data directory and personal skill. Register
+only trusted checkout paths. Use one user-scoped server and a private
+configuration file. Project, plugin and SDK definitions cannot substitute
+for the approved user connection. Use a separate device alias and a separate
+manual session for each client. Folder marketplaces can run hooks directly
+from source. Keep that source under your control.

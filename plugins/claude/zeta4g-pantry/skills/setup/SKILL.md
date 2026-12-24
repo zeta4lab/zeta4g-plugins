@@ -1,0 +1,53 @@
+---
+name: setup
+description: Preview or apply a Claude Code Pantry checkout registration or the optional personal pantry skill.
+---
+
+# Set up Pantry in Claude Code
+
+Reply in the user's language. Use the installed `hooks/manage.py` under the
+single enabled user plugin's `installPath` in `claude plugin list --json`.
+Check the plugin ID and version privately. A folder marketplace may load
+skills directly from source. Use the installed copy for setup in that case.
+Replace HELPER below with its verified absolute path.
+Never run setup from the checkout. Keep credentials, transcripts and
+user settings private. Never enable hooks, create sessions, register another
+checkout or change a connection as a side effect.
+
+## Register one checkout
+
+From the selected Git checkout use the user's project, label and device alias.
+Preview before writing. Local checkpoints need no server. Titles are manual
+unless the user requests `--auto-title`. A linked worktree also needs
+`--worktree-of` with the approved main checkout.
+
+```sh
+python3 -I -B "HELPER" setup --project alpha --label Example --device workstation --memory-scope local
+```
+
+For remote memory verify the one user-scoped `my-zeta4g` connection in
+`/mcp`. Use the user's HTTPS OAuth endpoint, approved bearer environment
+reference or private local stdio bridge. Specify the approved
+`--memory-scope personal` or `--memory-scope shared`. Keep `--mode read`
+unless the user authorizes `--mode write`. No mode enables automatic writes.
+
+Explain the private policy change at `~/.config/zeta4g-pantry/claude-policy.json`.
+A separate Claude profile uses `$CLAUDE_CONFIG_DIR/zeta4g-pantry/claude-policy.json`.
+After approval repeat the same command with `--apply`. Review the eight
+commands in `/hooks` and run doctor in a new session. Do not copy credentials
+or a session from another installation.
+
+## Link the optional personal skill
+
+This is a separate, device-wide action for a user-scope installation.
+Run only this section when the user asks for the global link.
+
+```sh
+python3 -I -B "HELPER" setup-global
+```
+
+Preview the change to `skills/pantry/SKILL.md` under the user's Claude
+configuration directory. After approval repeat with `--apply`. Use
+`--restore` in both steps only when asked to remove this exact linked entry.
+Leave custom skills untouched. Reload the plugin and check doctor. The entry
+follows compatible upgrades without copying a version, hooks or credentials.
