@@ -4,7 +4,7 @@
   "plugins": [
     {
       "name": "zeta4g-pantry",
-      "source": { "source": "local", "path": "./plugins/zeta4g-pantry" },
+      "source": { "source": "local", "path": "./plugins/codex/zeta4g-pantry" },
       "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
       "category": "Developer Tools"
     }

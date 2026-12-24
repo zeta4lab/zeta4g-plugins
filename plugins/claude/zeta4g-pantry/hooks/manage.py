@@ -1,0 +1,109 @@
+"""Preview and apply Claude Code checkout bindings without starting an MCP client."""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connection
+import delegation
+import memory
+from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
+
+
+def binding(policy):
+    ctx = Binding(Path.cwd(), policy)
+    if not ctx.enabled:
+        raise SystemExit("No matching Git checkout. Check the root and worktree registration.")
+    if ctx.requires_mode and not connection.matches(ctx):
+        raise SystemExit("The user-level my-zeta4g configuration changed. Check the approved connection.")
+    return ctx
+
+
+def setup(args):
+    root, _ = repository(Path.cwd())
+    if not root:
+        raise SystemExit("Start in the Git checkout to register.")
+    entry = dict(label=args.label, project=args.project, device=args.device, mode=args.mode,
+                 auto_title=args.auto_title, memory_scope=args.memory_scope)
+    if args.worktree_of:
+        entry["worktree_of"] = str(Path(args.worktree_of).resolve(strict=True))
+    if args.memory_scope != "local":
+        try:
+            entry["connection"] = connection.configured(root, args.project, args.mode)
+        except memory.ERRORS:
+            raise SystemExit("Configure one approved user-level server named my-zeta4g first.")
+    elif args.mode != "read":
+        raise SystemExit("Local checkpoints do not require write access.")
+
+    def proposal():
+        policy = (read_json(POLICY) if os.path.lexists(POLICY)
+                  else {"version": 2, "repositories": {}})
+        if str(root) in policy["repositories"]:
+            raise SystemExit("Already registered. Run doctor or review the private policy.")
+        policy["repositories"][str(root)] = entry
+        binding(policy)
+        return policy
+
+    proposed = proposal()
+    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | "
+          f"manual sessions | automatic titles {args.auto_title}")
+    if not args.apply:
+        print("Preview only. Repeat with --apply after reviewing this checkout.")
+        return
+    delegation.check_installation()
+    with lock(private_dir(POLICY.parent)):
+        if proposal() != proposed:
+            raise SystemExit("Policy changed. Preview again.")
+        atomic(POLICY, proposed)
+    print("Added this checkout to Claude Pantry. Review /hooks and start a new session.")
+
+
+def doctor(args):
+    if not os.path.lexists(POLICY):
+        raise SystemExit("No Claude Pantry policy. Preview setup in this checkout.")
+    ctx = binding(read_json(POLICY))
+    report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
+                  memory_scope=ctx.memory_scope, automatic_sessions=False, auto_title=ctx.auto_title,
+                  transport=ctx.connection["transport"] if ctx.requires_mode else "none", live_mcp="not_checked",
+                  global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins())
+    if ctx.requires_mode:
+        report["required_server_mode"] = ctx.memory_scope
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print(" | ".join(f"{key}={value}" for key, value in report.items()))
+        print("Check the active plugin, /hooks and any user MCP connection separately.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    register = commands.add_parser("setup", allow_abbrev=False)
+    register.add_argument("--label", required=True)
+    register.add_argument("--project", required=True)
+    register.add_argument("--device", required=True)
+    register.add_argument("--mode", choices=("read", "write"), default="read")
+    register.add_argument("--memory-scope", choices=MANUAL_SCOPES, default="local")
+    register.add_argument("--auto-title", action="store_true")
+    register.add_argument("--worktree-of")
+    register.add_argument("--apply", action="store_true")
+    register.set_defaults(run=setup)
+    personal = commands.add_parser("setup-global", allow_abbrev=False)
+    personal.add_argument("--apply", action="store_true")
+    personal.add_argument("--restore", action="store_true")
+    personal.set_defaults(run=delegation.setup)
+    check = commands.add_parser("doctor", allow_abbrev=False)
+    check.add_argument("--json", action="store_true")
+    check.set_defaults(run=doctor)
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        args.run(args)
+    except memory.ERRORS:
+        raise SystemExit("Invalid checkout, configuration or permissions. Review settings privately.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,79 @@
+"""Use real disposable linked worktrees. No project is inherited from another root."""
+import json
+import subprocess
+import unittest
+
+from .lab import Lab, TOOLS
+
+
+class WorktreeTests(unittest.TestCase):
+    def setUp(self):
+        lab = self.lab = Lab()
+        self.addCleanup(lab.close)
+        self.tree = lab.home / "linked checkout"
+
+        def git(*args):
+            subprocess.run(["git", *args], check=True, cwd=lab.repo, env=lab.env,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+        git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+            "commit", "--allow-empty", "-m", "Fixture")
+        git("worktree", "add", "--detach", str(self.tree))
+        self.policy = json.loads(lab.policy.read_text())
+
+    def bind(self, **settings):
+        entries = self.policy["repositories"]
+        entries[str(self.tree)] = dict(entries[str(self.lab.repo)], **settings)
+        self.lab.policy.write_text(json.dumps(self.policy))
+
+    def pre(self, cwd):
+        return self.lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_context",
+                              tool_input={"project": "alpha", "shared": False})
+
+    def test_explicit_binding_only_and_no_parent_state(self):
+        lab = self.lab
+        lab.event("SessionStart", source="startup")
+        lab.begin()
+        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+        self.bind()
+        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+        self.bind(worktree_of=str(lab.home))
+        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+        self.bind(worktree_of=str(lab.repo))
+        output = lab.event("SessionStart", source="startup", cwd=self.tree)
+        self.assertIn("hookSpecificOutput", output)
+        self.assertNotIn("Repair recall", json.dumps(output))
+        self.assertEqual(self.pre(self.tree), {})
+        nested = self.tree / "sub"
+        nested.mkdir()
+        self.assertEqual(self.pre(nested), {})
+        self.assertEqual(len(list(lab.data.glob("sessions/*/*/state.json"))), 2)
+        self.bind(worktree_of=str(lab.repo), project="other")
+        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+
+    def test_copied_or_symlinked_gitfile_never_authorizes(self):
+        lab = self.lab
+        self.bind(worktree_of=str(lab.repo))
+        dotgit = self.tree / ".git"
+        copied = lab.home / "copy"
+        copied.mkdir()
+        (copied / ".git").write_bytes(dotgit.read_bytes())
+        self.policy["repositories"][str(copied)] = self.policy["repositories"][str(self.tree)]
+        lab.policy.write_text(json.dumps(self.policy))
+        self.assertIn("hookSpecificOutput", self.pre(copied))
+        target = dotgit.rename(self.tree / "other")
+        dotgit.symlink_to(target)
+        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+
+    def test_registration_checks_the_primary_root(self):
+        lab = self.lab
+        args = ("setup", "--label", "Second", "--project", "alpha",
+                "--device", "lab", "--apply")
+        lab.manage(*args, cwd=self.tree, success=False)
+        lab.manage(*args, "--worktree-of", lab.home, cwd=self.tree, success=False)
+        self.assertEqual(json.loads(lab.policy.read_text()), self.policy)
+        lab.manage(*args, "--worktree-of", lab.repo, cwd=self.tree)
+        entries = json.loads(lab.policy.read_text())["repositories"]
+        self.assertEqual(entries[str(self.tree)]["worktree_of"], str(lab.repo))
+        self.assertIn("project alpha", lab.manage("doctor", cwd=self.tree))
+        self.assertEqual(self.pre(self.tree), {})

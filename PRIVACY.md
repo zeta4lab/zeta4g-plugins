@@ -1,15 +1,15 @@
 # Privacy
 
-Zeta4G Pantry requires your own Zeta4G installation. The plugin supplies no
+Remote memory requires your own Zeta4G installation. Pantry supplies no
 hosted service or telemetry. You choose the local bridge or HTTPS endpoint,
 project, identity and access mode. The separate Base registration and renewal
-process is described in the [Homebrew guide](docs/homebrew.md).
+process is described in the [Homebrew guide](docs/codex/homebrew.md).
 
-Codex processes prompts and task-relevant files under its own data handling
+Each CLI processes prompts and task-relevant files under its own data handling
 settings. The prompt hook examines a short prefix for task classification.
 The plugin does not read transcripts. It stores session identifiers, filtered
 Git metadata, checkpoint summaries, verification flags, memory IDs, title
-ownership hashes and hashes of save requests under Codex's private plugin
+ownership hashes and hashes of save requests under the host's private plugin
 data directory. Pending saves retain the original session and any returned
 record ID. They store no copy of the submitted memory body. A reviewed
 checkpoint can still contain the same information in its own summary. Do not put
@@ -31,8 +31,10 @@ In version 2, local mode keeps checkpoints without MCP. Both networked
 modes require fresh grants each turn. The checkpoint stores a fixed mode
 label and hashes of eligible projects and recent candidate project/ID pairs.
 It omits preview prose. Previews can omit scope or include other scopes.
-Codex receives replies before PostToolUse runs. The hook cannot redact a
+The host receives replies before PostToolUse runs. The hook cannot redact a
 reply. Use only active records whose origin, ID and scope were verified.
+
+## Codex
 
 Setup saves checkout paths, aliases, project grants, connection details and
 optional executable paths in `~/.config/zeta4g-pantry/policy.json`. The
@@ -47,6 +49,24 @@ The entry contains local fingerprints for detecting edits. Session startup
 and doctor check compatibility locally without copying skill text into
 checkpoints. Duplicate prompt delivery is detected with the last guided
 turn ID. Removing the plugin leaves the global skill and any backup in place.
+
+## Claude Code
+
+The default profile uses a separate checkout policy at
+`~/.config/zeta4g-pantry/claude-policy.json`. It holds the approved checkout,
+aliases, access and scope, optional title preference and selected connection
+details. For a bridge these include a private policy path and hashes of the
+server definition and subject. The hook checks the user MCP definition in
+`~/.claude.json` for networked access. Claude Code handles authentication.
+
+The personal entry lives in `~/.claude/skills/pantry/SKILL.md` and survives
+plugin removal. The session checkpoint under `CLAUDE_PLUGIN_DATA` tracks up
+to 32 recent prompt IDs and hashes of outstanding tool calls to prevent
+replay. Claude Code can remove plugin data on uninstall. Resolve outstanding
+writes first and use `--keep-data` if you need to retain local checkpoints.
+See the [Claude Code guide](docs/claude/README.md) for details.
+
+## Server records
 
 The selected Zeta4G service receives project-scoped queries and approved
 memory content. Automatic sessions additionally exchange identifiers and a

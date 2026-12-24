@@ -1,0 +1,154 @@
+"""One optional, version-independent personal skill in Claude Code's own profile."""
+import json
+import os
+from pathlib import Path
+import re
+import stat
+
+from state import CLAUDE, atomic_bytes, digest, lock, repository, trusted_file
+
+ROOT = Path(__file__).resolve().parents[1]
+NAME = "zeta4g-pantry"
+DIRECTORY = CLAUDE / "skills/pantry"
+SKILL = DIRECTORY / "SKILL.md"
+TEMPLATE = ROOT / "skills/setup/global-pantry.md"
+MARK = "<!-- zeta4g-pantry:delegate-v1 -->"
+RECEIPT = re.compile(r"<!-- pantry-claude ([0-9a-f]{64}) -->\n")
+
+
+def read(path, limit=65536):
+    if trusted_file(path, private=False).stat().st_size > limit:
+        raise ValueError
+    return path.read_bytes().decode("utf-8")
+
+
+def active_plugins():
+    """Inspect settings. A cache directory by itself does not enable a plugin."""
+    result = set()
+    root, _ = repository(Path.cwd())
+    paths = [CLAUDE / "settings.json"]
+    if root:
+        paths.extend((root / ".claude/settings.json", root / ".claude/settings.local.json"))
+    for path in paths:
+        if not os.path.lexists(path):
+            continue
+        settings = json.loads(read(path, 1024 * 1024))
+        for key, value in settings.get("enabledPlugins", {}).items():
+            if key.partition("@")[0] in (NAME, "zeta4g-workflow") and value is not False:
+                result.add(key)
+    return result
+
+
+def duplicate_plugins():
+    enabled = active_plugins()
+    return len(enabled) > 1 or any(key.startswith("zeta4g-workflow@") for key in enabled)
+
+
+def compatible_handoff():
+    header = read(ROOT / "skills/handoff/SKILL.md").split("---\n", 2)
+    if len(header) != 3 or header[0]:
+        return False
+    lines = header[1].splitlines()
+    if lines.count("metadata:") != 1 or lines.count("name: handoff") != 1:
+        return False
+    fields = []
+    for line in lines[lines.index("metadata:") + 1:]:
+        if not line.startswith("  "):
+            break
+        if line.startswith(("  pantry-delegation:", "  prompt-optimizer-owner:")):
+            fields.append(line.strip())
+    return sorted(fields) == ["pantry-delegation: v1", "prompt-optimizer-owner: handoff"]
+
+
+def check_directory(create=False):
+    for directory in (CLAUDE, DIRECTORY.parent, DIRECTORY):
+        if not os.path.lexists(directory):
+            if not create:
+                return False
+            directory.mkdir(mode=0o700, exist_ok=True)
+        st = directory.lstat()
+        if (not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid()
+                or st.st_mode & 0o022 or directory.resolve() != directory):
+            raise PermissionError
+    return True
+
+
+def inspect():
+    if not check_directory():
+        return "absent", None
+    if not os.path.lexists(SKILL):
+        return ("custom" if any(DIRECTORY.iterdir()) else "absent"), None
+    text = read(SKILL)
+    if MARK not in text and "<!-- pantry-claude " not in text:
+        return "custom", text
+    body, _, tail = text.rpartition("<!-- pantry-claude ")
+    receipt = RECEIPT.fullmatch("<!-- pantry-claude " + tail)
+    if not receipt or body.count(MARK) != 1 or digest(body) != receipt[1]:
+        return "changed", text
+    return ("linked" if compatible_handoff() else "incompatible"), text
+
+
+def status():
+    try:
+        return inspect()[0]
+    except (OSError, ValueError, RuntimeError):
+        return "unsafe"
+
+
+def check_installation():
+    """A checkout or --plugin-dir must never install a personal skill."""
+    repo, _ = repository(Path.cwd())
+    version = json.loads(read(ROOT / ".claude-plugin/plugin.json"))["version"]
+    if (ROOT.name != version or ROOT.parent.name != NAME or ROOT.parents[2] != CLAUDE / "plugins/cache"
+            or (repo and (ROOT.is_relative_to(repo) or DIRECTORY.is_relative_to(repo)))):
+        raise SystemExit("Use the installed user plugin outside project control.")
+    plugin = NAME + "@" + ROOT.parents[1].name
+    settings = json.loads(read(CLAUDE / "settings.json", 1024 * 1024))
+    records = json.loads(read(CLAUDE / "plugins/installed_plugins.json", 4 * 1024 * 1024))
+    rows = records["plugins"].get(plugin, [])
+    if (active_plugins() != {plugin} or settings["enabledPlugins"].get(plugin) is not True
+            or len(rows) != 1 or rows[0].get("scope") != "user"
+            or rows[0].get("installPath") != str(ROOT) or rows[0].get("version") != version):
+        raise SystemExit("Enable exactly one user installation of Pantry first.")
+
+
+def setup(args):
+    check_installation()
+    current = inspect()
+    state, _ = current
+    if args.restore:
+        if state != "linked":
+            raise SystemExit("Only an unchanged Claude Pantry entry can be removed.")
+        replacement = None
+        action = "Remove the linked personal Pantry skill"
+    else:
+        if state == "linked":
+            print("Global Pantry is already linked. No changes.")
+            return
+        if state != "absent" or not compatible_handoff():
+            raise SystemExit("Review the existing skill and handoff privately. No changes.")
+        body = read(TEMPLATE)
+        if body.count(MARK) != 1:
+            raise ValueError
+        replacement = body + f"<!-- pantry-claude {digest(body)} -->\n"
+        action = "Create the personal Pantry skill"
+    print(action + " | Claude profile skills/pantry/SKILL.md | no policy or hook changes")
+    if not args.apply:
+        print("Preview only. Repeat with --apply after approval.")
+        return
+    check_directory(create=True)
+    with lock(DIRECTORY):
+        check_installation()
+        latest = inspect()
+        if latest != current:
+            if not args.restore and latest == ("linked", replacement):
+                print("Global Pantry is already linked. No changes.")
+                return
+            raise SystemExit("Personal skill changed. Preview again.")
+        if args.restore:
+            SKILL.unlink()
+        else:
+            atomic_bytes(SKILL, replacement.encode(), replace=False)
+        if inspect()[1] != replacement:
+            raise SystemExit("Could not verify the personal skill.")
+    print("Personal Pantry entry removed." if args.restore else "Global Pantry linked. Reload skills.")

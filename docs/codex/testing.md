@@ -1,0 +1,72 @@
+# Verification
+
+## Local checks
+
+Use Python 3.11+, PyYAML, Git and Codex CLI. From the repository root run
+
+```sh
+python3 -B -m unittest discover -s tests/codex -t . -v
+python3 -B -m tests.codex.install
+python3 -B -m tests.codex.titles
+python3 -B -m tests.codex.integration CodexMemory.test_simulated_stdio \
+  CodexMemory.test_shared_manual_stdio CodexMemory.test_personal_manual_stdio
+```
+
+Run Python with `-B` to keep the plugin free of bytecode caches. Install
+PyYAML in a development environment if necessary. The plugin itself uses
+the standard library. These checks use temporary homes, synthetic settings
+and disposable repositories. They require no OpenAI account, Zeta4G license
+or model request.
+
+| Check | What it exercises |
+| --- | --- |
+| Package | Marketplace identity, version, licenses, four skill manifests, eight hook commands and the exact included files |
+| Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
+| Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
+| Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
+| Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
+| Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
+| Personal mode | Two devices in one project, independent sessions, bidirectional lookup, wrong owner or device, read-only access, consent, interrupted saves, beta.4 migration and mixed local policies |
+| Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
+| Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
+| Installation | Actual Codex install and discovery, one global setup, reinstall, changed handoff at a new version with an unchanged global entry, and plugin removal |
+| Title ownership | Actual App Server thread creation, managed rename and protection of a user-set title |
+| Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback, closure and manual checks across two threads |
+
+The [CI workflow](../../.github/workflows/ci.yml) runs these checks on Linux
+x86-64, Linux ARM64 and Apple Silicon macOS. It needs no repository secrets.
+A passing fixture test does not establish that a production server is available.
+
+## Live Zeta4G integration
+
+This separate test needs `zeta4gd`, `zeta4g-mcp`, Codex CLI, OpenSSL and
+a valid **offline test registration** supplied by absolute path in
+`ZETA4G_REGISTRATION_FILE`. A v2 lease is not an offline registration.
+Use an isolated machine or network namespace. The test uses unauthenticated
+local-test mode on loopback, which other local processes could reach.
+Never point it at production data or commit a registration.
+
+```sh
+python3 -B -m tests.codex.integration
+```
+
+The fixture starts a temporary Base, registers its agent-memory ontology,
+initializes the constraints and runs the real memory bridge. The suite
+passes tool calls through a temporary Codex App Server, then replays their
+inputs and responses through the plugin. It checks session reuse, idempotent
+saves, interruption before readback, search, verification, closure, read-only
+access and connection failures. No model call or external memory service is
+needed. A separate case adds an independent incident ontology.
+
+The HTTPS test uses a temporary CA and loopback TLS listener in front of the
+memory bridge. It checks certificate validation and bearer authentication.
+It does not exercise production workload certificates or registration renewal.
+
+## Before declaring a stable release
+
+- Run the CI matrix and the isolated live suite against the target Base build.
+- Try setup, hook trust, resume, a reviewed personal save, recovery and removal
+  in fresh Linux and Apple Silicon macOS profiles.
+- Verify the documented Homebrew paths, TLS and authentication on those hosts.
+- Review package contents, licensing and privacy. Keep the GitHub package and
+  the proposed OpenAI directory submission separate.

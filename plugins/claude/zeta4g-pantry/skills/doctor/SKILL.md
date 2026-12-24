@@ -1,0 +1,26 @@
+---
+name: doctor
+description: Diagnose the current Claude Code Pantry checkout, plugin conflicts, scope and global delegation without network access.
+---
+
+# Diagnose Claude Code Pantry
+
+Use the user's language. Verify the enabled user plugin's `installPath` in
+`claude plugin list --json`. Replace HELPER with the absolute path of
+`hooks/manage.py` inside it. Never run a checkout copy for diagnostics.
+
+```sh
+python3 -I -B "HELPER" doctor --json
+```
+
+Report project, mode, memory scope, title setting and personal skill status.
+`linked` means the entry is intact. `absent` permits optional setup.
+For `custom`, `changed`, `unsafe` or `incompatible`, preserve the file and
+request private review. If `duplicate_plugins` is true, pause Pantry.
+Check `/plugin`, `/hooks` and `/mcp` separately for effective overrides.
+Do not change settings or print configuration files. No live call was made.
+
+Local scope never uses MCP. For an explicitly requested live check in a
+registered remote checkout only, require the approved user connection and
+verify `memory_projects` mode and access to the exact project for this prompt.
+Stop on any discrepancy. Do not write, rename or start a session.

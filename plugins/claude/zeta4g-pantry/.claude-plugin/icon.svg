@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128" role="img" aria-label="Pantry">
+  <rect width="128" height="128" rx="28" fill="#123537"/>
+  <rect x="33" y="21" width="62" height="13" rx="5" fill="#f6bf68"/>
+  <path fill="#f6f4df" d="M37 40h54v6l9 11v35c0 9-6 15-15 15H43c-9 0-15-6-15-15V57l9-11z"/>
+  <path fill="none" stroke="#176862" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M49 59h30L49 89h30"/>
+</svg>

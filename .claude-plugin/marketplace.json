@@ -1,0 +1,12 @@
+{
+  "name": "zeta4g",
+  "owner": { "name": "zeta4lab" },
+  "metadata": { "description": "Zeta4G development and project memory tools for Claude Code." },
+  "plugins": [
+    {
+      "name": "zeta4g-pantry",
+      "source": "./plugins/claude/zeta4g-pantry",
+      "description": "Project checkpoints, scoped Zeta4G memory and verified handoffs for Claude Code."
+    }
+  ]
+}

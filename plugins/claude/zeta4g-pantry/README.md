@@ -1,0 +1,24 @@
+# Zeta4G Pantry for Claude Code
+
+Development preview `0.3.0-beta.7`. Requires Git, Python 3.11+ and a current
+Claude Code CLI. The native hook tests use Claude Code 2.1.357 on Linux.
+
+After installing `zeta4g-pantry@zeta4g`, review the eight commands in
+`/hooks`. In the desired Git checkout ask `/zeta4g-pantry:setup` for a
+preview. The default saves local checkpoints only. Confirm any registration
+before applying it. Use a separate device alias for each client.
+
+| Skill | Use |
+| --- | --- |
+| [setup](skills/setup/SKILL.md) | Bind a checkout or link the optional personal `/pantry` shortcut |
+| [doctor](skills/doctor/SKILL.md) | Check the local binding, conflicts and personal skill |
+| [status](skills/status/SKILL.md) | Inspect the current checkpoint and pending work |
+| [handoff](skills/handoff/SKILL.md) | Clarify a request once, recover work and verify a handoff |
+
+Remote memory requires your own `my-zeta4g` user MCP server and an explicit
+personal or shared policy. Use manual sessions. Each prompt requires a fresh
+account mode and project grant. Keep private data out of summaries. Review
+the project, audience and exact content before approving any save.
+
+Resolve unfinished work before removal. Remove the optional shortcut with
+the setup skill first. See [license](LICENSE) for permitted use.

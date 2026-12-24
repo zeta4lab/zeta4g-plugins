@@ -6,6 +6,7 @@
 *.p12
 *.log
 .codex/
+.claude/
 .codex-attachments/
 .local/
 .venv/
@@ -17,4 +18,5 @@ license-v2/
 registration.json
 lease.json
 policy.json
+claude-policy.json
 memory.json
