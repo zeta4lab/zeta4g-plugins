@@ -4,7 +4,9 @@
 
 Use Python 3.11+, PyYAML, Git and Codex CLI. On Linux, install the system
 `bubblewrap` package for the sandboxed checkpoint commands in the native
-session and paired session tests. From the repository root run
+session and paired session tests. On Ubuntu 24.04, check the
+[Codex prerequisites](https://developers.openai.com/codex/concepts/sandboxing#prerequisites)
+for the `bwrap-userns-restrict` AppArmor profile. From the repository root run
 
 ```sh
 python3 -B -m unittest discover -s tests/codex -t . -v
