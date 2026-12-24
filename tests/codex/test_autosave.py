@@ -1,0 +1,247 @@
+"""Cross-client consent, single dispatch, matching readback and persistent deduplication."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import shutil
+import stat
+import unittest
+
+from tests.autosave import ACCESS, CONTEXT, MID, RECORD, SESSION, setup_pair
+
+
+class PersonalAutosave(unittest.TestCase):
+    def setUp(self):
+        self.x, self.c = setup_pair(self)
+
+    def test_single_approval_and_selective_revocation_without_profile_writes(self):
+        x, c = self.x, self.c
+        paths = (x.lab.policy, c.lab.policy, x.lab.config, c.lab.config / "settings.json",
+                 c.lab.home / ".claude.json", c.lab.entry, x.lab.home / ".agents/skills/pantry/SKILL.md")
+        before = {p: p.read_bytes() for p in paths}
+        self.assertEqual((x.status(), c.status()), ("off", "off"))
+        self.assertIn("Preview only", x.configure("--both", "--enable"))
+        self.assertFalse(x.store.exists())
+        self.assertIn("saved", x.configure("--both", "--enable", "--apply"))
+        self.assertEqual((x.status(), c.status()), ("enabled", "enabled"))
+        receipt, = x.store.iterdir()
+        self.assertEqual(stat.S_IMODE(x.store.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(receipt.stat().st_mode), 0o600)
+        original = receipt.read_bytes()
+        self.assertIn("No changes", c.configure("--enable", "--both", "--apply"))
+        self.assertEqual(receipt.read_bytes(), original)
+        self.assertIn("Preview only", c.configure("--disable"))
+        c.configure("--disable", "--apply")
+        self.assertEqual((x.status(), c.status()), ("enabled", "off"))
+        x.configure("--both", "--disable", "--apply")
+        self.assertEqual((x.status(), c.status()), ("off", "off"))
+        self.assertEqual(before, {p: p.read_bytes() for p in paths})
+        self.assertFalse(x.lab.data.exists() or c.lab.data.exists())
+        self.assertEqual((x.lab.plugin / "hooks/autosave.py").read_bytes(),
+                         (c.lab.plugin / "hooks/autosave.py").read_bytes())
+
+    def test_competing_clients_reserve_once_before_session_start(self):
+        x, c = self.x, self.c
+        c.configure("--both", "--enable", "--apply")
+        for client in (x, c):
+            client.begin()
+            client.access()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda client: client.finish(), (x, c)))
+        self.assertEqual(sum("memory_session_start once" in msg for msg in results), 1, results)
+        winner, loser = sorted((x, c), key=lambda a: "automatic_save" not in a.lab.state())
+        self.assertIn("Another client reserved", results[(x, c).index(loser)])
+        self.assertNotIn("id", loser.lab.state()["memory"])
+        self.assertEqual(loser.lab.state()["outcome"], "complete")
+        self.assertEqual(loser.lab.state()["checks"]["memory"], "unchanged")
+        self.assertNotIn("verified", loser.lab.state()["memory"])
+        winner.start()
+        args = winner.save()
+        winner.denied("save", args)
+        winner.verify()
+        self.assertIn("Already verified", loser.finish(dict(RECORD, title="New title")))
+        self.assertEqual(loser.lab.event("Stop", stop_hook_active=False), {})
+        self.assertEqual(loser.lab.state()["checks"]["memory"], "unchanged")
+        for path in x.store.rglob("*.json"):
+            text = path.read_text()
+            for value in (SESSION, MID, args["request_id"], RECORD["content"], "memory.example"):
+                self.assertNotIn(value, text)
+        self.assertNotIn(RECORD["content"], str(winner.lab.state()))
+
+    def test_scoped_permission_once_and_replay_after_resume(self):
+        x = self.x
+        x.configure("--enable", "--apply")
+        x.begin()
+        x.access()
+        self.assertIn("memory_session_start once", x.finish())
+        x.start()
+        args = x.save_args()
+        for change in (dict(scope="shared"), dict(content="Other"), dict(device="other"),
+                       dict(importance=3), dict(request_id="different"), dict(agent="claude")):
+            x.denied("save", args | change)
+        ev = x.envelope("save", args)
+        self.assertEqual(x.lab.event("PermissionRequest", **ev), {})
+        self.assertFalse(x.lab.event("PreToolUse", **ev))
+        fake = dict(ev, tool_input=dict(args, content="Different summary"))
+        self.assertEqual(x.lab.event("PermissionRequest", **fake), {})
+        decision = x.lab.event("PermissionRequest", **ev)
+        self.assertEqual(decision["hookSpecificOutput"]["decision"]["behavior"], "allow")
+        self.assertEqual(x.lab.event("PermissionRequest", **ev), {})
+        self.assertIn("memory_get", x.post(ev, dict(id=MID)))
+        x.verify()
+        x.lab.event("PreCompact", trigger="auto")
+        x.lab.event("SessionStart", source="resume")
+        self.assertNotIn("autosave approved", str(x.lab.event("UserPromptSubmit", prompt="Fix the tests")))
+        x.begin()
+        x.access()
+        self.assertIn("Already verified", x.finish(dict(RECORD, content="Different wording.")))
+        self.assertEqual(x.lab.state()["memory"]["id"], SESSION)
+
+    def test_no_grant_on_off_shared_local_read_or_unapproved_path(self):
+        x, c = self.x, self.c
+        x.begin(enabled=False)
+        x.access(automatic=False)
+        self.assertIn("paused", x.finish())
+        self.assertFalse(x.store.exists())
+        for change in (dict(memory_scope="shared"), dict(mode="read"), dict(memory_scope="local", mode="read")):
+            cfg = json.loads(c.lab.policy.read_bytes())
+            cfg["repositories"][str(c.lab.repo)].update(change)
+            c.lab.policy.write_text(json.dumps(cfg))
+            x.configure("--both", "--enable", "--apply", ok=False)
+            self.assertFalse(x.store.exists())
+
+    def test_no_late_or_unpaired_grants(self):
+        x = self.x
+        x.configure("--enable", "--apply")
+        x.begin()
+        ev = x.envelope("projects", {})
+        self.assertIn("unpaired", x.post(ev, ACCESS))
+        x.denied("context", CONTEXT)
+        x.access()
+        x.finish()
+        x.start()
+        (x.lab.repo / "late").write_text("late edit")
+        x.denied("save", x.save_args())
+        self.assertNotIn("pending_save", x.lab.state())
+
+    def test_same_task_different_words_and_stale_reservation(self):
+        x, c = self.x, self.c
+        x.configure("--enable", "--both", "--apply")
+        for client in (x, c):
+            client.begin()
+            client.access()
+        self.assertIn("memory_session_start once", x.finish())
+        for row in x.store.glob("*/*.json"):
+            row.write_text(json.dumps(dict(json.loads(row.read_text()), time=1)))
+        other = dict(type="bugfix", title="Repair recovery", content="An interrupted retry reuses the result.")
+        self.assertIn("memory_session_start once", c.finish(other))
+        x.denied("session_start", x.start_args())
+        x.lab.event("Interrupt")
+        c.start()
+        c.save(other)
+        c.verify(other)
+        x.begin()
+        x.access()
+        self.assertIn("Already verified", x.finish())
+        self.assertNotIn("id", x.lab.state()["memory"])
+
+    def test_pair_must_match_and_revocation_survives_policy_removal(self):
+        x, c = self.x, self.c
+        original = json.loads(c.lab.policy.read_bytes())
+        for key, value in (("project", "other"), ("device", "lab"),
+                           ("connection", dict(transport="oauth", url="https://other.invalid/oauth/mcp"))):
+            cfg = json.loads(json.dumps(original))
+            cfg["repositories"][str(x.lab.repo)][key] = value
+            c.lab.policy.write_text(json.dumps(cfg))
+            x.configure("--enable", "--both", "--apply", ok=False)
+            self.assertFalse(x.store.exists())
+        c.lab.policy.write_text(json.dumps(original))
+        c.configure("--enable", "--both", "--apply")
+        x.lab.policy.rename(x.lab.policy.with_suffix(".backup"))
+        x.configure("--disable", "--both", "--apply")
+        self.assertEqual(c.status(), "off")
+
+    def test_development_followups_do_not_depend_on_title_intent(self):
+        self.x.configure("--both", "--enable", "--apply")
+        for client in (self.x, self.c):
+            client.lab.event("SessionStart", source="startup")
+            self.assertNotIn("autosave approved", str(client.submit("추천한 방식으로 진행해줘")))
+            self.assertIn("autosave approved", str(client.submit("그럼 beta.9은 추천한 방식으로 진행해줘.")))
+            client.lab.checkpoint("protect")
+            client.lab.checkpoint("begin", title="Fix recovery", goal="Review", plan="Check the tests")
+            self.assertIn("autosave approved", str(client.submit("추천한 방식으로 진행해줘")))
+            self.assertEqual(client.lab.state()["title"]["status"], "protected")
+            for prompt in ("메모리 연결 테스트만 해줘", "Verify the connection to the memory server",
+                           "그럼 이번에는 진행해줘. 메모리 저장은 제외해줘"):
+                self.assertNotIn("autosave approved", str(client.submit(prompt)))
+                self.assertNotIn("save_grant", client.lab.state())
+
+    def test_parallel_scoped_permissions_and_idempotent_finish(self):
+        x = self.x
+        x.configure("--enable", "--apply")
+        x.begin()
+        x.access()
+        calls = [x.envelope("search", dict(CONTEXT, query=query)) for query in ("fix", "decision")]
+        for event in calls:
+            self.assertFalse(x.lab.event("PreToolUse", **event))
+        for event in reversed(calls):
+            rule = x.lab.event("PermissionRequest", **event)
+            self.assertEqual(rule["hookSpecificOutput"]["decision"], {"behavior": "allow"})
+            self.assertEqual(x.lab.event("PermissionRequest", **event), {})
+            self.assertFalse(x.post(event, dict(memories=[])))
+        self.assertIn("memory_session_start", x.finish())
+        x.start()
+        x.save()
+        self.assertIn("memory_get", x.finish())
+        self.assertIn("paused", x.finish(dict(RECORD, title="Switch")))
+        x.verify()
+        self.assertIn("Already verified", x.finish())
+        self.assertEqual(x.lab.state()["outcome"], "complete")
+        self.assertEqual(x.lab.state()["checks"]["memory"], MID)
+
+    def test_revoke_during_approval_requires_reconciliation(self):
+        x, c = self.x, self.c
+        x.configure("--both", "--enable", "--apply")
+        x.begin()
+        x.access()
+        x.finish()
+        x.start()
+        event = x.envelope("save", x.save_args())
+        self.assertFalse(x.lab.event("PreToolUse", **event))
+        changed = dict(event, tool_use_id="another")
+        self.assertFalse(x.lab.event("PermissionRequest", **changed))
+        c.configure("--both", "--disable", "--apply")
+        event.pop("tool_use_id")
+        reply = x.lab.event("PermissionRequest", **event)
+        self.assertEqual(reply["hookSpecificOutput"]["decision"]["behavior"], "deny")
+        x.configure("--both", "--enable", "--apply")
+        self.assertFalse(x.lab.event("PermissionRequest", **event))
+        c.begin()
+        c.access()
+        self.assertIn("paused", c.finish())
+        self.assertIn("Cleared local attempt", str(x.lab.checkpoint("cancel-save", why="Host denied dispatch")))
+        self.assertIn("memory_session_start", c.finish())
+
+    def test_compatible_updates_preserve_approval_and_deduplication(self):
+        x, c = self.x, self.c
+        c.configure("--enable", "--both", "--apply")
+        receipt, = x.store.iterdir()
+        original = receipt.read_bytes()
+        x.begin()
+        x.access()
+        x.finish()
+        x.start()
+        x.save()
+        x.verify()
+        version = "99.0.0-fixture.2"
+        c.lab.install(version)
+        updated = x.lab.plugin.with_name(version)
+        shutil.copytree(x.lab.plugin, updated)
+        manifest = updated / "plugin.json"
+        manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()), version=version)))
+        x.lab.plugin = updated
+        x.lab.env["PLUGIN_ROOT"] = str(updated)
+        self.assertEqual((x.status(), c.status()), ("enabled", "enabled"))
+        for client in (c, x):
+            client.begin()
+            client.access()
+            self.assertIn("Already verified", client.finish())
+        self.assertEqual(receipt.read_bytes(), original)

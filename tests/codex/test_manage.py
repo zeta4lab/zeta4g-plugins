@@ -103,7 +103,7 @@ class ManageTests(unittest.TestCase):
         self.assertEqual(json.loads(raw), {
             "configuration": "matched", "project": "alpha", "requested_access": "write",
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
-            "global_skill": "absent", "duplicate_plugins": False,
+            "global_skill": "absent", "duplicate_plugins": False, "personal_autosave": "off",
             "live_mcp": "not_checked"})
         self.assertNotIn("memory.example.invalid", raw)
         lab.manage("doctor", "--server", "--json", success=False)

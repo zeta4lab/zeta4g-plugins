@@ -1,26 +1,35 @@
-"""Two read-only tools for the disposable Claude Code session test."""
+"""Synthetic native tools for the disposable Claude Code session test."""
 import json
 from pathlib import Path
 import sys
 
 
-def response(request, record):
+def response(request, record, personal=None):
     if "id" not in request:
         return None
     schemas = {"memory_projects": {}, "memory_context": {"project": {"type": "string"},
                                                          "shared": {"type": "boolean"}}}
+    if personal:
+        common = ("project", "agent", "device", "request_id")
+        for name, keys in {
+                "memory_session_start": common,
+                "memory_save": common + ("session_id", "scope", "type", "title", "content"),
+                "memory_get": ("project", "id")}.items():
+            schemas[name] = {key: {"type": "string"} for key in keys}
     method = request["method"]
     params = request.get("params", {})
     if method == "initialize":
         result = {"protocolVersion": params["protocolVersion"], "capabilities": {"tools": {}},
                   "serverInfo": {"name": "fixture", "version": "0.0.1"}}
     elif method == "tools/list":
-        result = {"tools": [{"name": name, "description": "Synthetic read-only fixture",
+        result = {"tools": [{"name": name, "description": "Synthetic local fixture",
                              "inputSchema": {"type": "object", "properties": props}}
                             for name, props in schemas.items()]}
     elif method == "tools/call":
         name = params["name"]
-        if name == "memory_projects":
+        if personal:
+            reply = personal.respond(name, params["arguments"])
+        elif name == "memory_projects":
             reply = dict(mode="personal", projects=["alpha"], project_access=[
                 dict(project="alpha", role="read", write_consent_required=False)])
         elif name == "memory_context" and params["arguments"] == dict(project="alpha", shared=False):

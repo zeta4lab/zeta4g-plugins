@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code `0.3.0-beta.8` · Codex `0.3.0-beta.7`**
+[한국어](README.ko.md) · **Claude Code `0.3.0-beta.9` · Codex `0.3.0-beta.9`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
@@ -23,14 +23,24 @@ python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
 ```
 
-Claude Code beta.8 reuses an existing user OAuth connection, including a
-registered client and fixed callback port. [Register each checkout once](docs/claude/README.md#reuse-an-existing-oauth-connection)
-to enable automatic handoffs. The two packages are versioned independently.
+On Linux with both CLIs, OpenSSL and the system `bubblewrap` package,
+run `python3 -B -m tests.paired_session`
+to race two disposable installations against one local HTTPS memory fixture.
+It uses scripted model replies and no real login.
+
+## Optional personal autosave
+
+With both clients on beta.9, you can give one [standing approval](docs/personal-autosave.md)
+for the same checkout, project and personal OAuth account on this machine.
+Ask either installed `setup` skill to preview `autosave --enable --both`.
+After verified work, Pantry can save one de-identified outcome, check the
+original session and skip a matching record from either client. This is off
+by default. Shared writes still require individual approval.
 
 ## One workflow per request
 
-Both packages provide `setup`, `doctor`, `status` and `handoff`. Each has
-eight native hooks. The optional personal `pantry` shortcut delegates to the
+Both packages provide `setup`, `doctor`, `status` and `handoff`. Codex has
+nine native hooks and Claude Code has eight. The optional personal `pantry` shortcut delegates to the
 active host's handoff skill. That skill clarifies a development request once,
 including after a resume. A prompt-only request returns a draft.
 

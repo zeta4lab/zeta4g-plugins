@@ -74,6 +74,28 @@ def file_name(value):
     return value
 
 
+def validate_record(record):
+    """A dedicated, short summary, never an implicit export of checkpoint fields."""
+    if (not isinstance(record, dict) or set(record) != {"type", "title", "content"}
+            or record["type"] not in ("decision", "bugfix", "discovery", "procedure", "episode")):
+        raise CheckpointError("Use one typed personal summary with a title and content.")
+    try:
+        title(record["title"])
+        clean(record["content"], 270)
+        for raw in (record["title"], record["content"]):
+            value = unicodedata.normalize("NFKC", raw)
+            clean(value, 270)
+            if (not re.search(r"[A-Za-z가-힣]", value)
+                    or re.search(r"(?i)[/\\<>{}\x60|$=@]|\b(?:bearer|password|passwd|credential|secret|"
+                                 r"token|cookie|authorization|private[ _-]?key|api[ _-]?key|email|phone|"
+                                 r"transcript|prompt)\b|암호|비밀|인증키|비밀번호|토큰|개인정보|주민번호|"
+                                 r"연락처|이메일|전화번호|성명|프롬프트|대화 원문|원문 로그|"
+                                 r"(?:\d[\W_]*){8}|[a-z0-9_-]{24,}|\b[a-z0-9-]+\.(?:com|org|net|io|kr)\b", value)):
+                raise ValueError
+    except (ValueError, TypeError):
+        raise CheckpointError("Review the personal summary privately. Omit identifiers, code and sensitive text.")
+
+
 def validate(d):
     if not isinstance(d, dict) or d.get("stage") not in STAGES:
         raise CheckpointError("Use a supported checkpoint stage.")
@@ -85,8 +107,15 @@ def validate(d):
         return d
     if stage == "cancel-save" and set(d) != {"stage", "why"}:
         raise CheckpointError("cancel-save requires only stage and why.")
+    if d.get("memory") == "auto":
+        if (stage != "finish" or d.get("met") is not True or d.get("reviewed") is not True
+                or d.get("verification") != "passed"):
+            raise CheckpointError("Automatic storage requires a reviewed, verified finish.")
+        validate_record(d.get("record"))
+    elif "record" in d:
+        raise CheckpointError("Use record only on an automatic finish.")
     if set(d) - (
-        set(KEYS) | {"stage", "title", "files", "verification", "reviewed", "memory", "met"}
+        set(KEYS) | {"stage", "title", "files", "verification", "reviewed", "memory", "met", "record"}
     ):
         raise CheckpointError("Remove unsupported fields.")
     for k, limit in KEYS.items():
@@ -136,7 +165,7 @@ def validate(d):
     if "memory" in d:
         value = d["memory"]
         if not isinstance(value, str) or (
-            value not in ("unchanged", "offline", "local") and not MEM_ID.fullmatch(value)
+            value not in ("unchanged", "offline", "local", "auto") and not MEM_ID.fullmatch(value)
         ):
             raise CheckpointError("Check the memory value.")
         if value in ("unchanged", "offline") and not d.get("why"):

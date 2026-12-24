@@ -34,6 +34,31 @@ It omits preview prose. Previews can omit scope or include other scopes.
 The host receives replies before PostToolUse runs. The hook cannot redact a
 reply. Use only active records whose origin, ID and scope were verified.
 
+## Optional personal autosave
+
+[Personal autosave](docs/personal-autosave.md) is off by default. For a
+covered task, the hook checks the prompt locally for opt-outs. It retains
+a normalized request hash and hashes of recent verified record bodies in
+the private thread checkpoint. The host processes the chosen summary as
+a checkpoint argument and as a native memory tool input. Its own history
+and privacy controls apply. No transcript is opened by Pantry.
+
+The two default profiles share `~/.config/zeta4g-pantry/autosave/`. A custom
+Claude profile stores this directory beside its own policy. A checkout
+receipt contains the selected policy names, registration fingerprints and
+approval identifiers. The project directory holds hashed duplicate keys,
+random claim fingerprints, timestamps and states. It stores no summary,
+session ID or OAuth credential. Treat fingerprints as private because an
+observer can test guesses against them. The helper reads both registration
+entries only when reviewing or enabling `--both`. Each client checks its
+own active connection before making calls.
+
+Disabling autosave revokes future automatic grants. It leaves the duplicate
+history and any unresolved receipt intact. These files survive a plugin
+upgrade or uninstall. Reconcile uncertain writes before clearing the local
+history. Clearing it can allow a later duplicate and does not remove remote
+records.
+
 ## Codex
 
 Setup saves checkout paths, aliases, project grants, connection details and

@@ -19,10 +19,10 @@ does not trust hooks or make a model request.
 아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 결과입니다.
 
 ```text
-Installed zeta4g-pantry@zeta4g 0.3.0-beta.7
-Discovered setup, doctor, status and handoff with 8 hooks awaiting review
+Installed zeta4g-pantry@zeta4g 0.3.0-beta.9
+Discovered setup, doctor, status and handoff with 9 hooks awaiting review
 Checked the installed helpers in an isolated checkout
-One global entry follows the updated handoff with eight unique plugin hooks
+One global entry follows the updated handoff with nine unique plugin hooks
 Removed the plugin and marketplace from the test profile
 ```
 
@@ -90,7 +90,7 @@ device checks and stores the previous file in `.before-delegation` next to it.
 Subsequent runs leave a linked skill alone. Reopen Codex and run
 `doctor --json` in a registered checkout. Look for `"global_skill": "linked"`
 and `"duplicate_plugins": false`. Confirm one enabled global skill, one
-Pantry plugin and eight reviewed plugin hooks in Codex.
+Pantry plugin and nine reviewed plugin hooks in Codex.
 
 전역 연결은 기기별로 한 번만 설정합니다. 이미 연결했다면 새 버전 설치 후
 다시 실행할 필요가 없습니다. 기존 전역 파일의 형식을 인식하지 못하거나

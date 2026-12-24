@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Install Zeta4G Pantry, link the global pantry skill once per device, register a Git checkout or connect an existing Zeta4G instance to Codex.
+description: Install Zeta4G Pantry for Codex, register a checkout, link the global pantry skill or configure personal autosave.
 ---
 
 # Set up Zeta4G Pantry
@@ -69,6 +69,32 @@ verify one active Pantry plugin and check the global skill with doctor.
    register this checkout, repeat the same command with `--apply`. This adds
    a root to the private policy. Existing bindings are never overwritten.
    Do not change MCP tool approvals, hook trust or automatic session settings.
-5. Have the user inspect the eight commands in `/hooks` and restart Codex.
+5. Have the user inspect the nine commands in `/hooks` and restart Codex.
    Use the doctor skill for configuration errors. A successful preview alone
    does not prove the connection works.
+
+## Optional personal autosave
+
+Use only on the owner's request, from the intended registered checkout.
+Confirm version 2 personal write access, one active plugin and trusted
+hooks. Check the existing user connection and current project privately.
+Confirm the same owner, project, HTTPS OAuth endpoint and distinct device
+aliases for both default clients. To cover both in **one** approval run
+
+```sh
+python3 -I -B "HELPER" autosave --enable --both
+```
+
+Omit `--both` for this client alone. Explain the selected checkout, project,
+clients and personal audience. The standing approval covers the necessary
+native checks, optional session start, one de-identified decision, fix,
+finding, procedure or handoff after verified development, and readback.
+It excludes shared writes, raw material and session closure. Check any
+stricter instructions with the owner before enabling. Never change such
+instructions, hook trust or tool permissions implicitly.
+
+Only after this approval repeat the same command with `--apply`. Check
+`personal_autosave` with doctor in each selected client. The preference
+starts on the next recognized development prompt. It survives compatible
+plugin upgrades. To revoke, preview `autosave --disable` with the same
+client selection and apply on request. Preserve outstanding receipts.

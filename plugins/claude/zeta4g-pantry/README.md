@@ -1,6 +1,6 @@
 # Zeta4G Pantry for Claude Code
 
-Development preview `0.3.0-beta.8`. Requires Git, Python 3.11+ and a current
+Development preview `0.3.0-beta.9`. Requires Git, Python 3.11+ and a current
 Claude Code CLI. The native hook tests use Claude Code 2.1.357 on Linux.
 
 Install from the Zeta4G marketplace with `claude plugin install zeta4g-pantry@zeta4g --scope user`.
@@ -25,7 +25,11 @@ shortcut is optional. A compatible upgrade keeps the existing link.
 Remote memory requires your own `my-zeta4g` user MCP server and an explicit
 personal or shared policy. Use manual sessions. Each prompt requires a fresh
 account mode and project grant. Keep private data out of summaries. Review
-the project, audience and exact content before approving any save.
+the project, audience and exact content before approving manual saves.
+For personal write access, ask [setup](skills/setup/SKILL.md) to preview
+`autosave --enable`. One checkout approval covers eligible verified personal
+summaries. Add `--both` for both registered default clients of the same
+owner. Existing OAuth settings remain intact. Shared writes stay manual.
 
 Resolve unfinished work before removal. Remove the optional shortcut with
 the setup skill first. See [license](LICENSE) for permitted use.

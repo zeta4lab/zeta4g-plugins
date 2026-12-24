@@ -9,6 +9,7 @@ import sys
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import autosave
 import delegation
 import memory
 from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
@@ -97,6 +98,12 @@ def setup(args):
     print("Added this checkout to the private Pantry policy. Review /hooks and restart Codex.")
 
 
+def configure_autosave(args):
+    if args.enable and not os.path.lexists(POLICY):
+        raise SystemExit("Register this checkout before configuring personal autosave.")
+    autosave.configure(binding(read_json(POLICY)) if args.enable else None, args)
+
+
 def doctor(args):
     if not os.path.lexists(POLICY):
         raise SystemExit("No Pantry policy. Use the setup skill for this checkout.")
@@ -109,6 +116,7 @@ def doctor(args):
         report = {"configuration": "matched", "project": ctx.project,
                   "requested_access": ctx.mode, "transport": transport,
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
+                  "personal_autosave": autosave.status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "live_mcp": "not_checked"}
         if ctx.requires_mode:
@@ -118,6 +126,7 @@ def doctor(args):
     print(f"Policy and my-zeta4g configuration match | project {ctx.project} | {ctx.mode} | "
           f"{'automatic' if ctx.auto else 'manual'} | {transport_name(ctx.url, ctx.bridge)} | "
           f"memory {ctx.memory_scope}")
+    print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Global Pantry skill: {global_skill}")
     if duplicate:
         print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")
@@ -164,6 +173,14 @@ def main():
     entry.add_argument("--apply", action="store_true", help="Apply the reviewed device-wide change.")
     entry.add_argument("--restore", action="store_true", help="Return to the pre-delegation skill.")
     entry.set_defaults(run=delegation.setup)
+    automatic = commands.add_parser("autosave", allow_abbrev=False,
+                                    help="Preview or apply one-time personal storage approval.")
+    action = automatic.add_mutually_exclusive_group(required=True)
+    action.add_argument("--enable", action="store_true")
+    action.add_argument("--disable", action="store_true")
+    automatic.add_argument("--both", action="store_true", help="Review both registered default clients.")
+    automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
+    automatic.set_defaults(run=configure_autosave)
     check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
     output = check.add_mutually_exclusive_group()
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")

@@ -97,7 +97,8 @@ def before_save(d, args):
         attempt["id"] = previous["id"]
     d.setdefault("pending_save", attempt)
     mem.pop("verified", None)
-    d["checks"].pop("memory", None)
+    if d["checks"].get("memory") != "auto":
+        d["checks"].pop("memory", None)
     d.update(active=True, outcome="pending")
 
 
@@ -107,7 +108,8 @@ def require_readback(d):
     if mem.get("written") and mem.get("last_save"):
         d.setdefault("pending_save", dict(mem["last_save"]))
     mem.pop("verified", None)
-    d["checks"].pop("memory", None)
+    if d["checks"].get("memory") != "auto":
+        d["checks"].pop("memory", None)
 
 
 def closure_records(record):

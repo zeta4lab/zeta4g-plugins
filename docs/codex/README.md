@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.7`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.9`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](testing.md)
 for what has run. This checkout is under development.
 
@@ -27,7 +27,7 @@ flowchart LR
     End -->|Approved save and readback| Memory
 ```
 
-Eight [Codex hooks](lifecycle.md) connect these steps. Automatic titles
+Nine [Codex hooks](lifecycle.md) connect these steps. Automatic titles
 and automatic session management are opt-in. A handoff is verified only when
 the stored record matches its scope, content, project, agent and original
 session. If the service is unavailable, the local checkpoint helps you recover.
@@ -101,7 +101,7 @@ to force a clean installation.
    your project, label, device alias and approved memory scope. It defaults to read access and
    manual sessions. Approve the exact root before applying. Register a linked
    Git worktree separately.
-4. **Inspect the eight commands in `/hooks`** and trust only those you accept.
+4. **Inspect the nine commands in `/hooks`** and trust only those you accept.
    Restart Codex in the registered root. Check `/mcp` and ask for a live
    project check. Verify the configured scope before using a record.
 
@@ -112,8 +112,10 @@ to force a clean installation.
 | `zeta4g-pantry:status` | “Which project is active, and which handoffs still need verification?” |
 | `zeta4g-pantry:handoff` | “Resume the last verified decision and list the checks still to run.” |
 
-For write access, review the target and sanitized summary before authorizing
-a save. Keep credentials, raw prompts and private project details out of
+Review the target and sanitized summary before a manual save. With personal
+write access, opt in to [personal autosave](../personal-autosave.md) once per
+checkout. Use `autosave --enable --both` to include Claude Code on the same
+machine. Keep credentials, raw prompts and private project details out of
 checkpoints. Session outcome text can be visible to other project members.
 
 Use [goal-to-handoff](../../plugins/codex/zeta4g-pantry/skills/handoff/GOAL-CONTRACT.md)

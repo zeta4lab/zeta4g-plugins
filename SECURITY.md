@@ -26,9 +26,9 @@ in a project. Use private policy files outside the repository, a distinct
 subject for each bridge user and a separate device alias per remote identity.
 Trust the directories containing Codex, Claude Code, Node.js, Git, Python,
 `z4g` and the MCP bridge. Keep them outside project control. Only enable
-automatic sessions after reviewing their exact tool approvals. Always review
-the project, audience and sanitized content before allowing a save.
-Version 2 requires manual sessions. For personal and shared checkouts,
+automatic sessions after reviewing their exact tool approvals. For manual
+saves review the project, audience and sanitized content before each write.
+Version 2 uses native sessions. For personal and shared checkouts,
 verify the account mode and project grant every turn. Use separate
 accounts for separate owners. A device alias and a local path approval
 cannot grant access to another project. Only shared mode permits reads
@@ -49,3 +49,20 @@ The consent hint cannot grant write access. A changed connection invalidates
 the current grant. Check the approved definition privately before resuming.
 An existing login, an automatic title or a linked skill never authorizes
 starting a memory session or saving a record.
+
+## Scoped personal autosave
+
+Use [standing approval](docs/personal-autosave.md) only for a single owner's
+trusted checkout and active personal account. Verify both logins separately
+before using `--both` and revoke before switching accounts. A shared endpoint
+does not prove account identity. Leave any stronger host or workspace
+restrictions in effect. Never globally approve a write tool to enable this
+feature. The host uses [Codex PermissionRequest](https://learn.chatgpt.com/docs/hooks#permissionrequest)
+or [Claude Code PreToolUse](https://code.claude.com/docs/en/hooks#pretooluse)
+for individual eligible calls. OAuth remains under the host's control.
+
+Automation relies on the agent's review of the outcome and evidence.
+Format checks cannot guarantee redaction, successful tests or intent.
+Keep manual approval for sensitive repositories. The local ledger cannot
+coordinate simultaneous remote clients or protect against a process with
+access to the owner's private profile.

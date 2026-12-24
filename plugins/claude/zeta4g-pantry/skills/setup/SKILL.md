@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Preview or apply a Claude Code Pantry checkout registration or the optional personal pantry skill.
+description: Preview or apply a Claude Code Pantry checkout registration, personal skill link or personal autosave preference.
 ---
 
 # Set up Pantry in Claude Code
@@ -29,7 +29,7 @@ For remote memory verify the one user-scoped `my-zeta4g` connection in
 `/mcp`. Use the user's HTTPS OAuth endpoint, approved bearer environment
 reference or private local stdio bridge. Specify the approved
 `--memory-scope personal` or `--memory-scope shared`. Keep `--mode read`
-unless the user authorizes `--mode write`. No mode enables automatic writes.
+unless the user authorizes `--mode write`. Write access alone leaves personal autosave off.
 
 For an existing user OAuth connection, keep the login and configuration
 intact. Never re-add the server or copy tokens. The HTTPS `/oauth/mcp`
@@ -70,3 +70,29 @@ configuration directory. After approval repeat with `--apply`. Use
 `--restore` in both steps only when asked to remove this exact linked entry.
 Leave custom skills untouched. Reload the plugin and check doctor. The entry
 follows compatible upgrades without copying a version, hooks or credentials.
+
+## Optional personal autosave
+
+Use only on the owner's request, from the intended registered checkout.
+Confirm version 2 personal write access, one active plugin and trusted
+hooks. Check the existing user connection and current project privately.
+Confirm the same owner, project, HTTPS OAuth endpoint and distinct device
+aliases for both default clients. To cover both in **one** approval run
+
+```sh
+python3 -I -B "HELPER" autosave --enable --both
+```
+
+Omit `--both` for this client alone. Explain the selected checkout, project,
+clients and personal audience. The standing approval covers the necessary
+native checks, optional session start, one de-identified decision, fix,
+finding, procedure or handoff after verified development, and readback.
+It excludes shared writes, raw material and session closure. Check any
+stricter instructions with the owner before enabling. Never change such
+instructions, hook trust or tool permissions implicitly.
+
+Only after this approval repeat the same command with `--apply`. Check
+`personal_autosave` with doctor in each selected client. The preference
+starts on the next recognized development prompt. It survives compatible
+plugin upgrades. To revoke, preview `autosave --disable` with the same
+client selection and apply on request. Preserve outstanding receipts.

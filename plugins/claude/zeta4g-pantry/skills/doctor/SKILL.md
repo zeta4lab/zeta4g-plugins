@@ -32,3 +32,9 @@ Local scope never uses MCP. For an explicitly requested live check in a
 registered remote checkout only, require the approved user connection and
 verify `memory_projects` mode and access to the exact project for this prompt.
 Stop on any discrepancy. Do not write, rename or start a session.
+
+Report `personal_autosave` from `doctor --json` separately from
+`automatic_sessions`. The default is `off`. `enabled` is a local preference
+for verified personal work. `review` means the approval or binding needs
+attention. Use setup only on request. Session closure always needs its own
+authorization for this feature.

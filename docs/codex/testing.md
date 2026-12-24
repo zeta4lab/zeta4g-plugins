@@ -2,12 +2,17 @@
 
 ## Local checks
 
-Use Python 3.11+, PyYAML, Git and Codex CLI. From the repository root run
+Use Python 3.11+, PyYAML, Git and Codex CLI. On Linux, install the system
+`bubblewrap` package for the sandboxed checkpoint commands in the native
+session and paired session tests. On Ubuntu 24.04, check the
+[Codex prerequisites](https://developers.openai.com/codex/concepts/sandboxing#prerequisites)
+for the `bwrap-userns-restrict` AppArmor profile. From the repository root run
 
 ```sh
 python3 -B -m unittest discover -s tests/codex -t . -v
 python3 -B -m tests.codex.install
 python3 -B -m tests.codex.titles
+python3 -B -m tests.codex.session
 python3 -B -m tests.codex.integration CodexMemory.test_simulated_stdio \
   CodexMemory.test_shared_manual_stdio CodexMemory.test_personal_manual_stdio
 ```
@@ -16,15 +21,17 @@ Run Python with `-B` to keep the plugin free of bytecode caches. Install
 PyYAML in a development environment if necessary. The plugin itself uses
 the standard library. These checks use temporary homes, synthetic settings
 and disposable repositories. They require no OpenAI account, Zeta4G license
-or model request.
+or external model request. The native session uses a loopback HTTP fixture.
 
 | Check | What it exercises |
 | --- | --- |
-| Package | Marketplace identity, version, licenses, four skill manifests, eight hook commands and the exact included files |
+| Package | Marketplace identity, version, licenses, four skill manifests, nine hook commands and the exact included files |
 | Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
 | Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
+| Personal autosave | Two installed profiles, one checkout approval, concurrent claims, revocation, uncertain writes and exact readback |
+| Native session | Disposable App Server, local scripted model, five scoped permission decisions and one save to the synthetic peer |
 | Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
 | Personal mode | Two devices in one project, independent sessions, bidirectional lookup, wrong owner or device, read-only access, consent, interrupted saves, beta.4 migration and mixed local policies |
 | Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
@@ -34,7 +41,8 @@ or model request.
 | Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback, closure and manual checks across two threads |
 
 The [CI workflow](../../.github/workflows/ci.yml) runs these checks on Linux
-x86-64, Linux ARM64 and Apple Silicon macOS. It needs no repository secrets.
+x86-64, Linux ARM64 and Apple Silicon macOS. The native session runs on
+Linux x86-64 in CI. No repository secrets are required.
 A passing fixture test does not establish that a production server is available.
 
 ## Live Zeta4G integration

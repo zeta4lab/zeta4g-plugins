@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CODEX_CLI_VERSION: "0.179.0"
+
 jobs:
   preview:
     name: Codex on ${{ matrix.os }} with Python ${{ matrix.python }}
@@ -38,7 +41,7 @@ jobs:
       - name: Install test tools
         run: |
           python3 -m pip install --disable-pip-version-check PyYAML==6.0.3
-          npm install --global --no-audit --no-fund @openai/codex@0.179.0
+          npm install --global --no-audit --no-fund "@openai/codex@$CODEX_CLI_VERSION"
           codex --version
       - name: Check package, setup, worktrees and recovery
         run: python3 -B -m unittest discover -s tests/codex -t . -v
@@ -46,6 +49,17 @@ jobs:
         run: python3 -B -m tests.codex.install
       - name: Check title ownership with a disposable App Server
         run: python3 -B -m tests.codex.titles
+      - name: Prepare the Codex sandbox on Ubuntu 24.04
+        if: matrix.os == 'ubuntu-24.04'
+        run: &codex-sandbox |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap apparmor-profiles
+          # Load Ubuntu's profile for bwrap alone, keeping the host user namespace restriction.
+          sudo apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          bwrap --unshare-user --ro-bind / / /usr/bin/true
+      - name: Check scoped autosave permissions with a local model and memory peer
+        if: matrix.os == 'ubuntu-24.04'
+        run: python3 -B -m tests.codex.session
       - name: Exercise App Server tool calls with the synthetic stdio peer
         run: >-
           python3 -B -m tests.codex.integration CodexMemory.test_simulated_stdio
@@ -76,3 +90,9 @@ jobs:
         run: python3 -B -m tests.claude.install
       - name: Exercise native Claude hooks with local fixtures
         run: python3 -B -m tests.claude.session
+      - name: Prepare the Codex sandbox on Ubuntu 24.04
+        run: *codex-sandbox
+      - name: Race both installed clients on one synthetic personal checkout
+        run: |
+          npm install --global --no-audit --no-fund "@openai/codex@$CODEX_CLI_VERSION"
+          python3 -B -m tests.paired_session

@@ -36,6 +36,18 @@
         "matcher": "^mcp__my[-_]zeta4g__.*$"
       }
     ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" PermissionRequest",
+            "timeout": 3
+          }
+        ],
+        "matcher": "^mcp__my[-_]zeta4g__memory_(projects|context|search|session_start|save|get)$"
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [
