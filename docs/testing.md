@@ -22,13 +22,14 @@ or model request.
 | --- | --- |
 | Package | Marketplace identity, version, licenses, four skill manifests, eight hook commands and the exact included files |
 | Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
+| Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
 | Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
 | Personal mode | Two devices in one project, independent sessions, bidirectional lookup, wrong owner or device, read-only access, consent, interrupted saves, beta.4 migration and mixed local policies |
 | Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
 | Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
-| Installation | Actual Codex install, App Server discovery, repeat install, simulated update and removal in a temporary profile |
+| Installation | Actual Codex install and discovery, one global setup, reinstall, changed handoff at a new version with an unchanged global entry, and plugin removal |
 | Title ownership | Actual App Server thread creation, managed rename and protection of a user-set title |
 | Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback, closure and manual checks across two threads |
 

@@ -88,6 +88,15 @@ def verify(home):
         return path
 
     path = install()
+    entry = home / ".agents/skills/pantry/SKILL.md"
+
+    def setup_global(*flags):
+        return subprocess.run(
+            [os.sys.executable, "-I", "-B", str(path / "hooks/manage.py"), "setup-global", *flags],
+            cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=10, check=True,
+        ).stdout
+
     print("Installed", PLUGIN, metadata["version"])
     requests = [
         {"id": 1, "method": "initialize", "params": {
@@ -131,46 +140,64 @@ def verify(home):
                 server.kill()
                 await server.wait()
 
-    async def check(present=True):
+    async def check(active, linked=False):
         row, hooks = await asyncio.wait_for(discover(), 20)
         matches = [s for s in row["skills"] if s["name"].startswith("zeta4g-pantry:")]
         items = [h for h in hooks["hooks"] if h["source"] == "plugin"]
         if row.get("errors") or hooks.get("errors"):
             raise RuntimeError("Discovery returned errors")
-        if not present:
+        global_skills = [s for s in row["skills"] if s["name"] == "pantry" and s["enabled"]]
+        if [Path(s["path"]) for s in global_skills] != ([entry] if linked else []):
+            raise RuntimeError("Unexpected global Pantry discovery")
+        if not active:
             if matches or items:
                 raise RuntimeError("Removed plugin is still active")
             return
         expected = {"zeta4g-pantry:" + name for name in ("setup", "doctor", "status", "handoff")}
         if (len(matches) != 4 or {s["name"] for s in matches} != expected
-                or not all(s["enabled"] for s in matches)):
+                or not all(s["enabled"] and Path(s["path"]).is_relative_to(active) for s in matches)):
             raise RuntimeError("Expected four enabled Pantry skills")
+        handoff, = [Path(s["path"]) for s in matches if s["name"] == "zeta4g-pantry:handoff"]
+        if ("pantry-delegation: v1" not in handoff.read_text().split("---\n")[1]
+                or handoff.read_bytes() != (manifest.parent / "skills/handoff/SKILL.md").read_bytes()):
+            raise RuntimeError("The installed delegation target is stale or incompatible")
         names = {h["eventName"] for h in items}
         if len(items) != 8 or names != {
             "sessionStart", "userPromptSubmit", "preToolUse", "postToolUse",
             "preCompact", "stop", "interrupt", "sessionEnd"
-        } or any(h["trustStatus"] != "untrusted" for h in items):
+        } or any(h["trustStatus"] != "untrusted"
+                 or not Path(h["sourcePath"]).is_relative_to(active) for h in items):
             raise RuntimeError("Expected exactly eight hooks pending review")
 
-    asyncio.run(check())
+    asyncio.run(check(path))
     print("Discovered setup, doctor, status and handoff with 8 hooks awaiting review")
     check_helpers(path)
     check_installed_contract(path, scratch)
     print("Checked the installed helpers in an isolated checkout")
+    if "Preview only" not in setup_global() or entry.exists():
+        raise RuntimeError("Global preview wrote a skill")
+    if "linked" not in setup_global("--apply"):
+        raise RuntimeError("One-time global setup did not succeed")
+    original = entry.read_bytes(), entry.stat().st_ino, entry.stat().st_mtime_ns
+    asyncio.run(check(path, linked=True))
     if install() != path:
         raise RuntimeError("Repeated installation changed the cache location")
     # Simulate a newer version in the fixture only. No tag or release is created.
     metadata["version"] = "99.0.0-fixture.1"
     manifest.write_text(json.dumps(metadata))
+    with (manifest.parent / "skills/handoff/SKILL.md").open("a") as skill:
+        skill.write("\nFixture-only change in the active workflow.\n")
     upgraded = install()
-    asyncio.run(check())
+    asyncio.run(check(upgraded, linked=True))
     if path == upgraded:
         raise RuntimeError("Update did not use its own versioned cache")
-    print("Checked reinstall and a simulated version update")
+    if original != (entry.read_bytes(), entry.stat().st_ino, entry.stat().st_mtime_ns):
+        raise RuntimeError("Plugin upgrade rewrote the global entry")
+    print("One global entry follows the updated handoff with eight unique plugin hooks")
     removed = json.loads(run("plugin", "remove", PLUGIN, "--json"))
     if removed["pluginId"] != PLUGIN or upgraded.exists():
         raise RuntimeError("Plugin removal did not clear its active cache")
-    asyncio.run(check(False))
+    asyncio.run(check(None, linked=True))
     run("plugin", "marketplace", "remove", "zeta4g", "--json")
     print("Removed the plugin and marketplace from the test profile")
 

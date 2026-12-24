@@ -19,6 +19,12 @@ refresh licenses or change identities during diagnosis.
    issue and suggest the smallest correction. For a missing binding use setup.
    Check the private policy, exact root, project, device and permissions.
    Never paste full configs, tokens or certificates.
+   Check `duplicate_plugins` and `global_skill` in `doctor --json`. For a
+   conflict, pause Pantry operations and keep only one active plugin.
+   `linked` means the global entry is intact. `absent` and `legacy` allow
+   optional one-time setup. For `custom`, `changed`, `incompatible` or `unsafe`, advise
+   private review without rewriting files. Also inspect Codex's active skills
+   and hooks for project overrides, disabled skills or extra copies.
 2. For a requested local Base check, repeat with `--server`. It runs
    `z4g setup --status` and `z4g server doctor` with child output suppressed.
    A legacy installation can use a different registration mechanism. Do not

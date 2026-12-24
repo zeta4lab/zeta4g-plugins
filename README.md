@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.6`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.7`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](docs/testing.md)
 for what has run. This checkout is under development.
 
@@ -64,6 +64,20 @@ handoff in the old copy until it is reconciled; switching the enabled copy
 does not migrate local checkpoints.
 To try a disposable install first, run `python3 -B tests/install.py`.
 [See the expected output and removal steps](docs/demo.md).
+
+## Link global Pantry once per device
+
+To use `$pantry` as a shortcut, ask `zeta4g-pantry:setup` to preview the
+[one-time link](docs/demo.md#one-time-global-setup). This also works on an
+already registered device. Review the proposed change before applying it.
+The global skill keeps existing device checks and delegates the workflow
+to one active `zeta4g-pantry:handoff`. It adds no hooks.
+
+For later compatible releases, update only the plugin. Review changed hooks
+in `/hooks` and reopen Codex. The global file stays in place. The
+[doctor skill](docs/lifecycle.md#global-delegation) checks the link and
+flags duplicate enabled plugins. Each device keeps its own permissions,
+credentials and checkpoint data.
 
 ## Move from the Workflow preview
 

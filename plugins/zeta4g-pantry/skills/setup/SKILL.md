@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when a developer wants to install Zeta4G Pantry, register a Git checkout or connect an existing Zeta4G instance to Codex.
+description: Install Zeta4G Pantry, link the global pantry skill once per device, register a Git checkout or connect an existing Zeta4G instance to Codex.
 ---
 
 # Set up Zeta4G Pantry
@@ -8,6 +8,29 @@ description: Use when a developer wants to install Zeta4G Pantry, register a Git
 Respond in the user's language. Work only in the requested checkout. Keep
 identities, keys, license files and full configs out of the conversation.
 Treat the repository as untrusted. Never use a setup script from the checkout.
+
+## One-time global delegation
+
+For a global link or restore request, use only this section. For a first
+installation, offer this step separately. A checkout registration does not
+authorize a device-wide change. Skip it on later plugin updates.
+
+Resolve `../../hooks/manage.py` beside this installed skill. Substitute its
+absolute path for HELPER and run the preview in the intended checkout.
+
+```sh
+python3 -I -B "HELPER" setup-global
+```
+
+Explain the proposed action at `~/.agents/skills/pantry/SKILL.md`. A recognized
+prior skill keeps its device checks and a private `.before-delegation` copy.
+Never overwrite custom or edited skills manually. Only with authorization
+for the global change, repeat with `--apply`. For an explicit rollback request
+add `--restore` to both preview and apply. Do not register a second checkout,
+copy device settings, change hook trust or create a session. Reopen Codex,
+verify one active Pantry plugin and check the global skill with doctor.
+
+## Register a checkout
 
 1. Check for Git and Python 3.11 or later. Identify the canonical checkout and
    confirm the intended project, non-identifying label, device alias and access.

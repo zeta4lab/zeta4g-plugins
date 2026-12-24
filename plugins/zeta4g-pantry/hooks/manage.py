@@ -9,6 +9,7 @@ import sys
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import delegation
 import memory
 from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
@@ -102,10 +103,13 @@ def doctor(args):
     ctx = binding(read_json(POLICY))
     transport = ("stdio" if ctx.bridge else
                  "oauth" if urlsplit(ctx.url).path == "/oauth/mcp" else "bearer")
+    global_skill = delegation.status()
+    duplicate = delegation.duplicate_plugins()
     if args.json:
         report = {"configuration": "matched", "project": ctx.project,
                   "requested_access": ctx.mode, "transport": transport,
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
+                  "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "live_mcp": "not_checked"}
         if ctx.requires_mode:
             report["required_server_mode"] = ctx.memory_scope
@@ -114,6 +118,13 @@ def doctor(args):
     print(f"Policy and my-zeta4g configuration match | project {ctx.project} | {ctx.mode} | "
           f"{'automatic' if ctx.auto else 'manual'} | {transport_name(ctx.url, ctx.bridge)} | "
           f"memory {ctx.memory_scope}")
+    print(f"Global Pantry skill: {global_skill}")
+    if duplicate:
+        print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")
+    elif global_skill in ("absent", "legacy"):
+        print("Optional one-time delegation available. Preview with setup-global.")
+    elif global_skill != "linked":
+        print("Review the global skill privately. Automatic migration is unavailable.")
     if ctx.requires_mode:
         print(f"Require memory_projects mode={ctx.memory_scope} before any other memory call.")
     if args.server:
@@ -148,6 +159,11 @@ def main():
     register.add_argument("--worktree-of", help="Primary checkout for a Git linked worktree.")
     register.add_argument("--apply", action="store_true", help="Add the reviewed root to the policy.")
     register.set_defaults(run=setup)
+    entry = commands.add_parser("setup-global", allow_abbrev=False,
+                                help="Preview optional one-time global delegation.")
+    entry.add_argument("--apply", action="store_true", help="Apply the reviewed device-wide change.")
+    entry.add_argument("--restore", action="store_true", help="Return to the pre-delegation skill.")
+    entry.set_defaults(run=delegation.setup)
     check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
     output = check.add_mutually_exclusive_group()
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")
