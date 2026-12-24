@@ -20,6 +20,14 @@ request private review. If `duplicate_plugins` is true, pause Pantry.
 Check `/plugin`, `/hooks` and `/mcp` separately for effective overrides.
 Do not change settings or print configuration files. No live call was made.
 
+For `transport=oauth`, `oauth_options_pinned=true` confirms the configured
+client options or consent header match the approved fingerprint. A basic
+OAuth binding uses the endpoint alone. If the connection changed, keep
+checkpoints local and review the existing user definition privately.
+Never remove a header, reset the login or create a second server to retry.
+`automatic_sessions=false` refers to memory sessions. Registered checkouts
+still receive automatic prompt guidance.
+
 Local scope never uses MCP. For an explicitly requested live check in a
 registered remote checkout only, require the approved user connection and
 verify `memory_projects` mode and access to the exact project for this prompt.

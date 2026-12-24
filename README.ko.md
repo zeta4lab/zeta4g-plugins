@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[English](README.md) · **개발판 `0.3.0-beta.7`**
+[English](README.md) · **Claude Code `0.3.0-beta.8` · Codex `0.3.0-beta.7`**
 
 저장소별로 작업 진행 상황을 기록하고, 중단한 작업을 재개하거나
 승인한 인수인계를 직접 운영하는 Zeta4G에서 검증할 수 있습니다.
@@ -23,8 +23,9 @@ python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
 ```
 
-기존 공개 태그 `v0.3.0-beta.7`에는 Codex용이 들어 있습니다. 새 Claude Code용
-패키지와 디렉터리 분리 결과는 이 작업 사본에서 시험하세요.
+Claude Code beta.8은 기존 OAuth 클라이언트와 고정 콜백 포트를 그대로 사용합니다.
+[저장소별로 한 번 등록](docs/claude/README.ko.md#기존-oauth-연결-사용하기)하면
+개발 요청마다 Pantry가 자동으로 적용됩니다. 두 패키지의 버전은 별도로 관리합니다.
 
 ## 요청마다 한 번만 처리하기
 

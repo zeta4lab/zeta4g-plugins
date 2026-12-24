@@ -13,6 +13,8 @@ class RPCError(ValueError):
 
 
 SERVER = connection.SERVER
+CONNECTION_CHANGED = ("Cannot verify the approved my-zeta4g configuration. Keep checkpoints local. "
+                      "Run doctor before using memory. Leave Claude Code OAuth settings in place.")
 ERRORS = (KeyError, ValueError, TypeError, AttributeError, IndexError, OSError, RecursionError)
 FILTERS = {"project", "limit", "budget", "shared", "agent", "type", "topic", "session_id"}
 READ_ARGS = {
@@ -280,9 +282,25 @@ def scoped_read(ctx, d, tool, args):
             and "session_id" not in args and args.get("include_history", False) is False)
 
 
+def connection_ready(ctx, d):
+    """A change after registration also invalidates any previous grant in this prompt."""
+    if not ctx.requires_mode:
+        return True
+    try:
+        if connection.matches(ctx):
+            return True
+    except ERRORS:
+        pass
+    reset_access(d["memory"])
+    d["memory"]["health"] = "unverified"
+    require_readback(d)
+    d.pop("inflight", None)
+    return False
+
+
 def allowed(ctx, d, tool, args):
     if (not ctx.requires_mode or not isinstance(args, dict)
-            or (tool not in READ_ARGS and tool not in WRITE) or not connection.matches(ctx)):
+            or (tool not in READ_ARGS and tool not in WRITE) or not connection_ready(ctx, d)):
         return False
     if tool == "memory_projects":
         return not args

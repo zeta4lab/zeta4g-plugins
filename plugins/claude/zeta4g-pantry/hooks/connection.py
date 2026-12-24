@@ -2,12 +2,14 @@
 import json
 import os
 from pathlib import Path
+import re
 import stat
 from urllib.parse import urlsplit
 
 from state import AGENT, CLAUDE, HOME, digest, read_json, trusted_file
 
 SERVER = "my-zeta4g"
+CONSENT_HEADER = "x-zeta4g-memory-consent"
 TLS_ENV = {
     "ZETA4G_TRANSPORT_TRUST_DOMAIN", "ZETA4G_TRANSPORT_CLUSTER_ID",
     "ZETA4G_MCP_UPSTREAM_ROOTS_REF", "ZETA4G_MCP_UPSTREAM_CRLS_REF",
@@ -55,11 +57,51 @@ def bridge(root, server, project, mode):
             "subject_hash": digest(binding["subject"]), "server_hash": digest(json.dumps(server, sort_keys=True))}
 
 
+def oauth(server):
+    """Pin Claude's static OAuth options without handling its login or tokens."""
+    if set(server) - {"type", "url", "oauth", "headers"}:
+        raise PermissionError
+    binding = {"transport": "oauth", "url": server["url"]}
+    if "oauth" not in server and "headers" not in server:
+        # Preserve the original beta.7 policy and checkpoint directory.
+        return binding
+    if "oauth" in server:
+        options = server["oauth"]
+        if not isinstance(options, dict) or not options or set(options) - {"clientId", "callbackPort"}:
+            raise PermissionError
+        if "clientId" in options:
+            client = options["clientId"]
+            if not isinstance(client, str) or not re.fullmatch(r"[A-Za-z0-9._:~-]{1,128}", client):
+                raise PermissionError
+        if "callbackPort" in options:
+            port = options["callbackPort"]
+            if type(port) is not int or not 1 <= port <= 65535:
+                raise PermissionError
+    if "headers" in server:
+        # A discovery hint never supplies a project grant or authorizes a write.
+        headers = server["headers"]
+        if not isinstance(headers, dict) or len(headers) != 1:
+            raise PermissionError
+        (name, value), = headers.items()
+        if not name.isascii() or name.lower() != CONSENT_HEADER or value != "read-write":
+            raise PermissionError
+        server = dict(server, headers={CONSENT_HEADER: value})
+    binding["server_hash"] = digest(json.dumps(server, sort_keys=True))
+    return binding
+
+
+def unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError
+    return obj
+
+
 def configured(root, project, mode):
     path = HOME / ".claude.json" if CLAUDE == HOME / ".claude" else CLAUDE / ".claude.json"
     if path.is_relative_to(root) or trusted_file(path).stat().st_size > 8 * 1024 * 1024:
         raise ValueError
-    servers = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]
+    servers = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)["mcpServers"]
     if SERVER.replace("-", "_") in servers:
         raise PermissionError
     server = servers[SERVER]
@@ -68,8 +110,8 @@ def configured(root, project, mode):
     if server.get("type") not in ("http", "streamable-http"):
         raise PermissionError
     url = endpoint(server["url"])
-    if url.path == "/oauth/mcp" and set(server) == {"url", "type"}:
-        return {"transport": "oauth", "url": server["url"]}
+    if url.path == "/oauth/mcp":
+        return oauth(server)
     if (url.path == "/mcp" and set(server) == {"url", "type", "headers"}
             and server["headers"] == {"Authorization": "Bearer ${Z4_MEMORY_TOKEN}"}):
         return {"transport": "bearer", "url": server["url"]}

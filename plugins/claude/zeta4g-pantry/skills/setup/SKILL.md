@@ -31,11 +31,30 @@ reference or private local stdio bridge. Specify the approved
 `--memory-scope personal` or `--memory-scope shared`. Keep `--mode read`
 unless the user authorizes `--mode write`. No mode enables automatic writes.
 
+For an existing user OAuth connection, keep the login and configuration
+intact. Never re-add the server or copy tokens. The HTTPS `/oauth/mcp`
+definition supports a static `oauth.clientId`, `oauth.callbackPort` and
+the optional `X-Zeta4G-Memory-Consent: read-write` discovery hint. A hint
+does not authorize writing. If the helper rejects a configuration, stop
+and diagnose it privately. Do not remove options or change scopes to retry.
+
+Use this preview when the user requests personal memory and automatic titles.
+
+```sh
+python3 -I -B "HELPER" setup --project alpha --label Example --device claude-workstation --memory-scope personal --mode read --auto-title
+```
+
 Explain the private policy change at `~/.config/zeta4g-pantry/claude-policy.json`.
 A separate Claude profile uses `$CLAUDE_CONFIG_DIR/zeta4g-pantry/claude-policy.json`.
+After the first registration, the hooks deny `my-zeta4g` access from
+unregistered and local-only paths. Review the intended checkout with the user.
 After approval repeat the same command with `--apply`. Review the eight
 commands in `/hooks` and run doctor in a new session. Do not copy credentials
 or a session from another installation.
+
+Once registered, recognized development requests route to handoff automatically.
+An existing global link remains valid. Never install a second prompt hook or
+run another optimizer. An already registered checkout needs no extra setup.
 
 ## Link the optional personal skill
 

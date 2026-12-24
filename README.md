@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Development preview `0.3.0-beta.7`**
+[한국어](README.ko.md) · **Claude Code `0.3.0-beta.8` · Codex `0.3.0-beta.7`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
@@ -23,8 +23,9 @@ python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
 ```
 
-The published `v0.3.0-beta.7` tag contains the Codex package. Use this
-checkout to test the new Claude Code package and the split layout.
+Claude Code beta.8 reuses an existing user OAuth connection, including a
+registered client and fixed callback port. [Register each checkout once](docs/claude/README.md#reuse-an-existing-oauth-connection)
+to enable automatic handoffs. The two packages are versioned independently.
 
 ## One workflow per request
 

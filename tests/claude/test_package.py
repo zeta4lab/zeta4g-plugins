@@ -16,7 +16,7 @@ class Package(unittest.TestCase):
         self.assertEqual((ROOT / entry["source"]).resolve(), PACKAGE)
         manifest = json.loads((PACKAGE / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(manifest["name"], entry["name"])
-        self.assertEqual(VERSION, "0.3.0-beta.7")
+        self.assertEqual(VERSION, "0.3.0-beta.8")
         self.assertNotIn("hooks", manifest)  # Claude discovers hooks/hooks.json automatically.
         self.assertNotIn("mcpServers", manifest)
         self.assertNotIn("hooks", entry)

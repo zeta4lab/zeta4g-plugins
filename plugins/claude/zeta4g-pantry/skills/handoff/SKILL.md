@@ -20,6 +20,10 @@ Keep the global skill's local path check, memory restrictions and any pending
 verification in force. A plugin cannot expand them. Reuse the current turn's
 verified checks and the same thread's session. A hook reminder, resumption
 or global invocation is not a new request. Never call global Pantry back.
+SessionStart provides context. For a recognized development prompt, follow
+UserPromptSubmit once. If this prompt already has a begin checkpoint, keep
+its progress and use pivot only when the goal changes. Skip a separate
+`/pantry` or legacy `/pantry-handoff` invocation.
 
 For setup or a request to link the global skill, use `zeta4g-pantry:setup`.
 For configuration diagnostics use `zeta4g-pantry:doctor`. For a status-only
@@ -53,7 +57,10 @@ contains no actual development work.
    in another skill does not select a memory scope. If user instructions and
    the binding disagree, stop memory operations. Never retry in another scope.
    In local mode use checkpoints only and finish with `memory=local`.
-   Otherwise use only the approved `my-zeta4g` connection. Check the tool
+   Otherwise use only the approved `my-zeta4g` connection. If the hook
+   reports a change, review the configuration locally. Keep the existing
+   OAuth login, client options and headers intact. Suspend memory calls
+   until the approved configuration matches. Check the tool
    schemas. Verify user-scoped access via `memory_projects` in the current
    prompt. Version 2 reports `required_server_mode` in `doctor --json`.
    Require that exact `mode` and one current project grant. In version 2,
