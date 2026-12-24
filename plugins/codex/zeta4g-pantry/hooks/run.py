@@ -1,4 +1,4 @@
-"""Entry point for all eight opt-in Codex command hooks."""
+"""Entry point for all nine opt-in Codex command hooks."""
 import json
 import os
 from pathlib import Path

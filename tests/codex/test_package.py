@@ -24,7 +24,7 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
-        self.assertEqual(manifest["version"], "0.3.0-beta.7")
+        self.assertEqual(manifest["version"], "0.3.0-beta.9")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
         self.assertEqual(interface["displayName"], "Zeta4G Pantry")
@@ -75,14 +75,14 @@ class PackageTests(unittest.TestCase):
         }
         expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
+            "autosave", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 
     def test_commands(self):
         hooks = json.loads((PLUGIN / "hooks/hooks.json").read_text())["hooks"]
         self.assertEqual(set(hooks), {
-            "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+            "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
             "PreCompact", "Stop", "Interrupt", "SessionEnd",
         })
         for event, groups in hooks.items():

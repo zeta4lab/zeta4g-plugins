@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[English](README.md) · **Claude Code `0.3.0-beta.8` · Codex `0.3.0-beta.7`**
+[English](README.md) · **Claude Code `0.3.0-beta.9` · Codex `0.3.0-beta.9`**
 
 저장소별로 작업 진행 상황을 기록하고, 중단한 작업을 재개하거나
 승인한 인수인계를 직접 운영하는 Zeta4G에서 검증할 수 있습니다.
@@ -23,14 +23,25 @@ python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
 ```
 
-Claude Code beta.8은 기존 OAuth 클라이언트와 고정 콜백 포트를 그대로 사용합니다.
-[저장소별로 한 번 등록](docs/claude/README.ko.md#기존-oauth-연결-사용하기)하면
-개발 요청마다 Pantry가 자동으로 적용됩니다. 두 패키지의 버전은 별도로 관리합니다.
+두 CLI와 OpenSSL이 설치된 Linux에서 `python3 -B -m tests.paired_session`을
+실행하면 한 임시 저장소에서 두 도구가 동시에 저장하는 상황을 시험합니다.
+로컬 모의 서버와 미리 작성한 모델 응답을 사용하므로 실제 로그인이 필요 없습니다.
+
+## 개인 메모리 자동 저장
+
+두 도구를 beta.9으로 업데이트하고 이 기기의 같은 작업 경로와 프로젝트에 같은
+개인 OAuth 계정을 등록했다면 [한 번의 승인](docs/personal-autosave.ko.md)으로
+두 도구의 자동 저장을 켤 수 있습니다. 한쪽의 `setup` 스킬에
+“이 저장소에서 두 도구의 개인 자동 저장 설정을 미리 보여줘”라고 요청하세요.
+
+기본값은 꺼짐입니다. 켜면 검증을 마친 작업에서 비식별 요약 한 건을 저장하고
+원래 세션까지 다시 확인합니다. 두 도구가 같은 결과를 저장하려 하면 한쪽만
+진행합니다. 공유 메모리는 계속 건별로 승인합니다.
 
 ## 요청마다 한 번만 처리하기
 
-두 패키지는 각각 훅 8개와 `setup`, `doctor`, `status`, `handoff` 스킬을
-제공합니다. 개인용 `pantry`를 한 번 연결하면 각 CLI에서 활성화된
+두 패키지는 `setup`, `doctor`, `status`, `handoff` 스킬을 제공합니다.
+Codex는 훅 9개, Claude Code는 훅 8개를 사용합니다. 개인용 `pantry`를 한 번 연결하면 각 CLI에서 활성화된
 `handoff`가 개발 요청을 한 번만 정리합니다. 작업을 재개하면 앞서 정리한
 내용을 재사용합니다. 프롬프트만 다듬어 달라고 하면 초안만 돌려줍니다.
 

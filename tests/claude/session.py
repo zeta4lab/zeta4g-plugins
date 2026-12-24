@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import shlex
 import shutil
 import ssl
 import sys
@@ -10,8 +11,45 @@ from threading import Thread
 
 from .lab import CONSENT, OAUTH, Lab, PLUGIN, ROOT, SERVER, write_json
 from .peer import response
+from tests.autosave import ACCESS, CONTEXT, LINK, MID, SESSION, native_step
 
 TOOLS = ["mcp__my-zeta4g__memory_projects", "mcp__my-zeta4g__memory_context"]
+
+
+class Personal:
+    """Script a native save through the installed plugin without allowing any MCP tool globally."""
+    def __init__(self, lab, barrier=None):
+        self.barrier = barrier
+        self.helper = lab.home / "marketplace/plugins/claude/zeta4g-pantry/hooks/checkpoint.py"
+        self.identity = dict(project="alpha", agent="claude", device="workstation")
+        self.written = None
+        self.completed = False
+        self.expected = None
+
+    def step(self, number, payload):
+        self.completed = b"Personal autosave verified" in payload
+        self.expected = native_step(self.helper, self.identity, number, payload, self.barrier)
+        if self.expected:
+            name, args = self.expected
+            if name == "checkpoint":
+                return "Bash", dict(command=args)
+            return "mcp__my-zeta4g__" + name, args
+
+    def respond(self, name, args):
+        if not self.barrier and self.expected != (name, args):
+            raise AssertionError("Unexpected MCP call")
+        if name == "memory_projects":
+            return ACCESS
+        if name == "memory_context":
+            return {"memories": []}
+        if name == "memory_session_start":
+            return dict(session_id=SESSION)
+        if name == "memory_save" and not self.written:
+            self.written = dict(args, status="active", id=MID)
+            return dict(id=MID)
+        if name == "memory_get" and self.written:
+            return dict(memory=self.written, links=[LINK])
+        raise AssertionError("Unexpected synthetic MCP call")
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -32,10 +70,15 @@ class Fixture(BaseHTTPRequestHandler):
         number = len(self.server.counts) if primary else 2
         if primary:
             self.server.counts.append(payload.count(b"Let handoff alone clarify"))
-        call = number < 2
+        step = None
+        if primary and self.server.personal:
+            step = self.server.personal.step(number, payload)
+        elif primary and number < 2:
+            step = TOOLS[number], {} if number == 0 else CONTEXT
+        call = step is not None
         if call:
-            args = {} if number == 0 else dict(project="alpha", shared=False)
-            block = dict(type="tool_use", id=f"toolu_fixture_{number}", name=TOOLS[number], input=args)
+            name, args = step
+            block = dict(type="tool_use", id=f"toolu_fixture_{number}", name=name, input=args)
             delta = dict(type="input_json_delta", partial_json=json.dumps(args))
         else:
             block = dict(type="text", text="Fixture complete")
@@ -77,9 +120,11 @@ class MemoryHandler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", "0"))
         if self.path != "/oauth/mcp" or not 0 < size <= 1024 * 1024:
             return self.send_error(400)
-        if self.headers.get_all("X-Zeta4G-Memory-Consent") != ["read-write"]:
+        headers = self.headers.get_all("X-Zeta4G-Memory-Consent")
+        paired = self.server.personal and self.server.personal.barrier
+        if headers != ["read-write"] and not (paired and headers is None):
             return self.send_error(403)
-        reply = response(json.loads(self.rfile.read(size)), self.server.record)
+        reply = response(json.loads(self.rfile.read(size)), self.server.record, self.server.personal)
         body = json.dumps(reply).encode() if reply else b""
         self.send_response(200 if reply else 202)
         self.send_header("Content-Type", "application/json")
@@ -103,20 +148,21 @@ def serve(handler, tls=None):
 
 
 @contextmanager
-def https_peer(lab, record):
+def https_peer(lab, record, personal=None):
     cert, key = lab.home / "test.pem", lab.home / "test.key"
     lab.run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
             "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
-            "-keyout", str(key), "-out", str(cert))
+            "-addext", "basicConstraints=critical,CA:FALSE", "-keyout", str(key), "-out", str(cert))
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(cert, key)
     with serve(MemoryHandler, tls) as service:
         service.record = record
+        service.personal = personal
         url = f"https://127.0.0.1:{service.server_port}/oauth/mcp"
         definition = dict(type="http", url=url, headers=CONSENT, oauth=OAUTH)
         lab.run("claude", "mcp", "add-json", "--scope", "user", SERVER, json.dumps(definition))
         lab.env["NODE_EXTRA_CA_CERTS"] = str(cert)
-        yield
+        yield url
         if json.loads((lab.home / ".claude.json").read_text())["mcpServers"][SERVER] != definition:
             raise AssertionError("Claude OAuth settings changed")
 
@@ -133,7 +179,7 @@ def stdio_peer(lab, record):
     yield
 
 
-def verify(lab, server, record):
+def install(lab, write):
     source = lab.home / "marketplace"
     for folder in (".claude-plugin", "plugins/claude"):
         shutil.copytree(ROOT / folder, source / folder)
@@ -141,8 +187,11 @@ def verify(lab, server, record):
     lab.run("claude", "plugin", "install", PLUGIN, "--scope", "user")
     rows = json.loads(lab.run("claude", "plugin", "list", "--json"))
     lab.plugin = Path(next(item["installPath"] for item in rows if item["id"] == PLUGIN))
-    lab.setup("personal", "--auto-title")
+    lab.setup("personal", "--auto-title", "--mode", "write" if write else "read")
     lab.manage("setup-global", "--apply")
+
+
+def native(lab, server):
     doctor = json.loads(lab.manage("doctor", "--json"))
     if doctor["global_skill"] != "linked" or doctor["duplicate_plugins"] or doctor["automatic_sessions"]:
         raise AssertionError("Expected a single handoff owner with manual memory sessions")
@@ -150,28 +199,54 @@ def verify(lab, server, record):
                ANTHROPIC_API_KEY="synthetic-local-only", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
                CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1", CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL="1",
                ENABLE_TOOL_SEARCH="false")
-    lab.run("claude", "-p", "--session-id", lab.sid, "--tools", "", "--allowedTools", *TOOLS,
-            "--permission-mode", "dontAsk", "--output-format", "json", "Fix the memory tests",
-            env=env, timeout=35)
+    if server.personal:
+        permission = f"Bash(python3 -I -B {shlex.quote(str(server.personal.helper))}:*)"
+        tools = ["--tools", "Bash", "--allowedTools", permission]
+    else:
+        tools = ["--tools", "", "--allowedTools", *TOOLS]
+    run = lab.run("claude", "-p", "--session-id", lab.sid, *tools,
+                  "--permission-mode", "dontAsk", "--output-format", "json", "Fix the memory tests",
+                  env=env, timeout=45)
     state = lab.state()
     events = state["events"]
     if (events.get("SessionStart") != 1 or events.get("UserPromptSubmit") != 1
             or events.get("SessionEnd") != 1 or state["title"].get("status") != "managed"
             or not server.counts or set(server.counts) != {1}):
         raise AssertionError(("Unexpected delivery", events, server.counts))
+    if json.loads(run).get("permission_denials"):
+        raise AssertionError("Unexpected Claude permission prompt")
+    return state, doctor["transport"]
+
+
+def verify(lab, server, record):
+    install(lab, bool(server.personal))
+    if server.personal:
+        lab.manage("autosave", "--enable", "--apply")
+    state, transport = native(lab, server)
+    if server.personal:
+        expected = ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_get"]
+        if (not server.personal.completed or record.read_text().splitlines() != expected
+                or state.get("outcome") != "complete" or state["memory"].get("verified") != MID
+                or state["checks"].get("memory") != MID or "pending_save" in state or "automatic_save" in state):
+            raise AssertionError(("Check native autosave", state["events"], record.read_text(),
+                                  state.get("outcome"), state.get("checks")))
+        print("Claude verified one native personal save through OAuth without per-call MCP approvals")
+        return
     if record.read_text().splitlines() != ["memory_projects", "memory_context"] or state["memory"].get("health") != "read":
-        raise AssertionError(("Check native tool events", events, record.read_text(), state["memory"].get("health")))
-    print("Claude delivered one prompt, one title and one scoped read through", doctor["transport"])
+        raise AssertionError(("Check native tool events", state["events"], record.read_text(), state["memory"].get("health")))
+    print("Claude delivered one prompt, one title and one scoped read through", transport)
 
 
 if __name__ == "__main__":
-    for peer in (stdio_peer, https_peer):
+    for peer, write in ((stdio_peer, False), (https_peer, False), (https_peer, True)):
         profile = Lab(install=False)
         try:
             record = profile.home / "synthetic"
             record.touch()
-            with peer(profile, record), serve(Fixture) as service:
+            personal = Personal(profile) if write else None
+            with peer(profile, record, **({"personal": personal} if write else {})), serve(Fixture) as service:
                 service.counts = []
+                service.personal = personal
                 verify(profile, service, record)
         finally:
             profile.close()

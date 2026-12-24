@@ -7,6 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connection
+import autosave
 import delegation
 import memory
 from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
@@ -63,12 +64,19 @@ def setup(args):
     print("Added this checkout to Claude Pantry. Review /hooks and start a new session.")
 
 
+def configure_autosave(args):
+    if args.enable and not os.path.lexists(POLICY):
+        raise SystemExit("Register this checkout before configuring personal autosave.")
+    autosave.configure(binding(read_json(POLICY)) if args.enable else None, args)
+
+
 def doctor(args):
     if not os.path.lexists(POLICY):
         raise SystemExit("No Claude Pantry policy. Preview setup in this checkout.")
     ctx = binding(read_json(POLICY))
     report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
-                  memory_scope=ctx.memory_scope, automatic_sessions=False, auto_title=ctx.auto_title,
+                  memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx),
+                  automatic_sessions=False, auto_title=ctx.auto_title,
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none", live_mcp="not_checked",
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins())
     if ctx.requires_mode:
@@ -99,6 +107,14 @@ def main():
     personal.add_argument("--apply", action="store_true")
     personal.add_argument("--restore", action="store_true")
     personal.set_defaults(run=delegation.setup)
+    automatic = commands.add_parser("autosave", allow_abbrev=False,
+                                    help="Preview or apply one-time personal storage approval.")
+    action = automatic.add_mutually_exclusive_group(required=True)
+    action.add_argument("--enable", action="store_true")
+    action.add_argument("--disable", action="store_true")
+    automatic.add_argument("--both", action="store_true", help="Review both registered default clients.")
+    automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
+    automatic.set_defaults(run=configure_autosave)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
     check.set_defaults(run=doctor)

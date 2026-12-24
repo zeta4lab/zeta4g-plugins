@@ -2,9 +2,9 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.0-beta.8`** · Claude Code 2.1.357, Git, Python 3.11 이상
+**개발판 `0.3.0-beta.9`** · Claude Code 2.1.357, Git, Python 3.11 이상
 
-beta.7에서 전역 스킬을 연결했다면 그대로 유지하세요. 새 버전을 사용할 수 있을 때
+beta.7이나 beta.8에서 전역 스킬을 연결했다면 그대로 유지하세요. 새 버전을 사용할 수 있을 때
 [플러그인을 갱신](#갱신과-제거)하고 [사용할 작업 경로](#기존-oauth-연결-사용하기)만
 한 번 등록하면 됩니다.
 
@@ -98,8 +98,11 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 작업 경로 등록 시 `--memory-scope personal` 또는 별도로 승인된
 `--memory-scope shared`를 선택하세요. 기본 권한은 읽기이며 쓰기는
 `--mode write`로 별도 설정합니다. 계정 모드와 프로젝트 권한이 맞을 때만
-조회합니다. 세션을 수동으로 관리하며, 저장 전에는 대상 프로젝트와 공개 범위,
-내용을 승인받고 저장 후에는 원래 세션 연결까지 확인합니다. 토큰 환경변수와
+조회합니다. 수동 저장은 프로젝트, 범위와 내용을 건별로 승인합니다.
+[개인 메모리 자동 저장](../personal-autosave.ko.md)은 `autosave --enable`로
+해당 경로에 한 번 승인할 수 있습니다. 같은 기기의 Codex도 함께 사용하면
+`--both`를 추가하세요. 필요할 때만 세션을 시작하고 저장 후 원래 세션 연결까지
+확인합니다. 세션 종료는 별도 요청이 필요합니다. 토큰 환경변수와
 로컬 브리지의 [연결 조건](README.md#optional-zeta4g-memory)도 확인하세요.
 
 ## 갱신과 제거

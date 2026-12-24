@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from state import Context, ID, digest, git_info, lock, pending, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
+import autosave
 import delegation
 import memory
 import titles
@@ -91,7 +92,8 @@ def parse_command(ctx, ev):
     return data
 
 
-def clear_turn(d):
+def clear_turn(ctx, d):
+    autosave.abandon(ctx, d)
     memory.require_readback(d)
     d["active"] = False
     d["checks"] = {}
@@ -145,7 +147,7 @@ def prepare(ctx, d, source):
         # and review evidence still expire, and a new prompt clears this flag.
         begun = (source in ("resume", "startup") and d.get("outcome") in ("pending", "interrupted")
                  and d["checks"].get("begun"))
-        clear_turn(d)
+        clear_turn(ctx, d)
         if begun:
             d["checks"]["begun"] = True
         d.pop("turn", None)
@@ -203,30 +205,37 @@ def prompt(ctx, d, event):
         return {}
     d["recent_prompts"] = (recent + [turn])[-32:]
     resumed = d["status"] == "interrupted"
-    clear_turn(d)
+    clear_turn(ctx, d)
     if ctx.requires_mode:
         memory.reset_access(d["memory"])
     d.update(turn=turn, status="open")
     candidate = titles.intent(event.get("prompt"))
-    if not candidate:
+    automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
+    if not candidate and not automatic:
         return {}
     d.update(active=True, outcome="pending")
-    text = BEGIN + (scope_hint(ctx) if memory.connection_ready(ctx, d) else " " + memory.CONNECTION_CHANGED)
+    text = BEGIN + (scope_hint(ctx) + automatic if memory.connection_ready(ctx, d)
+                    else " " + memory.CONNECTION_CHANGED)
     text += (" Let handoff alone clarify this request once before planning."
              " Reuse any existing clarification. A prompt draft grants no execution permission.")
     if resumed and d["note"]:
         text = bounded_summary(text + " Interrupted checkpoint data ", {"last": d["note"]})
     output = extra("UserPromptSubmit", text)
-    titles.propose(ctx, d, candidate, output)
+    if candidate:
+        titles.propose(ctx, d, candidate, output)
     return output
 
 
 def checkpoint(ctx, d, data):
     stage = data["stage"]
+    if data.get("memory") == "auto" and (d.get("save_complete") or d.get("automatic_save")):
+        return extra("PostToolUse", autosave.replay(ctx, d, data["record"]))
     if stage == "status":
         rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": False, "outcome": d.get("outcome"),
+            "personal_autosave": autosave.status(ctx),
+            "autosave_pending": bool(d.get("automatic_save")),
             "manual_closures": len(rows),
             "ended": [{"session_id": sid, "summary": summary} for sid, summary, _ in rows[:10]],
             "unfinished": pending(ctx),
@@ -240,11 +249,12 @@ def checkpoint(ctx, d, data):
         return extra("PostToolUse", memory.select_closure(ctx, d, data["session_id"]))
     if stage == "cancel-save":
         if d.get("pending_save") and not d["pending_save"].get("id"):
+            autosave.abandon(ctx, d, confirmed_unsent=True)
             d.pop("pending_save")
             return extra("PostToolUse", "Cleared local attempt. No server record changed.")
         return extra("PostToolUse", "No unconfirmed attempt to cancel. Verify any returned ID.")
     if stage == "chat":
-        clear_turn(d)
+        clear_turn(ctx, d)
         d["outcome"] = "idle"
         return extra("PostToolUse", "Casual chat. Skip development checks.")
     if stage == "protect":
@@ -312,6 +322,14 @@ def checkpoint(ctx, d, data):
         d["outcome"] = "blocked"
     if stage == "finish":
         d["review_stamp"] = worktree_stamp(ctx)
+        if data["memory"] == "auto":
+            try:
+                msg += " · " + autosave.prepare(ctx, d, data["record"])
+            except memory.ERRORS:
+                d["outcome"] = checks["stage"] = "blocked"
+                return extra("PostToolUse", msg + " · " + autosave.HOLD, autosave.HOLD)
+            if checks["memory"] == "auto":
+                return extra("PostToolUse", msg)
     if stage in ("finish", "blocked"):
         missing = gaps(ctx, d)
         if stage == "finish" and not missing:
@@ -337,11 +355,17 @@ def post(ctx, d, ev):
         key, signature = tool_receipt(ev)
         if d.get("inflight", {}).pop(key, None) != signature:
             return warning("Ignore the unpaired MCP result.")
-        issue = memory.observe(ctx, d, tool[len(Z4[0]) :], ev.get("tool_input"), ev.get("tool_response"))
+        op = tool[len(Z4[0]):]
+        issue = memory.observe(ctx, d, op, ev.get("tool_input"), ev.get("tool_response"))
         if not issue and d["memory"].get("health") == "unverified":
             issue = OFFLINE
         if issue:
             return extra("PostToolUse", issue, issue) if ctx.requires_mode else warning(issue)
+        action = autosave.observe(ctx, d, op, ev.get("tool_input"), ev.get("tool_response"))
+        if action:
+            if d["checks"].get("stage") == "finish" and not gaps(ctx, d):
+                d["outcome"] = "complete"
+            return extra("PostToolUse", action)
     elif tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         d["active"] = True
         d["outcome"] = "pending"
@@ -413,6 +437,8 @@ def stop(ctx, d, ev):
         d["outcome"] = "pending"
         if not d.get("continued") and ev.get("stop_hook_active") is False:
             d["continued"] = True
+            if d.get("automatic_save") and autosave.reviewed(ctx, d):
+                return {"decision": "block", "reason": TAG + " · " + autosave.instruction(ctx, d)}
             return {
                 "decision": "block",
                 "reason": (
@@ -447,19 +473,23 @@ def handle(ctx, d, ev):
             return deny(memory.mode_warning(ctx, d["memory"]))
         if not d.get("turn") or d["turn"] != ev.get("prompt_id"):
             return deny()
-        if op == "memory_projects":
-            # A failed refresh, including a missing response, must revoke
-            # previous grants before any subsequent call.
-            memory.reset_access(d["memory"])
-        if op == "memory_save":
-            memory.before_save(d, ev["tool_input"])
         # Tie the observed response to an approved call in this exact prompt.
         key, signature = tool_receipt(ev)
         calls = d.setdefault("inflight", {})
         if len(calls) >= 32 or key in calls:
             return deny()
         calls[key] = signature
+        if op == "memory_projects":
+            # A failed refresh, including a missing response, must revoke
+            # previous grants before any subsequent call.
+            memory.reset_access(d["memory"])
+        approved = autosave.pre(ctx, d, op, ev["tool_input"])
+        if op == "memory_save":
+            memory.before_save(d, ev["tool_input"])
         ctx.save(d)
+        if approved:
+            return {"hookSpecificOutput": {"hookEventName": name, "permissionDecision": "allow",
+                                           "permissionDecisionReason": "Approved personal Pantry operation."}}
         return {}
     ctx.count(d, name)
     if name == "SessionStart":
@@ -486,11 +516,13 @@ def handle(ctx, d, ev):
     if name == "Stop":
         return stop(ctx, d, ev)
     if name == "Interrupt":
+        autosave.abandon(ctx, d)
         memory.require_readback(d)
         d.update(status="interrupted", outcome="interrupted", active=False)
         ctx.cleanup()
         return {}
     if name == "SessionEnd":
+        autosave.abandon(ctx, d)
         if d["active"]:
             check_review(ctx, d)
             if d.get("outcome") != "complete":

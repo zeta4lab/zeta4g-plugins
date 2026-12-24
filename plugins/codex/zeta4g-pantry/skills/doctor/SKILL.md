@@ -42,3 +42,9 @@ refresh licenses or change identities during diagnosis.
 4. Report configuration, server checks, trust and live access separately.
    Mark any checks that did not run. Never treat static configuration as a
    successful MCP call.
+
+Report `personal_autosave` from `doctor --json` separately from
+`automatic_sessions`. The default is `off`. `enabled` is a local preference
+for verified personal work. `review` means the approval or binding needs
+attention. Use setup only on request. Session closure always needs its own
+authorization for this feature.
