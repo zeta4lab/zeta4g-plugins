@@ -11,6 +11,9 @@ import unicodedata
 MARK = "Z4CHECK1 "
 STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "chat",
           "status", "close", "cancel-save")
+START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
+MAX_ARGUMENT = 6400
+MAX_TITLE = 54
 MEM_ID = re.compile(r"mem-[0-9a-f]{32}")
 SESSION = re.compile(r"ses-[0-9a-f]{32}")
 BAD = re.compile(
@@ -33,6 +36,10 @@ KEYS = {
 }
 
 
+class CheckpointError(ValueError):
+    """Safe to display. Include only fixed guidance and known schema field names."""
+
+
 def clean(value, limit):
     if not isinstance(value, str) or value != value.strip() or not 1 <= len(value) <= limit:
         raise ValueError
@@ -42,7 +49,7 @@ def clean(value, limit):
 
 
 def title(value):
-    clean(value, 54)
+    clean(value, MAX_TITLE)
     if (
         not re.fullmatch(r"[가-힣A-Za-z0-9 +#_.()·-]+", value)
         or re.search(
@@ -69,37 +76,53 @@ def file_name(value):
 
 def validate(d):
     if not isinstance(d, dict) or d.get("stage") not in STAGES:
-        raise ValueError
+        raise CheckpointError("Use a supported checkpoint stage.")
     stage = d["stage"]
     if stage == "close":
-        if set(d) != {"stage", "session_id"} or not SESSION.fullmatch(d["session_id"]):
-            raise ValueError
+        if (set(d) != {"stage", "session_id"} or not isinstance(d["session_id"], str)
+                or not SESSION.fullmatch(d["session_id"])):
+            raise CheckpointError("close requires only stage and a valid session_id.")
         return d
     if stage == "cancel-save" and set(d) != {"stage", "why"}:
-        raise ValueError
+        raise CheckpointError("cancel-save requires only stage and why.")
     if set(d) - (
         set(KEYS) | {"stage", "title", "files", "verification", "reviewed", "memory", "met"}
     ):
-        raise ValueError
-    for k in set(d) & KEYS.keys():
-        clean(d[k], KEYS[k])
+        raise CheckpointError("Remove unsupported fields.")
+    for k, limit in KEYS.items():
+        if k in d:
+            try:
+                clean(d[k], limit)
+            except ValueError:
+                raise CheckpointError(
+                    f"Check {k}. Use a trimmed, de-identified summary of 1 to {limit} characters."
+                ) from None
     if "files" in d:
         if not isinstance(d["files"], list) or len(d["files"]) > 20:
-            raise ValueError
-        for file in d["files"]:
-            file_name(file)
+            raise CheckpointError("Use a list of at most 20 files.")
+        try:
+            for file in d["files"]:
+                file_name(file)
+        except ValueError:
+            raise CheckpointError("Check files. Use safe relative paths.") from None
     if stage in ("begin", "pivot"):
-        if not all(k in d for k in ("goal", "title", "plan")):
-            raise ValueError
-        title(d["title"])
+        missing = [k for k in ("title", "goal", "plan") if k not in d]
+        if missing:
+            raise CheckpointError("Missing " + ", ".join(missing) + ". " + START_HINT)
+        try:
+            title(d["title"])
+        except ValueError:
+            raise CheckpointError(
+                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters."
+            ) from None
     elif "title" in d:
-        raise ValueError
+        raise CheckpointError("Only begin and pivot accept title.")
     if stage == "progress" and "progress" not in d:
-        raise ValueError
+        raise CheckpointError("Missing progress summary.")
     if stage in ("chat", "protect", "status") and len(d) != 1:
-        raise ValueError
+        raise CheckpointError("Send only stage for chat, protect or status.")
     if stage == "blocked" and not all(k in d for k in ("reason", "next", "handoff")):
-        raise ValueError
+        raise CheckpointError("blocked requires reason, next and handoff.")
     if "verification" in d and d["verification"] not in (
         "passed",
         "not-required",
@@ -107,15 +130,17 @@ def validate(d):
         "pending",
         "blocked",
     ):
-        raise ValueError
+        raise CheckpointError("Check the verification value.")
     if any(type(d[k]) is not bool for k in ("reviewed", "met") if k in d):
-        raise ValueError
+        raise CheckpointError("Use booleans for reviewed and met.")
     if "memory" in d:
         value = d["memory"]
-        if value not in ("unchanged", "offline", "local") and not MEM_ID.fullmatch(value):
-            raise ValueError
+        if not isinstance(value, str) or (
+            value not in ("unchanged", "offline", "local") and not MEM_ID.fullmatch(value)
+        ):
+            raise CheckpointError("Check the memory value.")
         if value in ("unchanged", "offline") and not d.get("why"):
-            raise ValueError
+            raise CheckpointError("Provide why for unchanged or offline memory.")
     if stage == "finish" and not all(
         k in d
         for k in (
@@ -130,8 +155,19 @@ def validate(d):
             "memory",
         )
     ):
-        raise ValueError
+        raise CheckpointError("Check the required finish fields in the handoff skill.")
     return d
+
+
+def decode(raw):
+    """Apply the same argument limit, parsing and validation in both processes."""
+    if len(raw) > MAX_ARGUMENT:
+        raise CheckpointError(f"Limit the JSON argument to {MAX_ARGUMENT} characters.")
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise CheckpointError("Provide one valid JSON object.") from None
+    return validate(data)
 
 
 def stamp(data, sid):
@@ -141,13 +177,11 @@ def stamp(data, sid):
 
 def main():
     try:
-        if len(sys.argv) != 2 or len(sys.argv[1]) > 6400:
-            raise ValueError
-        data = validate(json.loads(sys.argv[1]))
-    except (TypeError, ValueError, RecursionError):
-        sys.exit(
-            "Invalid or sensitive checkpoint. See the handoff skill. No data sent."
-        )
+        if len(sys.argv) != 2:
+            raise CheckpointError("Provide one JSON argument.")
+        data = decode(sys.argv[1])
+    except CheckpointError as exc:
+        sys.exit(f"Invalid or sensitive checkpoint. {exc} See the handoff skill. No data sent.")
     sid = os.environ.get("CODEX_THREAD_ID", "")
     if not sid or os.environ.get("CODEX_SESSION_ID", sid) != sid:
         sys.exit("Root Codex thread required. No checkpoint emitted.")

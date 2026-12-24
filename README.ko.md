@@ -6,7 +6,7 @@
 작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
 확인할 수 있습니다.
 
-**GitHub 개발판 `0.3.0-beta.2`** · Codex CLI · Git · Python 3.11 이상
+**개발판 `0.3.0-beta.3`** · Codex CLI · Git · Python 3.11 이상
 
 Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 [검증 범위](docs/testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
