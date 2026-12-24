@@ -50,6 +50,63 @@ class HookTests(unittest.TestCase):
                        next="Ask user")
         self.assertNotIn("decision", lab.event("Stop", stop_hook_active=True))
 
+    def test_prompt_drafts_do_not_activate_quoted_work(self):
+        lab = self.lab
+        lab.event("SessionStart", source="startup")
+        for request in (
+            "Optimize this prompt: Fix the memory bug and run tests",
+            'Optimize this prompt "fix the API bug"',
+            "Improve this prompt to fix a bug in the tests",
+            "Improve my prompt for a code review",
+            "$prompt-optimizer Fix the memory bug",
+            "다음 프롬프트만 다듬어 줘. 메모리 오류 수정하고 테스트해 줘",
+            "프롬프트를 최적화해 줘: 플러그인 기능을 추가해 줘",
+            "메모리 검색을 개선하는 프롬프트만 작성해 줘.",
+            "API 오류를 수정하라는 프롬프트를 다듬어 줘",
+            "다음 요청을 프롬프트로 정리해 줘: 메모리 오류를 수정해 줘",
+            "What is memory?",
+            "테스트 결과가 무슨 뜻이야?",
+        ):
+            with self.subTest(request=request):
+                lab.turn = str(uuid.uuid4())
+                self.assertEqual(lab.event("UserPromptSubmit", prompt=request), {})
+                self.assertFalse(lab.state()["active"])
+                self.assertFalse(lab.state()["title"])
+                self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
+
+    def test_prompt_guidance_once_per_turn_without_prompt_storage(self):
+        lab = self.lab
+        lab.event("SessionStart", source="startup")
+        lab.event("UserPromptSubmit", prompt="Hello")
+        lab.checkpoint("protect")
+        lab.turn = str(uuid.uuid4())
+
+        def submit(request):
+            reply = lab.event("UserPromptSubmit", prompt=request)
+            return reply["hookSpecificOutput"]["additionalContext"]
+
+        request = "메모리 검색을 개선해 줘. PRIVATE-example"
+        first = submit(request)
+        repeated = submit(request)
+        self.assertTrue(first.startswith(repeated))
+        self.assertNotEqual(first, repeated)
+        lab.checkpoint("begin", title="Search", goal="Improve recall", plan="Review tests")
+        lab.event("PreCompact", trigger="auto")
+        lab.event("SessionStart", source="compact")
+        self.assertEqual(submit(request), repeated)
+        lab.event("Interrupt")
+        lab.turn = str(uuid.uuid4())
+        self.assertTrue(submit(request).startswith(repeated + " Interrupted checkpoint data "))
+        for task in (
+            "Improve the prompt optimizer tests",
+            "프롬프트 최적화 플러그인을 구현해 줘",
+            "테스트를 수정한 뒤 인수인계 프롬프트를 작성해 줘",
+        ):
+            lab.turn = str(uuid.uuid4())
+            self.assertEqual(submit(task), first)
+        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertNotIn("PRIVATE-example", first + json.dumps(lab.state(), ensure_ascii=False))
+
     def test_concurrent_interrupt_and_resume(self):
         lab = self.lab
         second = str(uuid.uuid4())

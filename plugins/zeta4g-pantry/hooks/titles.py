@@ -147,7 +147,8 @@ def intent(text):
 
     if not isinstance(text, str):
         return None
-    head = " ".join(text[:480].split())
+    prefix = text[:480].strip()
+    head = " ".join(prefix.split())
     if not head or re.search(
         r"^(?:/|안녕|고마워|감사|thanks|hello)|(?:직접|수동|기존|채팅|대화)\s*제목.{0,10}(?:지정|유지|바꾸|정해)|"
         r"제목.{0,12}(?:로 해|라고 해|유지해)|/rename|설명|무엇|알려|뜻|어떻게|질문|하지\s*마|도와줄 수|"
@@ -157,7 +158,18 @@ def intent(text):
     ):
         return None
     # Stop at the opening request. Later examples and unrelated constraints are not the task.
-    line = text.strip().splitlines()[0][:165]
+    line = prefix.splitlines()[0][:165]
+    # Quoted work in a prompt-writing request is not a development command.
+    if re.search(
+        r"^\$prompt-optimizer\b|"
+        r"^(?:please )?(?:rewrite|optimi[sz]e|improve|refine|draft|write) "
+        r"(?:(?:this|the|my|a|the following) )?prompt(?:\s*[:：\"'“‘]| (?:for|to|only|so)\b|$)|"
+        r"(?:^(?:(?:이|아래|다음) )?프롬프트를?|프롬프트(?:만|로)|(?:하는|라는) 프롬프트를?)"
+        r" *(?:(?:최적화|개선|작성|정리)해|다듬어|만들어)",
+        " ".join(line.split()),
+        re.I,
+    ):
+        return None
     if not re.search(
         r"(?:해|해주세요|바랍니다|진행|하라|한다|하자|합니다|하세요|줘|부탁|만들|고쳐|^\s*(?:please )?(?:add|fix|review|refactor|implement|test|verify|migrate|update|patch|debug|improve|optimi[sz]e|set up)\b|(?:구축|검증|수정|리뷰|전환|구현|개선|리팩터링|분석|추가)\s*$)",
         line,

@@ -6,7 +6,7 @@
 작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
 확인할 수 있습니다.
 
-**개발판 `0.3.0-beta.5`** · Codex CLI · Git · Python 3.11 이상
+**개발판 `0.3.0-beta.6`** · Codex CLI · Git · Python 3.11 이상
 
 Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 [검증 범위](docs/testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
@@ -28,6 +28,11 @@ flowchart LR
 [훅 8개](docs/lifecycle.md)가 각 단계를 연결합니다. 채팅 제목 자동 지정과
 메모리 세션 자동 관리는 사용자가 켤 수 있습니다. 작업을 마쳤다고 대화를
 자동으로 닫지는 않습니다.
+
+개발·검토 요청을 받으면 [handoff](docs/lifecycle.md#automatic-prompt-optimization)가
+목표와 제약, 완료 기준을 내부에서 한 번 정리합니다. 전역 `pantry`를 함께
+사용할 때도 같은 요청을 다시 정리할 필요가 없습니다. “이 프롬프트만
+다듬어 줘”라고 하면 안에 적힌 작업은 실행하지 않고 초안만 돌려줍니다.
 
 정책 버전 2에서는 수동 세션의 [기억 범위](docs/connections.md#manual-memory-scopes)를
 경로별로 지정합니다. 같은 사용자가 여러 기기에서 한 프로젝트를 이어 쓸 때는

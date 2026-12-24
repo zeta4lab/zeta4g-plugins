@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.5`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.6`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](docs/testing.md)
 for what has run. This checkout is under development.
 
@@ -31,6 +31,11 @@ Eight [Codex hooks](docs/lifecycle.md) connect these steps. Automatic titles
 and automatic session management are opt-in. A handoff is verified only when
 the stored record matches its scope, content, project, agent and original
 session. If the service is unavailable, the local checkpoint helps you recover.
+
+For development and review, [handoff](docs/lifecycle.md#automatic-prompt-optimization)
+clarifies the goal, constraints and completion checks once in the current model.
+It reuses that work when global `pantry` is also active. Asking only for a
+better prompt returns a draft without executing the task inside it.
 
 For manual sessions, [choose a scope per checkout](docs/connections.md#manual-memory-scopes).
 One person can use the same project on multiple devices with
