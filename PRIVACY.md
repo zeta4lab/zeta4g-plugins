@@ -34,6 +34,27 @@ It omits preview prose. Previews can omit scope or include other scopes.
 The host receives replies before PostToolUse runs. The hook cannot redact a
 reply. Use only active records whose origin, ID and scope were verified.
 
+## Optional account repository checks
+
+[Account registration](docs/account-repositories.md) starts off. Device setup
+saves approved parent folders, exclusions, GitHub owner names, the location of
+the GitHub CLI, the client alias and a connection fingerprint alongside the
+private policy. A repository preview or eligible development prompt sends
+the owner and repository name to GitHub through the local CLI. This can
+happen before the account has a match. The check compares recent commit
+IDs locally. It does not upload local commit IDs, files or prompts.
+
+The owner's browser submits numeric owner and repository IDs and a project
+ID for encrypted account storage. On discovery, the host sends a deterministic
+fingerprint of one numeric pair to its existing Zeta4G service. The result
+can include the project and an opaque binding used for subsequent calls.
+Fingerprints can be guessed and should be kept private. Under
+`repository-sessions` beside the policy, the hook keeps private thread
+state including turn IDs, a prompt fingerprint, a common commit, plugin data
+location, project and lookup identifiers. Entries can persist after removal.
+Disabling discovery stops future use. It leaves local history and existing
+registrations on the server intact. Remove account entries in the browser.
+
 ## Optional personal autosave
 
 [Personal autosave](docs/personal-autosave.md) is off by default. For a
@@ -43,8 +64,9 @@ the private thread checkpoint. The host processes the chosen summary as
 a checkpoint argument and as a native memory tool input. Its own history
 and privacy controls apply. No transcript is opened by Pantry.
 
-A registered personal OAuth write checkout can use the native, argument-free
-`memory_projects` check on a development prompt to discover account consent.
+A registered personal OAuth write checkout uses native `memory_projects` on
+a development prompt to check account consent. Account-linked checkouts
+supply their verified binding. Explicit entries use no arguments.
 The account settings link opens the owner's existing sign-in service.
 The server keeps the decision and project exclusions. It checks the current
 approval revision for an automatic save and records scoped fingerprints

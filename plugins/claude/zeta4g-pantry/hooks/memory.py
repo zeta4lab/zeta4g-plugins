@@ -379,6 +379,13 @@ def allowed(ctx, d, tool, args):
 
 
 def observe_projects(ctx, d, obj):
+    if getattr(ctx, "repository_binding", None):
+        access = obj.get("project_access")
+        if (obj.get("repository_binding") != ctx.repository_binding or obj.get("projects") != [ctx.project]
+                or not isinstance(access, list) or len(access) != 1 or access[0].get("role") != "write"
+                or access[0].get("write_consent_required") is not False
+                or obj.get("personal_autosave", {}).get("agent") != AGENT):
+            raise PermissionError
     mem = d["memory"]
     reset_access(mem)
     mode = obj.get("mode")
@@ -559,3 +566,10 @@ def verified(d, mid):
 
 def verify(d, mid):
     return not d.get("pending_save") and d["memory"].get("verified") == mid
+
+
+def repository_connection(root):
+    current = connection.configured(root, "", "write")
+    if current["transport"] != "oauth":
+        raise PermissionError
+    return current

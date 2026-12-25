@@ -95,21 +95,57 @@ def status():
         return "unsafe"
 
 
-def check_installation():
+def check_installation(installation=ROOT):
     """A checkout or --plugin-dir must never install a personal skill."""
     repo, _ = repository(Path.cwd())
-    version = json.loads(read(ROOT / ".claude-plugin/plugin.json"))["version"]
-    if (ROOT.name != version or ROOT.parent.name != NAME or ROOT.parents[2] != CLAUDE / "plugins/cache"
-            or (repo and (ROOT.is_relative_to(repo) or DIRECTORY.is_relative_to(repo)))):
+    version = json.loads(read(installation / ".claude-plugin/plugin.json"))["version"]
+    if (installation.name != version or installation.parent.name != NAME
+            or installation.parents[2] != CLAUDE / "plugins/cache"
+            or (repo and any(p.is_relative_to(repo) for p in (ROOT, installation, DIRECTORY)))):
         raise SystemExit("Use the installed user plugin outside project control.")
-    plugin = NAME + "@" + ROOT.parents[1].name
+    plugin = NAME + "@" + installation.parents[1].name
     settings = json.loads(read(CLAUDE / "settings.json", 1024 * 1024))
     records = json.loads(read(CLAUDE / "plugins/installed_plugins.json", 4 * 1024 * 1024))
     rows = records["plugins"].get(plugin, [])
     if (active_plugins() != {plugin} or settings["enabledPlugins"].get(plugin) is not True
             or len(rows) != 1 or rows[0].get("scope") != "user"
-            or rows[0].get("installPath") != str(ROOT) or rows[0].get("version") != version):
+            or rows[0].get("installPath") != str(installation) or rows[0].get("version") != version):
         raise SystemExit("Enable exactly one user installation of Pantry first.")
+
+
+def check_runtime(profile, base):
+    """A directory marketplace can execute its source even after a user install."""
+    if (base.parent != CLAUDE / "plugins/data" or not base.name.startswith(NAME + "-")
+            or any(ROOT.is_relative_to(path) for path in profile["roots"])):
+        raise PermissionError
+    if ROOT.is_relative_to(CLAUDE / "plugins/cache"):
+        check_installation()
+        return
+    markets = json.loads(read(CLAUDE / "plugins/known_marketplaces.json", 4 * 1024 * 1024))
+    plugin, = active_plugins()
+    market = plugin.partition("@")[2]
+    if not re.fullmatch("[A-Za-z0-9_-]{1,80}", market):
+        raise PermissionError
+    record = markets[market]
+    folder = Path(record["installLocation"])
+    if (record.get("source") != {"source": "directory", "path": str(folder)}
+            or folder.resolve() != folder or ROOT != folder / "plugins/claude" / NAME):
+        raise PermissionError
+    version = json.loads(read(ROOT / ".claude-plugin/plugin.json"))["version"]
+    if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+[-.a-z0-9]*", version):
+        raise PermissionError
+    installed = CLAUDE / "plugins/cache" / market / NAME / version
+    check_installation(installed)
+    # A stale directory, partial update or extra executable must not participate.
+    def names(root):
+        return {p.name for p in (root / "hooks").iterdir()}
+
+    if names(ROOT) != names(installed):
+        raise PermissionError
+    files = [Path("hooks") / name for name in names(ROOT)]
+    for name in [*files, ".claude-plugin/plugin.json", "skills/handoff/SKILL.md"]:
+        if read(ROOT / name) != read(installed / name):
+            raise PermissionError
 
 
 def setup(args):

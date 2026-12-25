@@ -533,6 +533,13 @@ def allowed(ctx, d, tool, args):
 
 
 def observe_projects(ctx, d, obj):
+    if getattr(ctx, "repository_binding", None):
+        access = obj.get("project_access")
+        if (obj.get("repository_binding") != ctx.repository_binding or obj.get("projects") != [ctx.project]
+                or not isinstance(access, list) or len(access) != 1 or access[0].get("role") != "write"
+                or access[0].get("write_consent_required") is not False
+                or obj.get("personal_autosave", {}).get("agent") != AGENT):
+            raise PermissionError
     mem = d["memory"]
     if ctx.requires_mode:
         reset_access(mem)
@@ -902,3 +909,18 @@ def verify(ctx, d, mid):
     except ERRORS:
         mem["health"] = "unverified"
     return False
+
+
+def repository_connection(root):
+    from types import SimpleNamespace
+    server = configured_server()
+    _, url = connection(SimpleNamespace(url=server["url"], bridge=None, auto=False))
+    names = {"pantry_repository", "memory_projects", "memory_context", "memory_get",
+             "memory_search", "memory_save"}
+    if (set(server) - {"url", "enabled", "tools", "enabled_tools", "disabled_tools", "default_tools_approval_mode"}
+            or server.get("default_tools_approval_mode", "prompt") != "prompt"
+            or url.path != "/oauth/mcp" or CODEX.is_relative_to(root)
+            or names.intersection(server.get("disabled_tools", []))
+            or ("enabled_tools" in server and names.difference(server["enabled_tools"]))):
+        raise PermissionError
+    return dict(url=server["url"], pin=digest(json.dumps([SERVER, server], sort_keys=True)))

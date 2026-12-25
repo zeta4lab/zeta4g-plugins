@@ -321,11 +321,25 @@ class Binding:
 
 
 class Context(Binding):
-    def __init__(self, event, base):
+    def __init__(self, event, base, resolved=None):
         self.sid = event["session_id"]
         if not ID.fullmatch(self.sid) or os.environ.get("CLAUDE_CODE_SESSION_ID") != self.sid:
             raise ValueError
-        super().__init__(event["cwd"], read_json(POLICY))
+        policy = read_json(POLICY)
+        self.account_entry = None
+        self.repository_binding = None
+        if resolved:
+            root, entry, binding, expected = resolved
+            if policy != expected or str(root) in policy["repositories"]:
+                raise PermissionError
+            self.account_entry = entry
+            self.repository_binding = binding
+            policy["repositories"][str(root)] = entry
+        super().__init__(event["cwd"], policy)
+        if resolved:
+            if not self.enabled or self.root != root:
+                raise PermissionError
+            self.scope = digest(self.scope + binding)[:32]
         if not self.enabled:
             return
         if (not base.is_absolute() or base.resolve() != base or base.is_relative_to(self.root)

@@ -9,6 +9,7 @@ from state import Context, git_info, lock, pending, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import autosave
 import delegation
+import discovery
 import memory
 import titles
 
@@ -36,7 +37,9 @@ Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 
 def scope_hint(ctx):
     if ctx.requires_mode and ctx.memory_scope == "personal":
-        return (" Personal memory only. Require mode=personal and current project access from "
+        selection = (f" Include repository_binding={ctx.repository_binding} on EVERY memory call, "
+                     "including memory_projects and readback." if ctx.repository_binding else "")
+        return (selection + " Personal memory only. Require mode=personal and current project access from "
                 "memory_projects before any other memory tool. Otherwise stop. Use shared=false "
                 "for context and search in this project. Verify the ID, project and active personal "
                 "scope with memory_get. Save only reviewed content with scope=personal.")
@@ -242,6 +245,7 @@ def checkpoint(ctx, d, data):
         rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": ctx.auto, "outcome": d.get("outcome"),
+            "registration": "account" if ctx.repository_binding else "checkout",
             "personal_autosave": autosave.status(ctx),
             "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),
@@ -352,7 +356,7 @@ def post(ctx, d, ev):
     if not d.get("turn") or d.get("turn") != ev.get("turn_id"):
         return {}
     if tool.startswith(Z4):
-        if d.get("save_probe") or d.get("save_grant") or d.get("automatic_save"):
+        if ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save"):
             call = d.get("save_calls", {}).pop(call_key(ev), {})
             if call.get("signature") != call_signature(ev):
                 return warning("Ignore the unpaired MCP result.")
@@ -506,7 +510,7 @@ def handle(ctx, d, ev):
         if (op in memory.WRITE or ctx.requires_mode) and (
                 not d.get("turn") or d["turn"] != ev.get("turn_id")):
             return deny()
-        tracked = d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
+        tracked = ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
         if tracked:
             calls = d.setdefault("save_calls", {})
             key = call_key(ev)
@@ -595,10 +599,19 @@ def main(expected):
                 print(json.dumps(deny()))
             return
         ctx = Context(ev)
+        activation = False
         if not ctx.enabled:
-            if expected == "PreToolUse":
-                print(json.dumps(deny()))
-            return
+            result = discovery.route(ctx, ev, Path(os.environ["PLUGIN_DATA"]))
+            if isinstance(result, dict):
+                if result:
+                    print(json.dumps(result, ensure_ascii=False))
+                return
+            if not result:
+                if expected == "PreToolUse":
+                    print(json.dumps(deny()))
+                return
+            resolved, row, ev, activation = result
+            ctx = Context(ev, resolved=resolved)
         if delegation.duplicate_plugins():
             problem = "Conflicting Pantry plugins. Enable only one copy and restart Codex."
             if expected == "PreToolUse":
@@ -608,7 +621,14 @@ def main(expected):
             return
         with lock(ctx.directory):
             d = ctx.load()
-            output = handle(ctx, d, ev)
+            if activation:
+                message = discovery.activate(ctx, d, row, clear_turn, BEGIN, scope_hint(ctx))
+                output = extra(expected, message)
+            else:
+                if ctx.repository_binding and (d.get("repository_binding") != ctx.repository_binding
+                                               or expected in discovery.EVENTS and row["turn"] != d.get("turn")):
+                    raise PermissionError
+                output = handle(ctx, d, ev)
             if expected != "PreToolUse":
                 ctx.save(d)
     except Exception as exc:

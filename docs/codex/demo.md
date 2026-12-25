@@ -19,7 +19,7 @@ does not trust hooks or make a model request.
 아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 결과입니다.
 
 ```text
-Installed zeta4g-pantry@zeta4g 0.3.0-beta.10
+Installed zeta4g-pantry@zeta4g 0.3.0-beta.11
 Discovered setup, doctor, status and handoff with 9 hooks awaiting review
 Checked the installed helpers in an isolated checkout
 One global entry follows the updated handoff with nine unique plugin hooks

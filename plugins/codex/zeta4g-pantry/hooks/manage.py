@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autosave
 import delegation
+import enrollment
 import memory
 from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
@@ -101,13 +102,18 @@ def setup(args):
 def configure_autosave(args):
     if (args.enable or args.account) and not os.path.lexists(POLICY):
         raise SystemExit("Register this checkout before configuring personal autosave.")
+    if args.account and enrollment.account_link(read_json(POLICY), args):
+        return
     autosave.configure(binding(read_json(POLICY)) if args.enable or args.account else None, args)
 
 
 def doctor(args):
     if not os.path.lexists(POLICY):
         raise SystemExit("No Pantry policy. Use the setup skill for this checkout.")
-    ctx = binding(read_json(POLICY))
+    policy = read_json(POLICY)
+    if enrollment.diagnose(policy, args):
+        return
+    ctx = binding(policy)
     transport = ("stdio" if ctx.bridge else
                  "oauth" if urlsplit(ctx.url).path == "/oauth/mcp" else "bearer")
     global_skill = delegation.status()
@@ -172,7 +178,7 @@ def main():
                                 help="Preview optional one-time global delegation.")
     entry.add_argument("--apply", action="store_true", help="Apply the reviewed device-wide change.")
     entry.add_argument("--restore", action="store_true", help="Return to the pre-delegation skill.")
-    entry.set_defaults(run=delegation.setup)
+    enrollment.arguments(entry, commands)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
                                     help="Preview or apply one-time personal storage approval.")
     action = automatic.add_mutually_exclusive_group(required=True)

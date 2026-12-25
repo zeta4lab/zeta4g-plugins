@@ -66,10 +66,11 @@ class Fixture(BaseHTTPRequestHandler):
             self.wfile.write(b'{"input_tokens":1}')
             return
         request = json.loads(payload)
-        primary = b"Let handoff alone clarify" in payload
+        route = b"pantry_repository once with repository=" if b"pantry_repository once with repository=" in payload else b"Let handoff alone clarify"
+        primary = route in payload
         number = len(self.server.counts) if primary else 2
         if primary:
-            self.server.counts.append(payload.count(b"Let handoff alone clarify"))
+            self.server.counts.append(payload.count(route))
         step = None
         if primary and self.server.personal:
             step = self.server.personal.step(number, payload)
@@ -211,8 +212,10 @@ def native(lab, server):
                   env=env, timeout=45)
     state = lab.state()
     events = state["events"]
-    if (events.get("SessionStart") != 1 or events.get("UserPromptSubmit") != 1
-            or events.get("SessionEnd") != 1 or state["title"].get("status") != "managed"
+    account = doctor.get("registration") == "check-at-runtime"
+    if (events.get("UserPromptSubmit") != 1 or events.get("SessionEnd") != 1
+            or (not account and (events.get("SessionStart") != 1 or state["title"].get("status") != "managed"))
+            or (account and not state.get("repository_binding"))
             or not server.counts or set(server.counts) != {1}):
         raise AssertionError(("Unexpected delivery", events, server.counts))
     if json.loads(run).get("permission_denials"):

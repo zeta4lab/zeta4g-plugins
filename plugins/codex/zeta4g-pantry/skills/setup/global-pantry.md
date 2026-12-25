@@ -12,6 +12,12 @@ only. Never infer memory access from skill availability.
 
 <!-- zeta4g-pantry:delegate-v1 -->
 
+For an account-linked checkout, follow the installed handoff's verified
+repository hook once. Keep the local workspace restrictions in force.
+When present, run `/usr/bin/python3 -I -B ~/.agents/skills/pantry/scripts/pantry.py status`.
+Only `scope=discovery` permits the one matching registration lookup before
+checking the path again. Wait for `scope=personal` before personal memory.
+
 ## Delegate once
 
 Run required local path checks first. Treat the device's access rules as

@@ -21,6 +21,21 @@ LINK = dict(direction="out", relation="IN_SESSION", target=SESSION)
 
 def native_step(helper, author, number, payload, barrier=None):
     """Respond only to the next instruction delivered to the local model fixture."""
+    repository = re.search(rb"pantry_repository once with repository=([a-f0-9]{64})", payload)
+    if repository:
+        if number == 0:
+            return "pantry_repository", dict(repository=repository[1].decode())
+        proof = re.search(rb"Include repository_binding=([a-f0-9]{64})", payload)
+        if not proof:
+            return None
+        step = memory_step(helper, author, number - 1, payload, barrier)
+        if step and step[0] != "checkpoint":
+            return step[0], dict(step[1], repository_binding=proof[1].decode())
+        return step
+    return memory_step(helper, author, number, payload, barrier)
+
+
+def memory_step(helper, author, number, payload, barrier):
     discovery = b"Check account autosave" in payload
     if b"Personal autosave approved" not in payload and not (discovery and number <= 1):
         return None

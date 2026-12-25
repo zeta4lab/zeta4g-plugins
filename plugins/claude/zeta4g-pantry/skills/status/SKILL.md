@@ -32,6 +32,10 @@ reservation or unverified write is not a success. Refer to handoff for
 reconciliation. An `autosave_request_id` belongs only to the outstanding
 readback in this thread. Never issue a new save or end a session on a status check.
 
+In an account-linked checkout use the helper supplied by the verified
+registration hook in the same active turn. Never initiate a repository
+lookup for a status request or treat an earlier turn as authorized.
+
 ## Closing an ended manual session
 
 Only when the user explicitly requests closure of a specific ended session,
