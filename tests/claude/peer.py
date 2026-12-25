@@ -17,6 +17,10 @@ def response(request, record, personal=None):
                                          "autosave_revision", "start_request_id"),
                 "memory_get": ("project", "id")}.items():
             schemas[name] = {key: {"type": "string"} for key in keys}
+        if getattr(personal, "registered", False):
+            for props in schemas.values():
+                props["repository_binding"] = {"type":"string"}
+            schemas["pantry_repository"] = {"repository":{"type":"string"}}
     method = request["method"]
     params = request.get("params", {})
     if method == "initialize":

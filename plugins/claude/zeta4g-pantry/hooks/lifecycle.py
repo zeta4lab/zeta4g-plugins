@@ -9,6 +9,7 @@ from state import Context, ID, digest, git_info, lock, pending, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import autosave
 import delegation
+import discovery
 import memory
 import titles
 
@@ -35,7 +36,9 @@ Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 
 def scope_hint(ctx):
     if ctx.requires_mode and ctx.memory_scope == "personal":
-        return (" Personal memory only. Require mode=personal and current project access from "
+        selection = (f" Include repository_binding={ctx.repository_binding} on EVERY memory call, "
+                     "including memory_projects and readback." if ctx.repository_binding else "")
+        return (selection + " Personal memory only. Require mode=personal and current project access from "
                 "memory_projects before any other memory tool. Otherwise stop. Use shared=false "
                 "for context and search in this project. Verify the ID, project and active personal "
                 "scope with memory_get. Save only reviewed content with scope=personal.")
@@ -234,6 +237,7 @@ def checkpoint(ctx, d, data):
         rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": False, "outcome": d.get("outcome"),
+            "registration": "account" if ctx.repository_binding else "checkout",
             "personal_autosave": autosave.status(ctx),
             "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),
@@ -558,10 +562,19 @@ def main(expected, base):
                 print(json.dumps(deny()))
             return
         ctx = Context(ev, base)
+        activation = False
         if not ctx.enabled:
-            if expected == "PreToolUse":
-                print(json.dumps(deny()))
-            return
+            result = discovery.route(ctx, ev, base)
+            if isinstance(result, dict):
+                if result:
+                    print(json.dumps(result, ensure_ascii=False))
+                return
+            if not result:
+                if expected == "PreToolUse":
+                    print(json.dumps(deny()))
+                return
+            resolved, row, ev, activation = result
+            ctx = Context(ev, base, resolved=resolved)
         if expected in ("UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop") and not ID.fullmatch(
                 ev.get("prompt_id", "")):
             raise ValueError
@@ -574,7 +587,14 @@ def main(expected, base):
             return
         with lock(ctx.directory):
             d = ctx.load()
-            output = handle(ctx, d, ev)
+            if activation:
+                message = discovery.activate(ctx, d, row, clear_turn, BEGIN, scope_hint(ctx))
+                output = extra(expected, message)
+            else:
+                if ctx.repository_binding and (d.get("repository_binding") != ctx.repository_binding
+                                               or expected in discovery.EVENTS and row["turn"] != d.get("turn")):
+                    raise PermissionError
+                output = handle(ctx, d, ev)
             if expected != "PreToolUse":
                 ctx.save(d)
     except Exception as exc:

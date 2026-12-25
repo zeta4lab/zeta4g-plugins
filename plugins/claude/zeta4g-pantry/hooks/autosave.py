@@ -68,7 +68,12 @@ def grants(ctx):
 
 def profile(ctx, name):
     policy = read_json(POLICY.with_name(name))
-    entry = policy["repositories"][str(ctx.root)]
+    if getattr(ctx, "account_entry", None):
+        if name != POLICY.name or str(ctx.root) in policy["repositories"]:
+            raise PermissionError
+        entry = ctx.account_entry
+    else:
+        entry = policy["repositories"][str(ctx.root)]
     if (policy.get("version") != 2 or "memory_scope" in policy or entry.get("mode") != "write"
             or entry.get("memory_scope") != "personal" or entry.get("automatic_sessions", False) is not False
             or entry.get("project") != ctx.project or not entry.get("device")):
@@ -159,6 +164,8 @@ def configure(ctx, args):
 def grant(ctx):
     if not ctx.requires_mode or ctx.memory_scope != "personal" or ctx.mode != "write":
         return None
+    if getattr(ctx, "account_entry", None):
+        return None
     row = grants(ctx).get(POLICY.name)
     if not row:
         return None
@@ -199,6 +206,10 @@ def probe(ctx):
     if not endpoint:
         return None
     profiles = grants(ctx)
+    if getattr(ctx, "account_entry", None):
+        primary = ctx.account_entry.get("worktree_of")
+        if primary and grants(SimpleNamespace(root=Path(primary))).get(POLICY.name, True) is None:
+            return None
     if POLICY.name in profiles and profiles[POLICY.name] is None:
         return None
     entry, registered, pin = profile(ctx, POLICY.name)
@@ -232,29 +243,45 @@ def status(ctx):
         return "review"
 
 
-def enter(ctx, d, prompt, recognized):
+def inspection(head):
+    """Setup and connection checks grant neither discovery nor automatic saving."""
+    return re.search(
+        r"(?i)(?:연결|접속|상태|설치).{0,8}(?:점검|테스트|시험|확인)\s*(?:만)?\s*(?:해|$)|"
+        r"\b(?:test|verify|check) (?:the )?(?:connection|status|setup|login)\b|"
+        r"\b(?:setup-global|doctor|autosave --(?:enable|disable|account|inherit))\b", head) is not None
+
+
+def prompt_key(prompt, recognized, continuing=False):
     """Recognize development follow-ups independently of automatic title ownership."""
-    if not isinstance(prompt, str) or not prompt.strip() or d.get("pending_save") or d.get("automatic_save"):
+    if not isinstance(prompt, str) or not prompt.strip():
         return ""
     head = prompt.strip().splitlines()[0][:480]
     if not recognized:
         # A short continuation needs prior work on this same thread, or a version target.
-        if (not (d.get("note", {}).get("goal") or re.search(r"(?i)\b(?:beta\.|v)\d+", head))
+        if (not (continuing or re.search(r"(?i)\b(?:beta\.|v)\d+", head))
                 or not re.search(r"(?i)(?:추천|제안|앞서|이어서|계속|그대로|그럼).{0,50}"
                                  r"(?:진행|개발|구현|적용)해\s*(?:줘|주세요|라)|"
                                  r"^(?:please )?(?:continue|implement) (?:the |your )?(?:plan|fix|recommendation)\b",
                                  head)
                 or re.search(r"(?i)^(?:/|\$)|제목|프롬프트|설명|질문|[?？]|\b(?:prompt|explain|title)\b", head)):
             return ""
-    if re.search(r"(?i)(?:연결|접속|상태|설치).{0,8}(?:점검|테스트|시험|확인)(?:만)?(?:해|$)|"
-                 r"\b(?:test|verify|check) (?:the )?(?:connection|status|setup|login)\b|"
-                 r"\b(?:setup-global|doctor|autosave --(?:enable|disable|account|inherit))\b", head):
+    if inspection(head):
         return ""
     # Asking to avoid duplicates is distinct from opting out of memory.
     text = re.sub(r"중복(?:된)?\s*(?:저장|실행|기록|호출)?\s*없이", "", " ".join(prompt.split()))
     if re.search(r"(?i)\b(?:read[- ]only|local[- ]only|no (?:autosave|memory|saving)|"
                  r"(?:never|do not|don['’]t) (?:save|store|autosave)|without saving)\b|읽기\s*전용|로컬(?:에)?서?만|"
                  r"(?:저장|기억|기록|메모리).{0,14}(?:금지|말고|하지\s*마|제외|꺼\s*줘|없이)", text):
+        return ""
+    return digest(normalized(prompt))
+
+
+def enter(ctx, d, prompt, recognized):
+    return activate(ctx, d, prompt_key(prompt, recognized, d.get("note", {}).get("goal")), recognized)
+
+
+def activate(ctx, d, key, recognized):
+    if not key or d.get("pending_save") or d.get("automatic_save"):
         return ""
     try:
         approval = grant(ctx)
@@ -267,7 +294,7 @@ def enter(ctx, d, prompt, recognized):
         d["save_probe"] = discovery
     if approval:
         d["save_grant"] = approval
-    d["prompt_hash"] = digest(normalized(prompt))
+    d["prompt_hash"] = key
     # Even an older checkout grant must wait for any account exclusion or revocation.
     return DISCOVER if discovery else HINT
 
@@ -381,6 +408,14 @@ def abandon(ctx, d, *, confirmed_unsent=False):
 
 
 def instruction(ctx, d):
+    text = next_call(ctx, d)
+    binding = getattr(ctx, "repository_binding", None)
+    if binding and text != HOLD:
+        return text.replace(" No other fields.", "") + f" Include repository_binding={binding}."
+    return text
+
+
+def next_call(ctx, d):
     intent = d["automatic_save"]
     m = d["memory"]
     if intent.get("sent"):
@@ -535,7 +570,7 @@ def observe(ctx, d, op, args, reply):
         if policy != "legacy" and not os.path.lexists(marker):
             with lock(private_dir(STORE)):
                 atomic(marker, dict(version=1))
-        if policy == "legacy" and os.path.lexists(marker):
+        if policy == "legacy" and (os.path.lexists(marker) or getattr(ctx, "account_entry", None)):
             policy = "blocked"
         m["account_autosave"] = policy
         if policy == "blocked":

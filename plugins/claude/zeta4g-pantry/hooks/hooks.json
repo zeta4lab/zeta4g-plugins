@@ -17,7 +17,7 @@
           {
             "type": "command",
             "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/run.py\" UserPromptSubmit \"${CLAUDE_PLUGIN_DATA}\"",
-            "timeout": 6
+            "timeout": 10
           }
         ]
       }

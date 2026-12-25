@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import connection
 import autosave
 import delegation
+import enrollment
 import memory
 from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
 
@@ -67,13 +68,18 @@ def setup(args):
 def configure_autosave(args):
     if (args.enable or args.account) and not os.path.lexists(POLICY):
         raise SystemExit("Register this checkout before configuring personal autosave.")
+    if args.account and enrollment.account_link(read_json(POLICY), args):
+        return
     autosave.configure(binding(read_json(POLICY)) if args.enable or args.account else None, args)
 
 
 def doctor(args):
     if not os.path.lexists(POLICY):
         raise SystemExit("No Claude Pantry policy. Preview setup in this checkout.")
-    ctx = binding(read_json(POLICY))
+    policy = read_json(POLICY)
+    if enrollment.diagnose(policy, args):
+        return
+    ctx = binding(policy)
     report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), account_autosave=autosave.account_status(ctx),
                   automatic_sessions=False, auto_title=ctx.auto_title,
@@ -106,7 +112,7 @@ def main():
     personal = commands.add_parser("setup-global", allow_abbrev=False)
     personal.add_argument("--apply", action="store_true")
     personal.add_argument("--restore", action="store_true")
-    personal.set_defaults(run=delegation.setup)
+    enrollment.arguments(personal, commands)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
                                     help="Preview or apply one-time personal storage approval.")
     action = automatic.add_mutually_exclusive_group(required=True)

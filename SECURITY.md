@@ -50,6 +50,23 @@ the current grant. Check the approved definition privately before resuming.
 An existing login, an automatic title or a linked skill never authorizes
 starting a memory session or saving a record.
 
+## Personal repository discovery
+
+Enable [account repository checks](docs/account-repositories.md) only with
+an installed user plugin, reviewed hooks and a trusted GitHub CLI outside
+project control. Restrict the profile to your own non-shared folders and
+approved GitHub owners. Local owners must control the full path. Exclude
+sensitive folders before allowing lookups. An origin and matching ancestry
+cannot prove the safety of local changes. Never run untrusted code in a
+trusted workspace. Preserve independent policies for other scopes.
+
+Registration is an owner action. A fingerprint locates one registration.
+The server checks the binding on each bound call alongside personal OAuth
+write access, project and any applicable autosave decision. Removing an
+entry invalidates the binding for future checks. It leaves independent
+manual grants and the OAuth session active. Revoke broader access at the
+service when needed. No account decision overrides host restrictions.
+
 ## Scoped personal autosave
 
 Use [standing approval](docs/personal-autosave.md) only for a single owner's

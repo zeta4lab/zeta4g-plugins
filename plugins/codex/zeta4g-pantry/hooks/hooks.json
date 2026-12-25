@@ -18,7 +18,7 @@
           {
             "type": "command",
             "command": "python3 -I -B \"${PLUGIN_ROOT}/hooks/run.py\" UserPromptSubmit",
-            "timeout": 6,
+            "timeout": 10,
             "additionalContextLimit": 8000
           }
         ]
@@ -45,7 +45,7 @@
             "timeout": 3
           }
         ],
-        "matcher": "^mcp__my[-_]zeta4g__memory_(projects|context|search|session_start|save|get)$"
+        "matcher": "^mcp__my[-_]zeta4g__(pantry_repository|memory_(projects|context|search|session_start|save|get))$"
       }
     ],
     "PostToolUse": [

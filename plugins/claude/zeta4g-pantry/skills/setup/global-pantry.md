@@ -8,6 +8,9 @@ disable-model-invocation: true
 
 <!-- zeta4g-pantry:delegate-v1 -->
 
+For an account-linked checkout, follow the installed handoff's verified
+repository hook once. Keep the local workspace restrictions in force.
+
 Keep the user's path, access and approval restrictions. Use only the one
 active installed `zeta4g-pantry:handoff` skill with `pantry-delegation: v1`.
 If it is already running, continue that same work. Reuse the checks,

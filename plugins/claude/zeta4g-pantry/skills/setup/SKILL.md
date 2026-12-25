@@ -14,6 +14,46 @@ Never run setup from the checkout. Keep credentials, transcripts and
 user settings private. Never enable hooks, create sessions, register another
 checkout or change a connection as a side effect.
 
+## Account repository registration
+
+Use this path when the owner wants personal GitHub repositories to follow
+their account. Keep ordinary checkout setup for local, shared, read-only or
+non-OAuth work. A global shortcut alone grants no workspace trust.
+
+Use the absolute path of this installed user plugin's `hooks/manage.py` for
+HELPER. Check the existing user OAuth connection first. Preview one device
+profile per client. Choose a distinct device alias and a trusted GitHub CLI
+outside project control. The user selects personal-only parent folders and
+GitHub owners. Never infer trust from a remote, other registrations or a
+company folder. Repeat the folder and owner flags as needed. Use
+`--exclude-root ABSOLUTE_PATH` for subtrees that must remain outside discovery.
+
+```sh
+python3 -I -B "HELPER" setup-global --personal-root "ABSOLUTE_PARENT" --github-owner "OWNER" --device "ALIAS" --gh "ABSOLUTE_GH"
+```
+
+Explain the proposed private policy, global path checks and GitHub metadata
+lookup. Apply the reviewed settings with `--apply` only when authorized.
+Review changed hooks separately. Keep OAuth and existing explicit checkout
+choices intact. To stop future discovery here, preview `setup-global
+--disable-repositories` before applying it.
+
+Once per repository, from a verified checkout, use the following with the
+owner's exact existing personal project ID. This contacts GitHub and prints
+a registration line and a sign-in link. It does not register anything.
+
+```sh
+python3 -I -B "HELPER" repository --project "PROJECT"
+```
+
+Show the owner the verified identifiers and project privately. Only the owner
+may sign in, paste the line, confirm personal use and press **Register repository**.
+Removal is on the same page. Never submit an account decision from a tool.
+Automatic saving uses the independent account choice. Another machine only
+needs the device profile above, approved hooks and existing logins.
+Do not create a duplicate checkout entry after a successful registration.
+
+
 ## Register one checkout
 
 From the selected Git checkout use the user's project, label and device alias.
@@ -74,7 +114,7 @@ follows compatible upgrades without copying a version, hooks or credentials.
 ## Account-wide personal autosave
 
 On the owner's request, use the installed helper in a registered version 2
-personal write checkout with native OAuth. Display the settings link locally.
+personal write checkout or an approved personal workspace with native OAuth. Display the settings link locally.
 
 ```sh
 python3 -I -B "HELPER" autosave --account
@@ -87,7 +127,7 @@ except the listed project IDs. The same page can revoke it. Never submit the
 form for the owner or infer approval from a prompt. No new OAuth grant,
 local enable command, session copy or blanket tool permission is needed
 for an already configured client. Installation, hook trust, login and safe
-checkout registration remain local. Do not register unknown paths.
+workspace checks remain local. Do not register unknown paths.
 
 Use `memory_projects` only when authorized. Verify personal mode, the exact
 write row with no pending consent, the current agent, enabled account policy

@@ -20,6 +20,19 @@ in `/hooks` and enable one copy of the hooks per repository.
 A completed turn leaves the conversation open. The skill does not authorize
 a commit, push, deployment or conversation closure.
 
+## Account-linked checkouts
+
+For an [account-linked repository](../account-repositories.md) with no
+explicit checkout entry, `SessionStart` grants no project. A development
+prompt checks the local profile and GitHub. The offline global path gate
+can then report `scope=discovery` for one `pantry_repository` lookup.
+Only the matching result for the same tool, session, turn and fingerprint
+activates the usual checkpoint workflow. Recheck the path, then send
+`repository_binding` with `memory_projects` and all later memory calls.
+Require one current personal project and effective write access. Discovery
+does not start a memory session. Losing local trust stops the hook. Removal
+on the account rejects the old binding on the next server check.
+
 ## Global delegation
 
 The optional [one-time setup](demo.md#one-time-global-setup) installs a

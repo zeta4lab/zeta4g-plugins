@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code `0.3.0-beta.10` · Codex `0.3.0-beta.10`**
+[한국어](README.ko.md) · **Claude Code `0.3.0-beta.11` · Codex `0.3.0-beta.11`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
@@ -28,6 +28,14 @@ run `python3 -B -m tests.paired_session`
 to race two disposable installations against one local HTTPS memory fixture.
 It uses scripted model replies and no real login.
 
+## One registration per personal repository
+
+On a compatible server, [link a GitHub repository to an existing personal
+project](docs/account-repositories.md) once in your account. Select trusted
+personal folders and GitHub owners once per client and device. Verified clones
+and linked worktrees in those folders can then use the same registration.
+Explicit local limits take precedence. Keep your existing OAuth login.
+
 ## Optional personal autosave
 
 On a compatible Zeta4G server, approve [personal autosave](docs/personal-autosave.md)
@@ -47,7 +55,7 @@ nine native hooks and Claude Code has eight. The optional personal `pantry` shor
 active host's handoff skill. That skill clarifies a development request once,
 including after a resume. A prompt-only request returns a draft.
 
-Register each checkout separately in each CLI. Give each client its own
+For manual setup, register each checkout in each CLI. Give each client its own
 device alias and session. A compatible plugin upgrade keeps the linked
 personal skill in place. Review changed hooks in the relevant CLI.
 

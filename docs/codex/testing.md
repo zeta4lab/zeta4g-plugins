@@ -13,6 +13,8 @@ python3 -B -m unittest discover -s tests/codex -t . -v
 python3 -B -m tests.codex.install
 python3 -B -m tests.codex.titles
 python3 -B -m tests.codex.session
+# With both CLIs on Linux and a working bubblewrap sandbox
+python3 -B -m tests.paired_session
 python3 -B -m tests.codex.integration CodexMemory.test_simulated_stdio \
   CodexMemory.test_shared_manual_stdio CodexMemory.test_personal_manual_stdio
 ```
@@ -30,6 +32,8 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
+| Account repository | Trusted roots, owner IDs, Git history, worktree links, exclusions, connection drift, single-use results and an offline global path gate |
+| Paired clients | Different temporary homes, one simulated GitHub query and registration check per client, concurrent saves, one original and two readbacks |
 | Personal autosave | Account inheritance in separate homes, checkout opt-out, simultaneous saves, revocation, unresolved writes and original session verification |
 | Native session | Disposable App Server, local scripted model, five scoped permission decisions and one save to the synthetic peer |
 | Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |

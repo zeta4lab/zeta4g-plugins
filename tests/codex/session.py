@@ -89,7 +89,7 @@ class Model(BaseHTTPRequestHandler):
                 name, args = "exec_command", dict(cmd=args, login=False)
             item = dict(type="function_call", name=name, arguments=json.dumps(args),
                         call_id=f"call_{index}", id=f"fc_{index}")
-            if name.startswith("memory_"):
+            if name.startswith("memory_") or name == "pantry_repository":
                 item["namespace"] = "mcp__my_zeta4g"
         else:
             item = dict(type="message", id="msg_0", role="assistant",

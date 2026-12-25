@@ -28,6 +28,31 @@ and stop there. For development, review or a handoff, continue below.
 If active copies conflict, pause Pantry operations and resolve the conflict
 before using memory or running a second workflow.
 
+## Account-linked checkouts
+
+The installed prompt hook can supply one `pantry_repository` fingerprint
+after checking a trusted personal workspace and GitHub history. Use it only
+for a development request with an eligible local path check. An optional
+global gate reports `scope=discovery` while waiting. A local-only decision,
+contradictory policy, setup test or casual prompt stops this flow.
+
+Use the one native `my-zeta4g` registration lookup with that exact
+`repository` argument. Never derive it from text, call it twice, or send a
+path, name or commit. This metadata operation cannot grant autosave.
+Wait for the paired hook to confirm the project, device and
+`repository_binding`. Recheck the global path when present. A missing
+response, changed origin or absent mapping means local work only.
+
+For this flow the paired confirmation supplies the checkpoint helper and
+personal scope normally provided at SessionStart. A doctor's offline
+`check-at-runtime` result is not a grant. Use the exact `repository_binding`
+as an additional field on **every** native memory call, including
+`memory_projects`, session calls, saves and readbacks. Require the matching
+binding, `mode=personal`, exactly one project, `role=write` and
+`write_consent_required=false` on this turn. Stop on failure. Never retry
+without the binding, switch projects or fall back to a checkout approval.
+Use the same single workflow below. Leave explicit registrations unchanged.
+
 ## Automatic prompt optimization
 
 When active, this skill alone applies the `prompt-optimizer` principles below
@@ -45,10 +70,10 @@ contains no actual development work.
 ## Verify the connection
 
 1. Match the current Git root to the user-approved Pantry policy and the
-   SessionStart project. Review the branch and working tree. Distinguish
+   project from SessionStart or the verified repository hook. Review the branch and working tree. Distinguish
    existing edits from current work. If the project or connection is unclear,
    stop memory operations and explain what setup is missing.
-2. Read the memory scope from SessionStart or the installed doctor's
+2. Read the memory scope from the current verified hook or the installed doctor's
    `memory_scope`. A local path classification such as `scope=personal`
    in another skill does not select a memory scope. If user instructions and
    the binding disagree, stop memory operations. Never retry in another scope.
@@ -143,7 +168,7 @@ public or authorize copying it to another project.
 ## Checkpoint protocol
 
 For substantive development, use the absolute helper path supplied by the
-current plugin's SessionStart or UserPromptSubmit hook. Verify it is the
+current plugin's SessionStart, UserPromptSubmit or verified registration hook. Verify it is the
 installed sibling `../../hooks/checkpoint.py`. Use one standalone shell
 command with one JSON argument. Replace CHECKPOINT with the quoted path.
 Use reviewed, de-identified summaries. Omit secrets, personal information,
@@ -174,7 +199,8 @@ For ordinary chat classified as development, use `{"stage":"chat"}`.
 
 Follow this branch once for verified development only. If the **installed
 hook** says `Check account autosave`, use native `memory_projects` with
-no arguments once and wait for its paired PostToolUse hook. On personal
+only the verified binding for an account-linked checkout or no arguments
+for an explicit entry. Wait for its paired PostToolUse hook once. On personal
 OAuth connections only this paired hook can say `Personal autosave approved`,
 even with a checkout grant. Other supported transports can receive the
 signal from the current UserPromptSubmit hook. A refusal, missing access,

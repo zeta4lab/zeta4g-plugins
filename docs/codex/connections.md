@@ -217,6 +217,16 @@ It cannot save records or start a session.
 
 ### One owner on multiple devices
 
+For personal OAuth writes, [register each GitHub repository once in your account](../account-repositories.md).
+Review the personal workspace and owner list once per client. The installed
+prompt hook can request `pantry_repository` with one verified fingerprint.
+The response must be paired with the original tool call. The project is
+usable only after a matching `memory_projects` grant. Include the hook's
+`repository_binding` on every memory request in this flow. An older server,
+a missing registration or an unavailable GitHub check leaves the checkout
+local. Do not retry with an empty binding. Existing manual checkouts keep
+their own registration and normal argument list.
+
 Select `personal` for clients of the same authenticated owner. Keep the
 current project fixed even if the server lists other projects. Check
 `memory_projects` first each working turn. Stop unless the response

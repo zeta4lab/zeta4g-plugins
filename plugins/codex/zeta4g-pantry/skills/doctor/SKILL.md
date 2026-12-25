@@ -51,3 +51,8 @@ Report the checkout preference `personal_autosave` from `doctor --json` separate
 for verified personal work. `review` means the approval or binding needs
 attention. Use setup only on request. Session closure always needs its own
 authorization for this feature.
+
+For `configuration=workspace` and `registration=check-at-runtime`, report
+a local candidate only. The offline doctor does not contact GitHub or
+check account registration. Discovery runs on a development prompt.
+Do not start discovery or use memory during this check.
