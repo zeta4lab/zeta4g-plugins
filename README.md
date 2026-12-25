@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code `0.3.0-beta.9` · Codex `0.3.0-beta.9`**
+[한국어](README.ko.md) · **Claude Code `0.3.0-beta.10` · Codex `0.3.0-beta.10`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
@@ -30,12 +30,15 @@ It uses scripted model replies and no real login.
 
 ## Optional personal autosave
 
-With both clients on beta.9, you can give one [standing approval](docs/personal-autosave.md)
-for the same checkout, project and personal OAuth account on this machine.
-Ask either installed `setup` skill to preview `autosave --enable --both`.
-After verified work, Pantry can save one de-identified outcome, check the
-original session and skip a matching record from either client. This is off
-by default. Shared writes still require individual approval.
+On a compatible Zeta4G server, approve [personal autosave](docs/personal-autosave.md)
+once in your browser. Both clients on all your devices inherit that decision
+for registered personal projects with write access. Ask the installed `setup`
+skill for the `autosave --account` link. Exclude individual projects or turn
+it off in the same place. This feature starts off.
+
+Pantry saves at most one verified, de-identified outcome per task. Concurrent
+attempts with the same normalized summary in the same personal project
+return one original record. Shared writes still require individual approval.
 
 ## One workflow per request
 

@@ -239,7 +239,9 @@ current thread's open session. Start a session only for authorized work
 using the supplied request ID, project, agent and device. Obtain approval
 for the exact project, audience and sanitized summary. With the optional
 [personal autosave](../personal-autosave.md) approval the hook supplies the
-save request ID for one eligible outcome. Keep `automatic_sessions=false`
+save request ID for one eligible outcome. Account mode also supplies
+`autosave_revision` and either `session_id` or `start_request_id`. A new
+session in that mode belongs to the winning save. Keep `automatic_sessions=false`
 and the original OAuth login. For manual saves use a fresh request ID.
 Always set the scope explicitly. Verify the stored ID, active scope, project,
 agent, device, type, title, content and outgoing `IN_SESSION` link to the

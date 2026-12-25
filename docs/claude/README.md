@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.0-beta.9`** · Claude Code 2.1.357, Git and Python 3.11+.
+**Development preview `0.3.0-beta.10`** · Claude Code 2.1.357, Git and Python 3.11+.
 Already using beta.7 or beta.8? Keep your personal skill and user MCP connection.
 [Update the plugin](#update-and-remove) when available, then
 [register any new checkout](#reuse-an-existing-oauth-connection) once.
@@ -111,9 +111,10 @@ Only manual sessions are supported. A version 2 policy checks account mode,
 scope, connection provenance and project grants on each prompt. Use
 `--memory-scope shared` only for an approved shared audience. Manual saves
 require approval for each summary. For [personal autosave](../personal-autosave.md)
-give one checkout approval with `autosave --enable`, adding `--both` for
-Codex on the same machine. Pantry can start a native session when needed
-and verifies the record and original session link. Closure stays manual.
+use `autosave --account` to display the owner's settings link. A single
+approval covers both clients on all devices with eligible registered
+projects. The server starts a session for a new record only when needed.
+Pantry verifies the record and original session link. Closure stays manual.
 Inspect [privacy](../../PRIVACY.md) and [security](../../SECURITY.md).
 
 ## Update and remove

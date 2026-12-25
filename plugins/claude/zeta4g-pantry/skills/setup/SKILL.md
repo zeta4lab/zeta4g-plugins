@@ -71,7 +71,33 @@ configuration directory. After approval repeat with `--apply`. Use
 Leave custom skills untouched. Reload the plugin and check doctor. The entry
 follows compatible upgrades without copying a version, hooks or credentials.
 
-## Optional personal autosave
+## Account-wide personal autosave
+
+On the owner's request, use the installed helper in a registered version 2
+personal write checkout with native OAuth. Display the settings link locally.
+
+```sh
+python3 -I -B "HELPER" autosave --account
+```
+
+The command only shows the link. The owner checks the expected service and
+issuer, signs in and saves the decision in a browser. It covers both clients
+on every device for current and future registered personal write projects,
+except the listed project IDs. The same page can revoke it. Never submit the
+form for the owner or infer approval from a prompt. No new OAuth grant,
+local enable command, session copy or blanket tool permission is needed
+for an already configured client. Installation, hook trust, login and safe
+checkout registration remain local. Do not register unknown paths.
+
+Use `memory_projects` only when authorized. Verify personal mode, the exact
+write row with no pending consent, the current agent, enabled account policy
+and `autosave=true` for the project. A setup or connection test stays read-only.
+An explicit account decision supersedes older local grants. To block inheritance
+here, preview `autosave --disable`. To clear the local override, preview
+`autosave --inherit`. Add `--both` for both default profiles and `--apply` only
+after review. Keep pending receipts intact.
+
+## Optional checkout-only approval
 
 Use only on the owner's request, from the intended registered checkout.
 Confirm version 2 personal write access, one active plugin and trusted

@@ -243,6 +243,7 @@ def checkpoint(ctx, d, data):
         status = {
             "mode": ctx.mode, "automatic": ctx.auto, "outcome": d.get("outcome"),
             "personal_autosave": autosave.status(ctx),
+            "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),
             "manual_closures": len(rows),
             "ended": [{"session_id": sid, "summary": summary} for sid, summary, _ in rows[:10]],
@@ -351,7 +352,7 @@ def post(ctx, d, ev):
     if not d.get("turn") or d.get("turn") != ev.get("turn_id"):
         return {}
     if tool.startswith(Z4):
-        if d.get("save_grant") or d.get("automatic_save"):
+        if d.get("save_probe") or d.get("save_grant") or d.get("automatic_save"):
             call = d.get("save_calls", {}).pop(call_key(ev), {})
             if call.get("signature") != call_signature(ev):
                 return warning("Ignore the unpaired MCP result.")
@@ -505,7 +506,7 @@ def handle(ctx, d, ev):
         if (op in memory.WRITE or ctx.requires_mode) and (
                 not d.get("turn") or d["turn"] != ev.get("turn_id")):
             return deny()
-        tracked = d.get("save_grant") or d.get("automatic_save")
+        tracked = d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
         if tracked:
             calls = d.setdefault("save_calls", {})
             key = call_key(ev)

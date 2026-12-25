@@ -1,0 +1,151 @@
+"""Two independent installations use owner consent without a local grant."""
+import json
+import unittest
+
+from tests.autosave import (ACCESS, CONTEXT, MID, RECORD, SESSION, account_save, approval, approved,
+                            readback, result, save_and_check, setup_pair)
+
+
+class AccountAutosave(unittest.TestCase):
+    def setUp(self):
+        self.x, _ = setup_pair(self)
+        _, self.c = setup_pair(self)
+
+    def test_show_account_link_is_read_only(self):
+        for client in (self.x, self.c):
+            url = client.configure("--account").splitlines()[-1]
+            self.assertTrue(url.startswith("https://") and url.endswith("/oauth/personal-autosave"))
+            client.configure("--account", "--apply", ok=False)
+            self.assertFalse(client.store.exists())
+
+    def test_two_homes_share_only_the_server_decision(self):
+        x, c = self.x, self.c
+        self.assertNotEqual(x.lab.home, c.lab.home)
+        self.assertEqual((x.lab.plugin / "hooks/account.py").read_bytes(),
+                         (c.lab.plugin / "hooks/account.py").read_bytes())
+        for client in (x, c):
+            self.assertFalse(client.store.exists())
+            self.assertEqual(json.loads(client.lab.manage("doctor", "--json"))["account_autosave"], "check-at-runtime")
+            approved(client, prompt="그럼 beta.10은 추천한 방식으로 진행해줘. 개인 메모리가 중복 없이 자동으로 저장되게")
+            client.denied("save", dict(client.identity, **RECORD, scope="personal", request_id="pa-"+"a"*32))
+        alternate = dict(RECORD, title="Equivalent result", content="REUSE the verified result across requests!")
+        for client, record in ((x, RECORD), (c, alternate)):
+            hint = client.finish(record)
+            self.assertIn("memory_save once", hint)
+            self.assertIn("start_request_id=zp-", hint)
+            self.assertNotIn("memory_session_start once", hint)
+            for k in ("request_id", "start_request_id", "autosave_revision"):
+                self.assertIn(f"{k}={account_save(client, record)[k]}", hint)
+            client.denied("session_start", client.start_args())
+            for change in (dict(autosave_revision="b"*64), dict(session_id=SESSION), dict(agent="alien"),
+                           dict(start_request_id="zp-"+"d"*32), dict(content="Unsafe change"), dict(scope="shared")):
+                client.denied("save", account_save(client, record) | change)
+        save_and_check(x, result())
+        save_and_check(c, result(duplicate=True), alternate)
+        self.assertEqual(x.lab.state()["memory"]["id"], SESSION)
+        self.assertFalse(c.lab.state()["memory"].get("id"))
+        self.assertEqual(c.lab.state()["checks"]["memory"], "unchanged")
+        self.assertFalse(list(x.store.glob("consent-*.json")))
+        self.assertFalse(list(c.store.glob("consent-*.json")))
+
+    def test_account_priority_over_local_consent_and_missing_fields(self):
+        for client in (self.x, self.c):
+            client.configure("--enable", "--apply")
+            for grant in (approval(client, state="disabled", eligible=False),
+                          approval(client, eligible=False), approval(client, agent="alien"),
+                          approval(client, revision=""), approval(client, state="unset", revision=None),
+                          dict(ACCESS, personal_autosave=None),
+                          dict(approval(client), project_access=ACCESS["project_access"]), ACCESS):
+                client.lab.event("SessionStart", source="startup")
+                self.assertNotIn("Personal autosave approved", str(client.submit()))
+                client.lab.checkpoint("begin", title="Confirm account", goal="Verify", plan="Check response")
+                self.assertIn("Do not autosave", client.call("projects", {}, grant))
+                client.call("context", CONTEXT, dict(memories=[]), automatic=False)
+                self.assertIn("paused", client.finish())
+                self.assertNotIn("automatic_save", client.lab.state())
+
+    def test_local_opt_out_and_restore_inheritance(self):
+        for client in (self.x, self.c):
+            client.configure("--disable", "--apply")
+            self.assertNotIn("account autosave", str(client.begin(enabled=False)))
+            client.access(automatic=False, grant=approval(client))
+            self.assertIn("paused", client.finish())
+            client.configure("--inherit", "--apply")
+            approved(client)
+            self.assertIn("memory_save once", client.finish())
+
+    def test_old_checkout_waits_for_account_and_cannot_override_its_decision(self):
+        for client in (self.x, self.c):
+            client.configure("--enable", "--apply")
+            approved(client)
+            self.assertIn("autosave_revision=", client.finish())
+            client.configure("--enable", "--apply", ok=False)
+            client.configure("--disable", "--apply")
+            self.assertIn("paused", client.finish())
+            self.assertEqual(client.status(), "off")
+
+    def test_revocation_or_approval_rotation_after_review(self):
+        for client in (self.x, self.c):
+            approved(client)
+            client.finish()
+            save = account_save(client)
+            client.call("projects", {}, approval(client, revision="f"*64))
+            client.call("context", CONTEXT, dict(memories=[]))
+            client.denied("save", save)
+            client.denied("save", dict(save, autosave_revision="f"*64))
+            self.assertNotIn("pending_save", client.lab.state())
+
+    def test_lost_reply_uses_the_same_request_for_read_only_recovery(self):
+        for client in (self.x, self.c):
+            approved(client)
+            client.finish()
+            original = account_save(client)
+            client.pre(client.envelope("save", original))
+            client.lab.event("Interrupt")
+            client.lab.event("SessionStart", source="resume")
+            client.submit()
+            client.access(automatic=False, grant=approval(client, state="disabled", eligible=False))
+            self.assertIn("autosave_request_id=" + original["request_id"], str(client.lab.checkpoint("status")))
+            row = dict(project="alpha", id=MID)
+            client.call("search", dict(CONTEXT, query="retries"), dict(memories=[row]), automatic=False)
+            client.denied("get", dict(row, autosave_request_id="pa-" + "b"*32))
+            query = dict(row, autosave_request_id=original["request_id"])
+            proof = result(duplicate=not client.x)
+            detail = readback(proof)
+            for invalid in (detail, dict(detail, autosave_receipt=proof, links=[])):
+                reply = client.call("get", query, invalid, automatic=False)
+                self.assertIn("does not verify", reply)
+                self.assertIn("pending_save", client.lab.state())
+            reply = client.call("get", query, dict(detail, autosave_receipt=proof), automatic=False)
+            self.assertIn("verified", reply)
+            self.assertNotIn("pending_save", client.lab.state())
+            self.assertEqual(client.lab.state()["memory"].get("id"), SESSION if client.x else None)
+            client.denied("get", query)
+            client.denied("save", original)
+
+    def test_mismatched_duplicate_and_link_cannot_complete(self):
+        for client in (self.x, self.c):
+            approved(client)
+            client.finish()
+            wrong = dict(RECORD, content="This is a different outcome.")
+            proof = result(duplicate=True, record=wrong)
+            client.call("save", account_save(client), proof)
+            client.call("get", dict(project="alpha", id=MID), readback(proof, wrong))
+            self.assertIn("pending_save", client.lab.state())
+            self.assertNotIn("verified", client.lab.state()["memory"])
+            client.denied("save", account_save(client))
+
+    def test_open_session_is_reused_and_no_second_request_on_replay(self):
+        c = self.c
+        approved(c)
+        c.finish()
+        save_and_check(c, result("claude", "workstation"))
+        c.submit("Fix the memory save handler")
+        c.lab.checkpoint("begin", title="Repair storage", goal="Verify access", plan="Run tests")
+        c.call("projects", {}, approval(c))
+        c.call("context", CONTEXT, dict(memories=[]))
+        record = dict(RECORD, content="Another verified result.", title="One more outcome")
+        hint = c.finish(record)
+        self.assertIn("session_id="+SESSION, hint)
+        self.assertNotIn("start_request_id", hint)
+        save_and_check(c, result("claude", "workstation", record, mid="mem-"+"f"*32), record, record)

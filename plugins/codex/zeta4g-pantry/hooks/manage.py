@@ -99,9 +99,9 @@ def setup(args):
 
 
 def configure_autosave(args):
-    if args.enable and not os.path.lexists(POLICY):
+    if (args.enable or args.account) and not os.path.lexists(POLICY):
         raise SystemExit("Register this checkout before configuring personal autosave.")
-    autosave.configure(binding(read_json(POLICY)) if args.enable else None, args)
+    autosave.configure(binding(read_json(POLICY)) if args.enable or args.account else None, args)
 
 
 def doctor(args):
@@ -116,7 +116,7 @@ def doctor(args):
         report = {"configuration": "matched", "project": ctx.project,
                   "requested_access": ctx.mode, "transport": transport,
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
-                  "personal_autosave": autosave.status(ctx),
+                  "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "live_mcp": "not_checked"}
         if ctx.requires_mode:
@@ -176,8 +176,10 @@ def main():
     automatic = commands.add_parser("autosave", allow_abbrev=False,
                                     help="Preview or apply one-time personal storage approval.")
     action = automatic.add_mutually_exclusive_group(required=True)
+    action.add_argument("--account", action="store_true", help="Print the account settings link without contacting the server.")
     action.add_argument("--enable", action="store_true")
-    action.add_argument("--disable", action="store_true")
+    action.add_argument("--disable", action="store_true", help="Block local and account autosaves here.")
+    action.add_argument("--inherit", action="store_true", help="Clear the checkout override and follow the account.")
     automatic.add_argument("--both", action="store_true", help="Review both registered default clients.")
     automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
     automatic.set_defaults(run=configure_autosave)

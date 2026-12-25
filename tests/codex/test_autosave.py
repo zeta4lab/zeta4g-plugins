@@ -35,8 +35,8 @@ class PersonalAutosave(unittest.TestCase):
         self.assertEqual((x.status(), c.status()), ("off", "off"))
         self.assertEqual(before, {p: p.read_bytes() for p in paths})
         self.assertFalse(x.lab.data.exists() or c.lab.data.exists())
-        self.assertEqual((x.lab.plugin / "hooks/autosave.py").read_bytes(),
-                         (c.lab.plugin / "hooks/autosave.py").read_bytes())
+        for module in ("hooks/autosave.py", "hooks/account.py"):
+            self.assertEqual((x.lab.plugin / module).read_bytes(), (c.lab.plugin / module).read_bytes())
 
     def test_competing_clients_reserve_once_before_session_start(self):
         x, c = self.x, self.c
@@ -89,7 +89,7 @@ class PersonalAutosave(unittest.TestCase):
         x.verify()
         x.lab.event("PreCompact", trigger="auto")
         x.lab.event("SessionStart", source="resume")
-        self.assertNotIn("autosave approved", str(x.lab.event("UserPromptSubmit", prompt="Fix the tests")))
+        self.assertNotIn("Check account autosave", str(x.lab.event("UserPromptSubmit", prompt="Fix the tests")))
         x.begin()
         x.access()
         self.assertIn("Already verified", x.finish(dict(RECORD, content="Different wording.")))
@@ -98,7 +98,9 @@ class PersonalAutosave(unittest.TestCase):
     def test_no_grant_on_off_shared_local_read_or_unapproved_path(self):
         x, c = self.x, self.c
         x.begin(enabled=False)
-        x.access(automatic=False)
+        # Only an empty projects probe is automatic without a live account grant.
+        self.assertFalse(x.call("projects", {}, ACCESS))
+        self.assertFalse(x.call("context", CONTEXT, dict(memories=[]), automatic=False))
         self.assertIn("paused", x.finish())
         self.assertFalse(x.store.exists())
         for change in (dict(memory_scope="shared"), dict(mode="read"), dict(memory_scope="local", mode="read")):
@@ -163,15 +165,20 @@ class PersonalAutosave(unittest.TestCase):
         self.x.configure("--both", "--enable", "--apply")
         for client in (self.x, self.c):
             client.lab.event("SessionStart", source="startup")
-            self.assertNotIn("autosave approved", str(client.submit("추천한 방식으로 진행해줘")))
-            self.assertIn("autosave approved", str(client.submit("그럼 beta.9은 추천한 방식으로 진행해줘.")))
+            self.assertNotIn("Check account autosave", str(client.submit("추천한 방식으로 진행해줘")))
+            self.assertIn("Check account autosave", str(client.submit("그럼 beta.9은 추천한 방식으로 진행해줘.")))
             client.lab.checkpoint("protect")
             client.lab.checkpoint("begin", title="Fix recovery", goal="Review", plan="Check the tests")
-            self.assertIn("autosave approved", str(client.submit("추천한 방식으로 진행해줘")))
+            self.assertIn("Check account autosave", str(client.submit("추천한 방식으로 진행해줘")))
             self.assertEqual(client.lab.state()["title"]["status"], "protected")
+            self.assertIn("Check account autosave", str(client.submit("그럼 beta.10을 진행해줘. 메모리가 중복 저장 없이 적용되게")))
+            for message in ("그럼 beta.10을 진행해줘. 메모리 저장 없이", "Fix the memory tests. Don't save.",
+                            "그럼 beta.10을 진행해줘. 중복 없이 처리하고 저장은 하지 마"):
+                self.assertNotIn("Check account autosave", str(client.submit(message)))
+                self.assertNotIn("save_probe", client.lab.state())
             for prompt in ("메모리 연결 테스트만 해줘", "Verify the connection to the memory server",
                            "그럼 이번에는 진행해줘. 메모리 저장은 제외해줘"):
-                self.assertNotIn("autosave approved", str(client.submit(prompt)))
+                self.assertNotIn("Check account autosave", str(client.submit(prompt)))
                 self.assertNotIn("save_grant", client.lab.state())
 
     def test_parallel_scoped_permissions_and_idempotent_finish(self):

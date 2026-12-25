@@ -53,16 +53,20 @@ starting a memory session or saving a record.
 ## Scoped personal autosave
 
 Use [standing approval](docs/personal-autosave.md) only for a single owner's
-trusted checkout and active personal account. Verify both logins separately
-before using `--both` and revoke before switching accounts. A shared endpoint
-does not prove account identity. Leave any stronger host or workspace
-restrictions in effect. Never globally approve a write tool to enable this
+trusted, registered personal write checkouts. Check the issuer before
+signing in and approving all devices. Exclude sensitive project IDs or
+disable a checkout locally before enabling account autosave. A project
+exclusion revokes autosave only. Use the host's access controls to restrict
+other reads or writes. Verify both logins before using a local `--both`
+override and review scope before switching accounts. Leave any stronger
+host or workspace restrictions in effect. Never globally approve a write tool to enable this
 feature. The host uses [Codex PermissionRequest](https://learn.chatgpt.com/docs/hooks#permissionrequest)
 or [Claude Code PreToolUse](https://code.claude.com/docs/en/hooks#pretooluse)
 for individual eligible calls. OAuth remains under the host's control.
 
 Automation relies on the agent's review of the outcome and evidence.
 Format checks cannot guarantee redaction, successful tests or intent.
-Keep manual approval for sensitive repositories. The local ledger cannot
-coordinate simultaneous remote clients or protect against a process with
-access to the owner's private profile.
+Keep manual approval for sensitive repositories. Account saves require
+a fresh server-side decision. Concurrent saves with the same normalized
+body are resolved in the owner's project. Local reservations protect one
+home only. A process that can edit a private profile can alter its policy.

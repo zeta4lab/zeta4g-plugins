@@ -1,9 +1,8 @@
-"""One checkout opt-in and a machine-local claim shared by native Pantry clients.
+"""Account consent and optional checkout grants for both native Pantry clients.
 
 Keep this module identical in both standalone packages. Only the native MCP
 client sends requests. The ledger contains hashes, states and timestamps only.
 """
-import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +12,8 @@ import unicodedata
 from urllib.parse import urlsplit
 import uuid
 
+import account
+from account import fingerprint
 import delegation
 import memory
 from checkpoint import MEM_ID, SESSION, title
@@ -23,15 +24,13 @@ from state import (AGENT, HOME, POLICY, atomic, digest, lock, private_dir, read_
 STORE = POLICY.parent / "autosave"
 PROFILES = ("policy.json", "claude-policy.json")
 PREFIX = "pa-"
-HEX = re.compile("[0-9a-f]{64}")
+HEX = account.HEX
+DISCOVER = (" Check account autosave with native memory_projects once. Wait for the hook's current "
+            "approval before using memory=auto. Never change account settings from a tool.")
 HINT = (" Personal autosave approved for verified work. Finish with memory=auto and one sanitized "
         "record per the handoff skill. Wait for the checkpoint before starting a session or saving. "
         "Use only its exact native calls. Never auto-close.")
 HOLD = "Personal autosave paused. Keep the checkpoint local and review status. Do not start another write."
-
-
-def fingerprint(obj):
-    return digest(json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
 
 
 def normalized(text):
@@ -59,6 +58,8 @@ def grants(ctx):
     if obj.get("version") != 1 or not isinstance(obj.get("profiles"), dict):
         raise ValueError
     for name, pair in obj["profiles"].items():
+        if name in PROFILES and pair is None:  # Explicit checkout opt-out, including inherited approval.
+            continue
         if (name not in PROFILES or not isinstance(pair, dict) or set(pair) != {"binding", "approval"}
                 or not HEX.fullmatch(pair["binding"]) or not HEX.fullmatch(pair["approval"])):
             raise ValueError
@@ -86,7 +87,15 @@ def profile(ctx, name):
 def configure(ctx, args):
     """Review the named profiles together without altering either host's policy."""
     delegation.check_installation()
-    if args.disable:
+    if args.account:
+        if args.apply or args.both:
+            raise SystemExit("--account only shows the trusted sign-in link. Use it without --apply or --both.")
+        if not oauth_endpoint(ctx):
+            raise SystemExit("Use a registered personal OAuth write checkout.")
+        print("Open this link in your browser and check the expected account and issuer before saving.")
+        print(urlsplit(connection_url(ctx))._replace(path="/oauth/personal-autosave").geturl())
+        return
+    if not args.enable:
         # Revocation must also work after policy removal or OAuth drift.
         root, _ = repository(Path.cwd())
         if not root:
@@ -103,6 +112,9 @@ def configure(ctx, args):
         pins = {}
         if args.enable:
             rows = [profile(ctx, name) for name in names]
+            if oauth_endpoint(ctx) and os.path.lexists(account_marker(ctx)):
+                raise SystemExit("This server requires account approval. Review --account or remove a local "
+                                 "opt-out with --inherit. A new checkout grant cannot override it.")
             if args.both:
                 url = urlsplit(rows[0][1])
                 if (url.scheme != "https" or url.path != "/oauth/mcp" or rows[0][1] != rows[1][1]
@@ -116,7 +128,7 @@ def configure(ctx, args):
         previous, bindings = proposal()
     except memory.ERRORS:
         raise SystemExit("Check the selected version 2 personal write registrations and private permissions.")
-    action = "Enable" if args.enable else "Disable"
+    action = "Enable locally" if args.enable else "Disable" if args.disable else "Inherit account"
     target = f"project {ctx.project} | " if args.enable else ""
     print(f"{action} personal autosave | {target}this checkout | {', '.join(names)}")
     if args.enable:
@@ -125,9 +137,11 @@ def configure(ctx, args):
               "one personal save and readback. No automatic session end or shared writes.")
     updated = previous.copy()
     for name in names:
-        if not args.enable:
+        if args.disable:
+            updated[name] = None
+        elif args.inherit:
             updated.pop(name, None)
-        elif previous.get(name, {}).get("binding") != bindings[name]:
+        elif (previous.get(name) or {}).get("binding") != bindings[name]:
             updated[name] = dict(binding=bindings[name], approval=digest(uuid.uuid4().hex))
     if updated == previous:
         print("No changes.")
@@ -152,11 +166,63 @@ def grant(ctx):
     if (pin != row["binding"] or entry["device"] != ctx.device
             or endpoint != connection_url(ctx) or delegation.status() not in ("linked", "absent")):
         raise ValueError
+    # Once this device has seen an account decision, a downgraded server
+    # or an absent claim cannot silently resurrect an older checkout grant.
+    if oauth_endpoint(ctx) and os.path.lexists(account_marker(ctx)):
+        return None
     return row["approval"]
+
+
+def account_marker(ctx):
+    return STORE / ("account-" + digest(connection_url(ctx)) + ".json")
 
 
 def connection_url(ctx):
     return ctx.url if POLICY.name == "policy.json" else ctx.connection["url"]
+
+
+def oauth_endpoint(ctx):
+    if not ctx.requires_mode or ctx.memory_scope != "personal" or ctx.mode != "write":
+        return None
+    endpoint = connection_url(ctx)
+    url = urlsplit(endpoint)
+    if (url.scheme != "https" or url.path != "/oauth/mcp"
+            or (POLICY.name == PROFILES[0] and ctx.bridge)
+            or (POLICY.name == PROFILES[1] and ctx.connection.get("transport") != "oauth")):
+        return None
+    return endpoint
+
+
+def probe(ctx):
+    """Only a registered, still-pinned personal write profile may discover account policy."""
+    endpoint = oauth_endpoint(ctx)
+    if not endpoint:
+        return None
+    profiles = grants(ctx)
+    if POLICY.name in profiles and profiles[POLICY.name] is None:
+        return None
+    entry, registered, pin = profile(ctx, POLICY.name)
+    if (registered != endpoint or entry["device"] != ctx.device
+            or delegation.status() not in ("linked", "absent")):
+        raise PermissionError
+    return fingerprint([pin, profiles.get(POLICY.name)])
+
+
+def account_status(ctx):
+    try:
+        return "check-at-runtime" if probe(ctx) else "off"
+    except memory.ERRORS:
+        return "review"
+
+
+def live_status(ctx, d):
+    policy = d["memory"].get("account_autosave")
+    status = account_status(ctx)
+    if status != "check-at-runtime" or not policy:
+        return status
+    if policy == "legacy":
+        return "not-configured"
+    return "enabled" if HEX.fullmatch(policy) and d["memory"].get("project_write") else "off"
 
 
 def status(ctx):
@@ -182,28 +248,49 @@ def enter(ctx, d, prompt, recognized):
             return ""
     if re.search(r"(?i)(?:연결|접속|상태|설치).{0,8}(?:점검|테스트|시험|확인)(?:만)?(?:해|$)|"
                  r"\b(?:test|verify|check) (?:the )?(?:connection|status|setup|login)\b|"
-                 r"\b(?:setup-global|doctor|autosave --(?:enable|disable))\b", head):
+                 r"\b(?:setup-global|doctor|autosave --(?:enable|disable|account|inherit))\b", head):
         return ""
+    # Asking to avoid duplicates is distinct from opting out of memory.
+    text = re.sub(r"중복(?:된)?\s*(?:저장|실행|기록|호출)?\s*없이", "", " ".join(prompt.split()))
     if re.search(r"(?i)\b(?:read[- ]only|local[- ]only|no (?:autosave|memory|saving)|"
-                 r"never (?:save|store)|without saving)\b|읽기\s*전용|로컬(?:에)?서?만|"
-                 r"(?:저장|기억|기록|메모리).{0,14}(?:금지|말고|하지\s*마|제외|꺼\s*줘|없이)",
-                 " ".join(prompt.split())):
+                 r"(?:never|do not|don['’]t) (?:save|store|autosave)|without saving)\b|읽기\s*전용|로컬(?:에)?서?만|"
+                 r"(?:저장|기억|기록|메모리).{0,14}(?:금지|말고|하지\s*마|제외|꺼\s*줘|없이)", text):
         return ""
     try:
         approval = grant(ctx)
-        if not approval or not memory.allowed(ctx, d, "memory_projects", {}):
+        discovery = probe(ctx)
+        if not (approval or discovery) or not memory.allowed(ctx, d, "memory_projects", {}):
             return ""
     except memory.ERRORS:
         return " " + HOLD if recognized else ""
-    d["save_grant"] = approval
+    if discovery:
+        d["save_probe"] = discovery
+    if approval:
+        d["save_grant"] = approval
     d["prompt_hash"] = digest(normalized(prompt))
-    return HINT
+    # Even an older checkout grant must wait for any account exclusion or revocation.
+    return DISCOVER if discovery else HINT
+
+
+def open_turn(d):
+    return (d.get("active") and not d.get("save_complete") and d.get("turn")
+            and d["status"] == "open" and not d["memory"].get("closed"))
+
+
+def discovering(ctx, d):
+    return bool(open_turn(d) and d.get("save_probe") and probe(ctx) == d["save_probe"])
 
 
 def current(ctx, d):
-    return bool(d.get("active") and not d.get("save_complete") and d.get("save_grant")
-                and d["save_grant"] == grant(ctx) and d.get("turn")
-                and d["status"] == "open" and not d["memory"].get("closed"))
+    if not open_turn(d):
+        return False
+    if d.get("save_probe"):
+        if not discovering(ctx, d):
+            return False
+        policy = d["memory"].get("account_autosave")
+        if policy != "legacy":
+            return bool(policy and HEX.fullmatch(policy))
+    return bool(d.get("save_grant") and d["save_grant"] == grant(ctx))
 
 
 def authorized(ctx, d):
@@ -212,9 +299,12 @@ def authorized(ctx, d):
             and m.get("server_mode") == "personal" and m.get("project_write") is True)
 
 
-def directory(ctx):
+def directory(ctx, intent):
     check_store(ctx)
-    namespace = fingerprint(["personal", connection_url(ctx), ctx.project])
+    key = ["personal", connection_url(ctx), ctx.project]
+    if intent.get("revision"):
+        key.append(intent["revision"])
+    namespace = fingerprint(key)
     return private_dir(private_dir(STORE) / namespace)
 
 
@@ -245,7 +335,7 @@ def record_state(folder, intent, state):
 
 
 def reserve(ctx, intent):
-    folder = directory(ctx)
+    folder = directory(ctx, intent)
     with lock(folder):
         for key in intent["keys"]:
             row = receipt(folder, key)
@@ -263,7 +353,7 @@ def reserve(ctx, intent):
 
 
 def transition(ctx, intent, expected, target=None):
-    folder = directory(ctx)
+    folder = directory(ctx, intent)
     with lock(folder):
         for key in intent["keys"]:
             row = receipt(folder, key)
@@ -286,7 +376,7 @@ def abandon(ctx, d, *, confirmed_unsent=False):
     if intent and (not intent.get("sent") or confirmed_unsent):
         transition(ctx, intent, "sent" if intent.get("sent") else "reserved", "release")
         d.pop("automatic_save")
-    for field in ("save_grant", "prompt_hash", "save_seen", "save_complete"):
+    for field in ("save_grant", "save_probe", "prompt_hash", "save_seen", "save_complete"):
         d.pop(field, None)
 
 
@@ -300,6 +390,11 @@ def instruction(ctx, d):
         return HOLD
     if intent.get("starting"):
         return HOLD
+    if intent.get("revision"):
+        fields = " ".join(f"{k}={v}" for k, v in account.fields(m, intent["revision"]).items())
+        return ("Now call native memory_save once with the exact finish record fields and "
+                f"project={ctx.project} scope=personal agent={AGENT} device={ctx.device} "
+                f"{fields} request_id={intent['request']}. No other fields. Never start a separate session.")
     if not m.get("id"):
         return (f"Call native memory_session_start once for project={ctx.project} agent={AGENT} "
                 f"device={ctx.device} request_id={m['request']}. Wait for its receipt.")
@@ -333,6 +428,8 @@ def prepare(ctx, d, record):
         raise PermissionError
     intent = dict(keys=keys(record, stamp, d["prompt_hash"]), owner=digest(uuid.uuid4().hex),
                   record=fingerprint(record), request=PREFIX + uuid.uuid4().hex, stamp=stamp)
+    if d.get("save_probe") and HEX.fullmatch(m.get("account_autosave", "")):
+        intent["revision"] = m["account_autosave"]
     if intent["keys"][0] in d.get("save_seen", []):
         result = "duplicate"
     else:
@@ -356,7 +453,10 @@ def prepare(ctx, d, record):
 def reviewed(ctx, d):
     intent = d["automatic_save"]
     checks = d["checks"]
-    return (authorized(ctx, d) and d.get("active") and checks.get("stage") == "finish"
+    policy = d["memory"].get("account_autosave", "")
+    revision = policy if HEX.fullmatch(policy) else None
+    return (authorized(ctx, d) and intent.get("revision") == revision
+            and d.get("active") and checks.get("stage") == "finish"
             and checks.get("met") is True and checks.get("reviewed") is True
             and checks.get("verification") == "passed" and checks.get("memory") == "auto"
             and intent["stamp"] == d.get("review_stamp") == worktree_stamp(ctx))
@@ -364,10 +464,10 @@ def reviewed(ctx, d):
 
 def matches(ctx, d, op, args):
     """Never authorize a general MCP tool or grant for a later invocation."""
+    if op == "memory_projects":
+        return args == {} and (discovering(ctx, d) or current(ctx, d))
     if not current(ctx, d):
         return False
-    if op == "memory_projects":
-        return args == {}
     intent = d.get("automatic_save")
     if op in ("memory_context", "memory_search"):
         fields = {"project", "shared", "limit", "budget"}
@@ -391,11 +491,12 @@ def matches(ctx, d, op, args):
         return bool(intent.get("sent") and mid and args == dict(project=ctx.project, id=mid))
     author = dict(project=ctx.project, agent=AGENT, device=ctx.device)
     if op == "memory_session_start":
-        return args == dict(author, request_id=d["memory"].get("request"))
+        return not intent.get("revision") and args == dict(author, request_id=d["memory"].get("request"))
     if op == "memory_save":
         record = {key: args.get(key) for key in ("type", "title", "content")}
-        return (args == dict(author, **record, session_id=d["memory"].get("id"),
-                             request_id=intent["request"], scope="personal")
+        binding = (account.fields(d["memory"], intent["revision"]) if intent.get("revision")
+                   else dict(session_id=d["memory"].get("id")))
+        return (args == dict(author, **record, **binding, request_id=intent["request"], scope="personal")
                 and fingerprint(record) == intent["record"])
     return False
 
@@ -425,7 +526,25 @@ def observe(ctx, d, op, args, reply):
     """Consume only verified results. Never copy remote text into a follow-up instruction."""
     intent = d.get("automatic_save")
     m = d["memory"]
-    if (op == "memory_get" and d.get("save_grant") and m.get("server_mode") == "personal"
+    if op == "memory_projects" and discovering(ctx, d) and m.get("access") and m.get("server_mode") == "personal":
+        data = memory.result(reply)
+        policy = account.policy(data, ctx.project)
+        # Never persist the grant itself. Both clients remember only that
+        # this endpoint now requires a current account decision.
+        marker = account_marker(ctx)
+        if policy != "legacy" and not os.path.lexists(marker):
+            with lock(private_dir(STORE)):
+                atomic(marker, dict(version=1))
+        if policy == "legacy" and os.path.lexists(marker):
+            policy = "blocked"
+        m["account_autosave"] = policy
+        if policy == "blocked":
+            return "Account autosave is off or excluded here. Do not autosave or change settings."
+        if m.get("project_write") is True and current(ctx, d):
+            if policy == "legacy":
+                return HINT.strip()
+            return HINT.strip() + " Account mode. The server starts a session only for a new record."
+    if (op == "memory_get" and current(ctx, d) and m.get("server_mode") == "personal"
             and m.get("access") and memory.allowed(ctx, d, op, args)):
         record = memory.result(reply)["memory"]
         if (record.get("scope") == "personal" and record.get("project") == ctx.project
@@ -449,7 +568,13 @@ def observe(ctx, d, op, args, reply):
         d["save_complete"] = intent["record"]
         if (d["checks"].get("stage") == "finish" and d["checks"].get("memory") == "auto"
                 and intent["stamp"] == d.get("review_stamp") == worktree_stamp(ctx)):
+            if m["last_save"].get("account", {}).get("duplicate"):
+                d["checks"]["memory"] = "unchanged"
+                d["note"]["why"] = "Server returned a matching personal record. Original session verified."
+                return "Personal autosave skipped. Existing record verified with memory_get. Do not save again."
             d["checks"]["memory"] = m["verified"]
             return "Personal autosave verified with memory_get. Finish recorded. Do not save again."
+        if m["last_save"].get("account", {}).get("duplicate"):
+            return "Existing personal record verified. No additional session or save."
         return "Original personal write verified. Review the current work separately."
     return None

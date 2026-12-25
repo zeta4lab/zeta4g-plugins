@@ -21,7 +21,8 @@ LINK = dict(direction="out", relation="IN_SESSION", target=SESSION)
 
 def native_step(helper, author, number, payload, barrier=None):
     """Respond only to the next instruction delivered to the local model fixture."""
-    if b"Personal autosave approved" not in payload:
+    discovery = b"Check account autosave" in payload
+    if b"Personal autosave approved" not in payload and not (discovery and number <= 1):
         return None
     if barrier and number in (3, 4):
         # Compete at finish, then ensure both reviewed the reservation before dispatch.
@@ -34,6 +35,12 @@ def native_step(helper, author, number, payload, barrier=None):
         return "memory_projects", {}
     if number == 2:
         return "memory_context", CONTEXT
+    if number == 4 and discovery:
+        save = re.search(rb"start_request_id=(zp-[a-f0-9]{32}) autosave_revision=([a-f0-9]{64}) "
+                         rb"request_id=(pa-[a-f0-9]{32})", payload)
+        if save:
+            return "memory_save", dict(author, **RECORD, scope="personal", start_request_id=save[1].decode(),
+                                       autosave_revision=save[2].decode(), request_id=save[3].decode())
     if number == 4 and b"memory_session_start once" in payload:
         start = re.search(rb"request_id=(zp-[a-f0-9]{32})", payload)
         if start:
@@ -43,7 +50,7 @@ def native_step(helper, author, number, payload, barrier=None):
         if save:
             return "memory_save", dict(author, **RECORD, scope="personal", session_id=save[1].decode(),
                                        request_id=save[2].decode())
-    if number == 6:
+    if number == (5 if b"Account mode." in payload else 6):
         readback = re.search(rb"Now call memory_get for project=alpha id=(mem-[a-f0-9]{32})", payload)
         if readback:
             return "memory_get", dict(project="alpha", id=readback[1].decode())
@@ -104,7 +111,10 @@ class Client:
     def begin(self, enabled=True):
         self.lab.event("SessionStart", source="startup")
         message = self.submit()
-        self.case.assertEqual("Personal autosave approved" in str(message), enabled, message)
+        self.case.assertNotIn("Personal autosave approved", str(message))
+        if enabled:
+            self.case.assertIn("Check account autosave", str(message))
+            self.case.assertIn("save_grant", self.lab.state())
         self.lab.checkpoint("begin", title="Repair memory", goal="Check recall", plan="Run tests")
         return message
 
@@ -141,7 +151,12 @@ class Client:
         return self.post(event, obj)
 
     def access(self, *, automatic=True, grant=ACCESS):
-        self.case.assertFalse(self.call("projects", {}, grant, automatic=automatic))
+        message = self.call("projects", {}, grant, automatic=automatic)
+        row = grant["project_access"][0]
+        if automatic and row["role"] == "write" and not row["write_consent_required"]:
+            self.case.assertIn("Personal autosave approved", message)
+        else:
+            self.case.assertFalse(message)
         self.case.assertFalse(self.call("context", CONTEXT, dict(memories=[]), automatic=automatic))
 
     def finish(self, record=RECORD):
@@ -174,3 +189,54 @@ class Client:
         self.case.assertNotIn("automatic_save", self.lab.state())
         self.case.assertNotIn("pending_save", self.lab.state())
         self.case.assertEqual(self.lab.event("Stop", stop_hook_active=False), {})
+
+
+def approval(client, *, state="enabled", revision="e"*64, eligible=True, agent=None):
+    return dict(ACCESS, personal_autosave=dict(version=1, state=state, revision=revision,
+                                               agent=agent or client.identity["agent"]),
+                project_access=[dict(ACCESS["project_access"][0], autosave=eligible)])
+
+
+def approved(client, *, prompt="Fix the memory bug"):
+    client.lab.event("SessionStart", source="startup")
+    msg = str(client.submit(prompt))
+    client.case.assertIn("Check account autosave", msg)
+    client.case.assertNotIn("Personal autosave approved", msg)
+    client.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
+    client.case.assertIn("Personal autosave approved", client.call("projects", {}, approval(client)))
+    client.call("context", CONTEXT, dict(memories=[]))
+
+
+def account_save(client, record=RECORD):
+    d = client.lab.state()
+    m = d["memory"]
+    binding = (dict(session_id=m["id"]) if m.get("id")
+               else dict(start_request_id=m["request"]))
+    return dict(client.identity, **record, **binding, scope="personal",
+                autosave_revision="e"*64, request_id=d["automatic_save"]["request"])
+
+
+def result(agent="codex", device="lab", record=RECORD, duplicate=False, sid=SESSION, mid=MID):
+    import hashlib
+    fields = [agent, device, sid, record["type"], record["title"], record["content"]]
+    proof = hashlib.sha256(json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+    return dict(duplicate=duplicate, agent=agent, device=device, session_id=sid, id=mid, record_hash=proof)
+
+
+def readback(proof, record=RECORD):
+    item = dict(record, scope="personal", project="alpha", agent=proof["agent"], device=proof["device"],
+                id=proof["id"], status="active")
+    return dict(memory=item, links=[dict(LINK, target=proof["session_id"])])
+
+
+def save_and_check(client, authorship, record=RECORD, original=RECORD):
+    args = account_save(client, record)
+    reply = client.call("save", args, authorship)
+    client.case.assertIn("memory_get", reply)
+    client.case.assertNotIn(record["content"], str(client.lab.state()))
+    reply = client.call("get", dict(project="alpha", id=authorship["id"]), readback(authorship, original))
+    client.case.assertIn("Existing record verified" if authorship["duplicate"] else "autosave verified", reply)
+    client.case.assertEqual(client.lab.state()["outcome"], "complete")
+    client.case.assertNotIn("pending_save", client.lab.state())
+    client.case.assertNotIn("automatic_save", client.lab.state())
+    client.case.assertEqual(client.lab.event("Stop", stop_hook_active=False), {})

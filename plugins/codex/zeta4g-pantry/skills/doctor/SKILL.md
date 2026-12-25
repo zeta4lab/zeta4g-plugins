@@ -43,7 +43,10 @@ refresh licenses or change identities during diagnosis.
    Mark any checks that did not run. Never treat static configuration as a
    successful MCP call.
 
-Report `personal_autosave` from `doctor --json` separately from
+Report `account_autosave` separately. `check-at-runtime` indicates a local
+candidate only. The live account decision and effective project access
+come from `memory_projects`. Never print a revision or an account identifier.
+Report the checkout preference `personal_autosave` from `doctor --json` separately from
 `automatic_sessions`. The default is `off`. `enabled` is a local preference
 for verified personal work. `review` means the approval or binding needs
 attention. Use setup only on request. Session closure always needs its own

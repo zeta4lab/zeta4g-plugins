@@ -43,10 +43,23 @@ the private thread checkpoint. The host processes the chosen summary as
 a checkpoint argument and as a native memory tool input. Its own history
 and privacy controls apply. No transcript is opened by Pantry.
 
+A registered personal OAuth write checkout can use the native, argument-free
+`memory_projects` check on a development prompt to discover account consent.
+The account settings link opens the owner's existing sign-in service.
+The server keeps the decision and project exclusions. It checks the current
+approval revision for an automatic save and records scoped fingerprints
+for duplicate detection and read-only receipt recovery. A second device
+can send its summary before learning that it matches an existing record.
+Both devices verify the original record and its session link. The local
+thread may retain the approval revision and receipt metadata. The revision
+grants no access on its own.
+
 The two default profiles share `~/.config/zeta4g-pantry/autosave/`. A custom
 Claude profile stores this directory beside its own policy. A checkout
 receipt contains the selected policy names, registration fingerprints and
-approval identifiers. The project directory holds hashed duplicate keys,
+approval identifiers or a checkout opt-out. A marker keyed by the endpoint
+hash prevents fallback to a checkout grant after an account decision.
+The project directory holds hashed duplicate keys,
 random claim fingerprints, timestamps and states. It stores no summary,
 session ID or OAuth credential. Treat fingerprints as private because an
 observer can test guesses against them. The helper reads both registration
@@ -56,8 +69,8 @@ own active connection before making calls.
 Disabling autosave revokes future automatic grants. It leaves the duplicate
 history and any unresolved receipt intact. These files survive a plugin
 upgrade or uninstall. Reconcile uncertain writes before clearing the local
-history. Clearing it can allow a later duplicate and does not remove remote
-records.
+history. Clearing it can allow a later checkout-only duplicate. It leaves
+remote memories and account settings in place.
 
 ## Codex
 

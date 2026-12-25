@@ -45,7 +45,8 @@ class ScopedCase(unittest.TestCase):
         return info
 
     def pre(self, tool, args):
-        return self.lab.event("PreToolUse", tool_name=TOOLS + tool, tool_input=args)
+        self.call_id = str(uuid.uuid4())
+        return self.lab.event("PreToolUse", tool_name=TOOLS + tool, tool_input=args, tool_use_id=self.call_id)
 
     def deny(self, tool, args):
         result = self.pre(tool, args)
@@ -55,7 +56,7 @@ class ScopedCase(unittest.TestCase):
     def call(self, tool, args, **output):
         self.assertEqual(self.pre(tool, args), {}, tool)
         return self.lab.event("PostToolUse", tool_name=TOOLS + tool, tool_input=args,
-                              tool_response={"structuredContent": output})
+                              tool_use_id=self.call_id, tool_response={"structuredContent": output})
 
     def projects(self, role="write", pending=False, mode=None):
         return self.call("memory_projects", {}, mode=mode or self.scope, projects=[PROJECT, "beta"], project_access=[
