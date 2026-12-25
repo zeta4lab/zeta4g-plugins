@@ -2,81 +2,90 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-Pantry beta.9 can accept one standing approval for both clients on one
-checkout on this machine. It defaults to off. For a verified development
-request the active handoff skill may save one new, de-identified outcome.
-Exclude raw prompts, code, logs, identifiers, personal or company data and
-secrets. Shared memory still needs approval for each write.
+With Pantry 0.3.0-beta.10 and compatible Zeta4G authorization and MCP
+servers, the owner can approve personal autosave **once per account**.
+The decision covers both clients on every device, including future
+registered personal write projects. It starts off. An upgrade leaves older
+checkout choices local.
 
-## Enable once
+## Approve once
 
-1. Install beta.9 and check for a single active plugin in each client. Keep
-   any existing global `pantry` link. Review changed hooks in each host.
-   Codex has nine including `PermissionRequest` and Claude Code has eight.
-2. Check both `doctor` reports in the intended checkout. Both version 2
-   registrations must show `memory_scope=personal` and `requested_access=write`.
-   Use the default profiles in the same home with the same personal account,
-   HTTPS `/oauth/mcp` endpoint and project. Use distinct device aliases and
-   sessions. An endpoint match cannot establish who is signed in.
-3. Ask either installed `zeta4g-pantry:setup` skill to preview personal
-   autosave for both clients. Review the checkout, project, personal
-   audience, clients and permitted summaries before granting standing
-   approval. If your own instructions require approval per record, explicitly
-   authorize this bounded exception for that checkout. Host controls and
-   server permissions still apply.
+1. Install one active copy of the plugin in each client you use. Review
+   its hooks. Keep the existing user-level `my-zeta4g` OAuth login and
+   use a different device alias for each client and machine.
+2. Confirm the local registration in each client. A version 2 policy needs
+   `memory_scope=personal`, `mode=write` and `automatic_sessions=false`.
+   The matching project must already appear in the server listing. Local
+   registration identifies a safe checkout. The account approval applies
+   without another autosave decision for each registration.
+3. Ask either installed `setup` skill for the account settings link.
+   To display the link yourself, set `PANTRY` to the absolute path of the
+   trusted installed user plugin. Run this in any eligible checkout.
 
-For manual setup, set `$PANTRY` to the absolute directory of **one installed
-user plugin**. Run the preview from the registered checkout. Never grant
-access with a checkout copy of the helper.
+   ```sh
+   python3 -I -B "$PANTRY/hooks/manage.py" autosave --account
+   ```
+
+4. Check the familiar service address and open it in a browser. Verify
+   the expected issuer and sign in as the owner. Choose whether to allow
+   both clients on all devices and save. List any excluded project IDs
+   one per line. Opening the link, signing in or granting an application
+   OAuth access leaves autosave unchanged.
+5. On the next development prompt the hook checks `memory_projects` for
+   the current account decision, client and effective project access.
+   In `doctor --json`, `account_autosave=check-at-runtime` means that the
+   local profile is eligible for this check. `personal_autosave` describes
+   the older checkout choice. Check `status` and the paired hook output
+   for live eligibility.
+
+Keep company, shared, local-only, unregistered and read-only work outside
+this grant. Installation, login, checkout registration and hook trust stay
+local. Never copy tokens or sessions, approve a general tool or use an
+untrusted helper from a repository to grant permission.
+
+## Saving and verification
+
+- After review and passing tests, handoff can save one de-identified
+  decision, fix, discovery, procedure or handoff per task. Exclude raw
+  prompts, code, logs, secrets and personal data. Skip chat, drafts,
+  connection tests and requests that opt out. Both the plugin and the
+  server screen summaries. Exclude sensitive projects because filters
+  cannot identify every private detail.
+- Clients in one home share local reservations. Across devices the server
+  identifies the same normalized body in the same owner's personal project.
+  It normalizes Unicode compatibility forms, lowercases text and compares
+  sequences of words separated by whitespace or punctuation. Different
+  wording for the same idea can remain distinct.
+- The server reuses the caller's open session or starts one only for the
+  new record that needs it. A duplicate returns the original ID. Both
+  callers verify the active personal record, author, device, type, title,
+  body and original outgoing session link via `memory_get`. A duplicate
+  completes as `unchanged` without adopting the other session.
+- An outage or stale approval stops account writes. For a missing receipt
+  use the original thread and `status`. Reconcile a candidate from scoped
+  recall with `memory_get` and the supplied `autosave_request_id`. Keep the
+  attempt pending until the original receipt and session link match.
+  Never generate a new save request to resolve uncertainty. Session closing
+  and shared writes still require separate approval.
+
+## Exclusions and revocation
+
+Reopen `autosave --account` to disable autosave everywhere or change
+exclusions. The next server authorization check uses that decision.
+Existing records and OAuth sessions remain intact.
+
+To block a particular checkout locally, preview `--disable`. To remove the
+local choice and inherit the account decision, preview `--inherit`.
+Append `--apply` to the chosen command after review. Omit `--both` for
+only this client.
 
 ```sh
-python3 -I -B "$PANTRY/hooks/manage.py" autosave --enable --both
+python3 -I -B "$PANTRY/hooks/manage.py" autosave --disable --both
+python3 -I -B "$PANTRY/hooks/manage.py" autosave --inherit --both
 ```
 
-After approving that selection, apply once.
-
-```sh
-python3 -I -B "$PANTRY/hooks/manage.py" autosave --enable --both --apply
-python3 -I -B "$PANTRY/hooks/manage.py" doctor --json
-```
-
-Omit `--both` in both commands to select just the current client. Check
-`personal_autosave=enabled` in each selected installation. Leave
-`automatic_sessions=false`. The preference leaves OAuth, the global skill,
-checkout registrations and hook trust untouched. Compatible plugin upgrades
-preserve consent. Review new checkouts or changed registrations separately.
-
-## What gets saved
-
-- Beginning with the next recognized development prompt, handoff checks
-  the grant, personal mode, context and existing records. Skip chat, draft
-  prompts, diagnostics and requests for read-only work.
-- After review and passing tests, choose a decision, bug fix, discovery,
-  procedure or verified handoff. Reuse the thread's open session or start
-  one only when needed. A successful `memory_save` needs `memory_get` proof
-  of the ID, project, active personal scope, author, device, type, title,
-  body and outgoing link to the original session.
-- The clients share a lock and fingerprints per endpoint and project in the
-  default home. A normalized body match, the same request at the same Git
-  state, or the same type and title at that state identifies a duplicate.
-  The first reservation wins. A second client records `unchanged` while
-  another client owns the reservation. An unconfirmed dispatch pauses a
-  competing save until reconciliation. Give distinct reviews specific task names.
-- Across machines, compare existing records during recall. Independent
-  machines do not share a lock. Strict deduplication of concurrent writes
-  across machines would need server support. Different prompts and summaries
-  describing the same idea may escape these checks.
-
-## Pause or revoke
-
-`status` reports `autosave_pending` for a reservation or outstanding write.
-If a reply is lost, reconcile the original attempt in the original thread.
-Never generate a new request ID to retry it. An undispatched reservation
-can be reclaimed after 15 minutes. Dispatched writes never expire
-automatically. Review the existing binding and consent if doctor reports
-`review`. Autosave never ends a memory session or conversation.
-
-Preview `autosave --disable --both` in the same checkout, then append
-`--apply` to revoke. Omit `--both` for one client. Revocation preserves
-existing memories and pending receipts. See [privacy](../PRIVACY.md)
-and [security](../SECURITY.md).
+Where an account decision has never been used, the older `--enable` option
+still supports a checkout-only grant. It coordinates clients in a single
+home. Once a device observes an account decision, that endpoint requires
+current account approval. See [privacy](../PRIVACY.md) and
+[security](../SECURITY.md).

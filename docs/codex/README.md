@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.9`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.10`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](testing.md)
 for what has run. This checkout is under development.
 
@@ -113,9 +113,9 @@ to force a clean installation.
 | `zeta4g-pantry:handoff` | “Resume the last verified decision and list the checks still to run.” |
 
 Review the target and sanitized summary before a manual save. With personal
-write access, opt in to [personal autosave](../personal-autosave.md) once per
-checkout. Use `autosave --enable --both` to include Claude Code on the same
-machine. Keep credentials, raw prompts and private project details out of
+write access, request `autosave --account` and approve [personal autosave](../personal-autosave.md)
+once for your account across devices. Both clients inherit it on registered
+personal write checkouts. Keep credentials, raw prompts and private project details out of
 checkpoints. Session outcome text can be visible to other project members.
 
 Use [goal-to-handoff](../../plugins/codex/zeta4g-pantry/skills/handoff/GOAL-CONTRACT.md)

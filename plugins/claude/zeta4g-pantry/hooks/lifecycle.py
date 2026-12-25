@@ -235,6 +235,7 @@ def checkpoint(ctx, d, data):
         status = {
             "mode": ctx.mode, "automatic": False, "outcome": d.get("outcome"),
             "personal_autosave": autosave.status(ctx),
+            "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),
             "manual_closures": len(rows),
             "ended": [{"session_id": sid, "summary": summary} for sid, summary, _ in rows[:10]],

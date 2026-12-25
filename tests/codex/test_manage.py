@@ -104,7 +104,7 @@ class ManageTests(unittest.TestCase):
             "configuration": "matched", "project": "alpha", "requested_access": "write",
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
             "global_skill": "absent", "duplicate_plugins": False, "personal_autosave": "off",
-            "live_mcp": "not_checked"})
+            "account_autosave": "off", "live_mcp": "not_checked"})
         self.assertNotIn("memory.example.invalid", raw)
         lab.manage("doctor", "--server", "--json", success=False)
         for suffix in ('bearer_token_env_var = "Z4_MEMORY_TOKEN"\n',

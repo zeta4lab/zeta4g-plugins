@@ -5,6 +5,7 @@ import re
 
 import connection
 from state import AGENT, ID, atomic, digest, lock, read_json, start_key
+import account
 from checkpoint import MEM_ID, SESSION, clean
 
 
@@ -21,7 +22,7 @@ READ_ARGS = {
     "memory_projects": set(),
     "memory_context": FILTERS,
     "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "history"},
+    "memory_get": {"project", "id", "history", "autosave_request_id"},
     "memory_stats": {"project"},
     "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
@@ -81,7 +82,8 @@ def receipt(args):
     # The server compares the complete input for idempotency. Only fields
     # returned by memory_get are suitable for verifying a stored record.
     return {
-        "session_id": args["session_id"],
+        **account.attempt(args),
+        "session_id": args.get("session_id"),
         "key": digest(args["request_id"]),
         "input": digest(json.dumps(args, ensure_ascii=False, sort_keys=True)),
         "fingerprint": save_fingerprint(args),
@@ -214,7 +216,7 @@ def valid_read(tool, args, shared=False):
 
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
-    for key in ("access", "project_write", "origins", "candidates", "server_mode"):
+    for key in ("access", "project_write", "origins", "candidates", "server_mode", "account_autosave"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -306,6 +308,10 @@ def allowed(ctx, d, tool, args):
         return False
     if tool == "memory_projects":
         return not args
+    if "autosave_request_id" in args and (
+            tool != "memory_get" or ctx.memory_scope != "personal" or not ctx.requires_mode
+            or not args["autosave_request_id"] or args["autosave_request_id"] != account.recovery_request(d)):
+        return False
     mem = d["memory"]
     if mem.get("server_mode") != ctx.memory_scope:
         return False
@@ -343,12 +349,11 @@ def allowed(ctx, d, tool, args):
                                      or not 1 <= args["importance"] <= 5):
             return False
         if (set(args) - {"agent", "device", "request_id", "type", "project", "scope",
-                         "session_id", "title", "content", "importance"}
+                         "session_id", "title", "content", "importance", "autosave_revision", "start_request_id"}
                 or not args.get("content") or not args.get("title") or mem.get("closed")):
             return False
         if (
-            not mem.get("id")
-            or args.get("session_id") != mem["id"]
+            not account.valid_input(d, args)
             or args.get("scope") != ctx.memory_scope
             or args.get("refs")
             or args.get("topic")
@@ -426,6 +431,8 @@ def observe(ctx, d, tool, args, response):
             pending = d["pending_save"]
             if not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]:
                 raise ValueError
+            if "autosave_revision" in args:
+                account.accept(pending, args, obj)
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
             mem["written"] = obj["id"]
@@ -438,6 +445,9 @@ def observe(ctx, d, tool, args, response):
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
+                if pending.get("account_attempt") and not pending.get("account"):
+                    if not args.get("autosave_request_id") or not account.recover(ctx, pending, obj):
+                        return "This candidate does not verify the outstanding save."
                 if matches(ctx, pending, obj, args["id"]):
                     verified(d, args["id"])
                 elif not pending.get("id"):
@@ -506,7 +516,10 @@ def describe(ctx, d):
             details += f" Verify pending memory {pending['id']} with memory_get before another save."
         else:
             details += " Save result unknown. Check existing records before retrying identical input."
-        details += f" Original session {pending['session_id']}."
+        if request := account.recovery_request(d):
+            details += f" Use memory_get on a verified project candidate with autosave_request_id={request}. Do not save."
+        if pending.get("session_id"):
+            details += f" Original session {pending['session_id']}."
     if d.get("close_queue"):
         details += " Pending manual closures. Use the status checkpoint to review."
     return details
@@ -516,6 +529,8 @@ def matches(ctx, pending, obj, mid):
     m = obj["memory"]
     valid = (m.get("project") == ctx.project and m.get("scope") == ctx.memory_scope
              and m.get("status") == "active" and connection.same_subject(ctx, m))
+    if "account" in pending:
+        return valid and account.matches(pending, obj, mid)
     return (
         MEM_ID.fullmatch(mid)
         and m.get("id") == mid == pending.get("id", mid)
@@ -532,7 +547,14 @@ def matches(ctx, pending, obj, mid):
 
 def verified(d, mid):
     proof = d.pop("pending_save")
-    d["memory"].update(verified=mid, written=mid, last_save=dict(proof, id=mid), health="ready")
+    mem = d["memory"]
+    mem.update(verified=mid, written=mid, last_save=dict(proof, id=mid), health="ready")
+    if "account" in proof:
+        if proof["account"]["duplicate"]:
+            mem.pop("written", None)
+            mem["health"] = "ready" if mem.get("id") else "read"
+        else:
+            mem["id"] = proof["session_id"]
 
 
 def verify(d, mid):

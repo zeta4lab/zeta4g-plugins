@@ -72,11 +72,13 @@ separate optimizer installation or additional storage.
 
 ## Personal autosave
 
-A separate [checkout approval](../personal-autosave.md) lets handoff send
-one `memory=auto` finish after review and passing tests. The hook reserves
-the outcome locally before any session start. The existing native connection
-handles each call. Only the verified `memory_get` receipt completes the finish.
-The permission hook never approves a shell command or session closure.
+[Personal autosave](../personal-autosave.md) accepts one `memory=auto`
+finish after review and passing tests. A registered personal OAuth writer
+can check `memory_projects` with no arguments. The paired hook reads the
+current account decision. The server creates a session only for a new
+record that needs one. A competing device retrieves the original record
+without adopting its session. The local ledger also coordinates clients
+in one home. Shell commands and session closure remain outside this grant.
 
 ## Checkout and title controls
 

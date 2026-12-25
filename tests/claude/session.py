@@ -124,7 +124,8 @@ class MemoryHandler(BaseHTTPRequestHandler):
         paired = self.server.personal and self.server.personal.barrier
         if headers != ["read-write"] and not (paired and headers is None):
             return self.send_error(403)
-        reply = response(json.loads(self.rfile.read(size)), self.server.record, self.server.personal)
+        personal = self.server.codex if headers is None and self.server.codex else self.server.personal
+        reply = response(json.loads(self.rfile.read(size)), self.server.record, personal)
         body = json.dumps(reply).encode() if reply else b""
         self.send_response(200 if reply else 202)
         self.send_header("Content-Type", "application/json")
@@ -148,7 +149,7 @@ def serve(handler, tls=None):
 
 
 @contextmanager
-def https_peer(lab, record, personal=None):
+def https_peer(lab, record, personal=None, codex=None):
     cert, key = lab.home / "test.pem", lab.home / "test.key"
     lab.run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
             "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
@@ -158,6 +159,7 @@ def https_peer(lab, record, personal=None):
     with serve(MemoryHandler, tls) as service:
         service.record = record
         service.personal = personal
+        service.codex = codex
         url = f"https://127.0.0.1:{service.server_port}/oauth/mcp"
         definition = dict(type="http", url=url, headers=CONSENT, oauth=OAUTH)
         lab.run("claude", "mcp", "add-json", "--scope", "user", SERVER, json.dumps(definition))

@@ -16,7 +16,7 @@ class Package(unittest.TestCase):
         self.assertEqual((ROOT / entry["source"]).resolve(), PACKAGE)
         manifest = json.loads((PACKAGE / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(manifest["name"], entry["name"])
-        self.assertEqual(VERSION, "0.3.0-beta.9")
+        self.assertEqual(VERSION, "0.3.0-beta.10")
         self.assertNotIn("hooks", manifest)  # Claude discovers hooks/hooks.json automatically.
         self.assertNotIn("mcpServers", manifest)
         self.assertNotIn("hooks", entry)
@@ -29,7 +29,7 @@ class Package(unittest.TestCase):
                  "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
                  "skills/setup/global-pantry.md", "README.md"}
         files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
-        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "delegation",
+        files.update(f"hooks/{name}.py" for name in ("account", "autosave", "checkpoint", "connection", "delegation",
                                                      "lifecycle", "manage", "memory", "run", "state", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
@@ -37,7 +37,13 @@ class Package(unittest.TestCase):
             if path.is_file():
                 actual.add(path.relative_to(PACKAGE).as_posix())
                 if path.suffix in (".md", ".py", ".json"):
-                    self.assertNotRegex(path.read_text(), r"(?i)\bcodex\b|CODEX_|\.agents/|\$\{PLUGIN_ROOT}")
+                    text = path.read_text()
+                    if path == PACKAGE / "hooks/account.py":
+                        # A server receipt can name either writer. The package must still be standalone.
+                        protocol = 'WRITERS = ("codex", "claude")'
+                        self.assertEqual(text.splitlines().count(protocol), 1)
+                        text = text.replace(protocol, "", 1)
+                    self.assertNotRegex(text, r"(?i)\bcodex\b|CODEX_|\.agents/|\$\{PLUGIN_ROOT}")
         self.assertEqual(actual, files)
         for name in ("LICENSE", "LICENSE-APACHE"):
             self.assertEqual((PACKAGE / name).read_bytes(), (ROOT / name).read_bytes())

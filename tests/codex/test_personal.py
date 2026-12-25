@@ -50,6 +50,7 @@ class PersonalTests(ScopedCase):
         self.call("memory_save", PERSONAL, id=MID)
         self.assertEqual(self.pre("memory_get", GET), {})
         reply = self.lab.event("PostToolUse", tool_name=TOOLS + "memory_get", tool_input=GET,
+                               tool_use_id=self.call_id,
                                tool_response={"isError": True, "content": [{"text": "untrusted-error"}]})
         self.assertIn("unverified", reply["hookSpecificOutput"]["additionalContext"])
         self.assertNotIn("untrusted-error", str(reply))
@@ -190,7 +191,8 @@ class PersonalTests(ScopedCase):
         self.deny("memory_context", CONTEXT)
         self.deny("memory_session_end", END)
         self.access()
-        self.lab.event("PostToolUse", tool_name=TOOLS + "memory_projects",
+        self.assertEqual(self.pre("memory_projects", {}), {})
+        self.lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_use_id=self.call_id,
                        tool_input={}, tool_response={"isError": True})
         self.deny("memory_search", SEARCH)
         self.deny("memory_save", PERSONAL)

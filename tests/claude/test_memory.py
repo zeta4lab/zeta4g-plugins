@@ -37,7 +37,11 @@ class Memory(unittest.TestCase):
 
     def call(self, tool, args, result, **kw):
         fields = self.envelope(tool, args, **kw)
-        self.assertEqual(self.lab.event("PreToolUse", **fields), {}, tool)
+        response = self.lab.event("PreToolUse", **fields)
+        if tool == "projects" and self.lab.state().get("save_probe"):
+            self.assertEqual(response["hookSpecificOutput"]["permissionDecision"], "allow")
+        else:
+            self.assertEqual(response, {}, tool)
         return self.lab.event("PostToolUse", **fields, tool_response=result)
 
     def projects(self, mode="personal", role="write", consent=False):
@@ -98,7 +102,8 @@ class Memory(unittest.TestCase):
         self.deny("session_start", dict(request, agent="codex"))
         self.deny("session_start", dict(request, device="other"))
         self.deny("session_start", dict(request, request_id="changed"))
-        self.assertFalse(self.lab.event("PreToolUse", **self.envelope("projects", {})))
+        query = self.lab.event("PreToolUse", **self.envelope("projects", {}))
+        self.assertEqual(query["hookSpecificOutput"]["permissionDecision"], "allow")
         self.deny("context", CONTEXT)
         self.projects()
         self.lab.prompt = str(uuid.uuid4())

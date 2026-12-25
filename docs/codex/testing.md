@@ -30,7 +30,7 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
-| Personal autosave | Two installed profiles, one checkout approval, concurrent claims, revocation, uncertain writes and exact readback |
+| Personal autosave | Account inheritance in separate homes, checkout opt-out, simultaneous saves, revocation, unresolved writes and original session verification |
 | Native session | Disposable App Server, local scripted model, five scoped permission decisions and one save to the synthetic peer |
 | Stdio fixture | A synthetic MCP subprocess, explicit tool grants, lost start replies, automatic recall and closure |
 | Personal mode | Two devices in one project, independent sessions, bidirectional lookup, wrong owner or device, read-only access, consent, interrupted saves, beta.4 migration and mixed local policies |
