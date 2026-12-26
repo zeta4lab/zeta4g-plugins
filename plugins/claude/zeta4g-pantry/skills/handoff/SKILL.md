@@ -34,18 +34,23 @@ before using memory or running a second workflow.
 
 ## Account-linked checkouts
 
-The installed prompt hook can supply one `pantry_repository` fingerprint
-after checking a trusted personal workspace and GitHub history. Use it only
-for a development request with an eligible local path check. An optional
-global gate reports `scope=discovery` while waiting. A local-only decision,
-contradictory policy, setup test or casual prompt stops this flow.
+Use only the current installed hook on a development prompt. A local-only
+decision, conflicting policy, setup test or casual prompt stops discovery.
+Do not send paths, names, commits, GitHub URLs or prompt text. Do not infer
+arguments from the conversation or from earlier turns.
 
-Use the one native `my-zeta4g` registration lookup with that exact
-`repository` argument. Never derive it from text, call it twice, or send a
-path, name or commit. This metadata operation cannot grant autosave.
-Wait for the paired hook to confirm the project, device and
-`repository_binding`. Recheck the global path when present. A missing
-response, changed origin or absent mapping means local work only.
+1. Use only this Claude Code installation's hook and path checks. A global
+   shortcut delegates once. When the hook asks for `pantry_workspaces`,
+   use the user-level `my-zeta4g` policy operation once with exactly `{}`.
+   Wait for the paired hook to match the folder and owner locally and check
+   GitHub. This step cannot read memories. A device folder profile skips it.
+2. Only after the hook supplies a repository fingerprint, call the same
+   server's `pantry_repository` once with the hook's exact `repository` and
+   the exact `workspace` when supplied. Never drop, add or change a selector.
+3. Wait for the paired result to confirm the personal project, device and
+   `repository_binding`. Keep work local if a check fails, a mapping is
+   missing or an origin changes. Never repeat either lookup for a global
+   invocation, duplicate reminder or resumed prompt.
 
 For this flow the paired confirmation supplies the checkpoint helper and
 personal scope normally provided at SessionStart. A doctor's offline

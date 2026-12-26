@@ -1,0 +1,410 @@
+"""First use from clean homes, policy handshakes, path gate and reservation sharing."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import re
+import unittest
+import uuid
+
+from tests.autosave import Client, MID, SESSION, result, save_and_check, setup_pair
+from tests.claude.lab import write_json
+from tests.repositories import BINDING, KEY, Registered, clone, git, prepare
+
+REVISION = "a" * 64
+TOOL = "mcp__my-zeta4g__pantry_workspaces"
+
+
+def selector(value="~/personal example", kind="allow", revision=REVISION):
+    return hashlib.sha256(f"pantry-workspaces-v1:{revision}:{kind}:{value}".encode()).hexdigest()
+
+
+def automatic(case, folder="personal", *, gate=True):
+    x, c = prepare(case, folder, apply=False)
+    target = x.lab.home / ".local/bin/gh"
+    target.parent.mkdir(parents=True)
+    (x.lab.home / "gh").rename(target)
+    clients = []
+    for previous in (x, c):
+        lab = previous.lab
+        lab.policy.unlink()
+        if gate:
+            lab.manage("setup-global", "--account-workspaces", "--apply")
+        else:
+            lab.manage("setup-global", "--restore", "--apply")
+        case.assertFalse(lab.policy.exists())
+        clients.append(Workspace(case, lab, previous.identity["agent"], "unknown"))
+    return clients
+
+
+class Workspace(Registered):
+    def policy(self, **changes):
+        return dict(version=1, mode="personal", agent=self.identity["agent"],
+                    revision=REVISION, rules=[selector()], excluded=[]) | changes
+
+    def metadata(self, **changes):
+        return dict(Client.envelope(self, "projects", {}), tool_name=TOOL) | changes
+
+    def lookup(self, **changes):
+        return super().lookup(tool_input=dict(repository=KEY, workspace=selector())) | changes
+
+    def response(self, **changes):
+        return super().response(workspace=selector()) | changes
+
+    def request(self):
+        first = str(self.submit())
+        self.case.assertIn("pantry_workspaces once with no arguments", first)
+        for private in ("example", "fruit", KEY, str(self.lab.home), "pantry_repository", "memory_projects"):
+            self.case.assertNotIn(private, first)
+        self.case.assertFalse(self.lab.event("UserPromptSubmit", prompt="Fix the memory bug"))
+        event = self.metadata()
+        self.pre(event)
+        return event
+
+    def resolve(self):
+        lab = self.lab
+        gate = self.x and (lab.home / ".agents/skills/pantry/scripts/pantry.py").exists()
+        self.case.assertFalse(lab.event("SessionStart", source="startup"))
+        event = self.request()
+        if gate:
+            pending = self.gate()
+            self.case.assertEqual((pending["scope"], pending["memory_scope"], pending["project"]),
+                                  ("workspace", "local", None))
+            self.case.assertNotIn("repository", pending)
+        self.denied("projects", {})
+        notice = self.post(event, self.policy())
+        self.case.assertIn("repository=" + KEY + " workspace=" + selector(), notice)
+        self.case.assertEqual("global path gate" in notice, self.x)
+        if gate:
+            status = self.gate()
+            self.case.assertEqual((status["scope"], status["workspace"]), ("discovery", selector()))
+        call = self.lookup()
+        self.pre(call)
+        notice = self.post(call, self.response())
+        self.case.assertIn("Check account autosave", notice)
+        self.case.assertIn("repository_binding=" + BINDING, notice)
+        self.case.assertEqual(notice.count("Global Pantry delegates once")
+                              + notice.count("The installed Pantry hook owns this turn"), 1)
+        self.identity["device"] = re.search(r"and device ([a-z0-9_-]+)", notice)[1]
+        self.case.assertRegex(self.identity["device"], "^" + self.identity["agent"] + "-[0-9a-f]{32}$")
+        if gate:
+            status = self.gate()
+            self.case.assertEqual((status["scope"], status["workspace"]), ("personal", selector()))
+            self.case.assertEqual(status["device"], self.identity["device"])
+            self.case.assertEqual(status["repository_binding"], BINDING)
+
+
+class AccountWorkspaces(unittest.TestCase):
+    def test_one_account_same_home_two_clients(self):
+        x, c = automatic(self)
+        files = [x.lab.config, x.lab.home / ".claude.json", c.lab.config / "settings.json"]
+        before = [path.read_bytes() for path in files]
+        with ThreadPoolExecutor(2) as workers:
+            tasks = [workers.submit(client.work) for client in (x, c)]
+            for task in tasks:
+                task.result()
+        self.assertEqual([path.read_bytes() for path in files], before)
+        self.assertFalse(x.lab.policy.exists() or c.lab.policy.exists())
+        self.assertNotEqual(x.identity["device"], c.identity["device"])
+        self.assertNotEqual(x.lab.state()["memory"]["request"], c.lab.state()["memory"]["request"])
+        self.assertIn("memory_save once", x.finish())
+        self.assertIn("Another client reserved", c.finish())
+        save_and_check(x, result(device=x.identity["device"]))
+        self.assertEqual(x.lab.state()["checks"]["memory"], MID)
+        self.assertEqual(x.gate().get("session_id"), SESSION)
+        self.assertEqual(c.lab.state()["checks"]["memory"], "unchanged")
+        self.assertEqual((x.lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
+
+    def test_fresh_homes_no_global_no_manual_profile(self):
+        x, _ = automatic(self, gate=False)
+        _, c = automatic(self, gate=False)
+        for client in (x, c):
+            client.work()
+            self.assertIn("memory_save once", client.finish())
+        self.assertNotEqual(x.identity["device"].split("-")[1], c.identity["device"].split("-")[1])
+        proof = result(device=x.identity["device"])
+        save_and_check(x, proof)
+        save_and_check(c, dict(proof, duplicate=True))
+        self.assertNotIn("id", c.lab.state()["memory"])
+
+    def test_no_match_or_invalid_claim_never_contacts_github(self):
+        for client in automatic(self):
+            for change in (dict(mode="shared"), dict(agent="other"), dict(rules=[], revision=None),
+                           dict(rules=[selector("~/personal another"), selector("~/other example")]),
+                           dict(excluded=[selector("~/personal/app", "exclude")]),
+                           dict(excluded=[selector()]), dict(rules=[selector(), selector()]),
+                           dict(revision="b" * 64), dict(version=True), dict(unexpected="extra")):
+                with self.subTest(agent=client.identity["agent"], keys=list(change)):
+                    notice = client.post(client.request(), client.policy(**change))
+                    self.assertNotIn("pantry_repository", notice)
+                    client.denied("projects", {})
+                    if client.x:
+                        self.assertEqual(client.gate()["scope"], "local")
+            self.assertFalse((client.lab.home / "github-log").exists())
+            self.assertFalse((client.lab.policy.parent / "device.json").exists())
+
+    def test_paired_tools_consume_exact_inputs_once(self):
+        for client in automatic(self):
+            lab = client.lab
+
+            def denied(event):
+                reply = lab.event("PreToolUse", **event)
+                self.assertEqual(reply["hookSpecificOutput"]["permissionDecision"], "deny", reply)
+
+            self.assertIn("pantry_workspaces", str(client.submit()))
+            denied(client.metadata(tool_input={"path": "invalid"}))
+            denied(client.lookup())
+            if client.x:
+                denied(client.metadata(turn_id=str(uuid.uuid4())))
+            else:
+                denied(client.metadata(mcp_server=dict(name="my-zeta4g", source="project")))
+            event = client.metadata()
+            client.pre(event)
+            denied(client.metadata())
+            self.assertNotIn("pantry_repository", client.post(client.metadata(), client.policy()))
+            self.assertIn("pantry_repository", client.post(event, client.policy()))
+            self.assertNotIn("pantry_repository", client.post(event, client.policy()))
+            denied(client.lookup(tool_input={"repository": KEY}))
+            denied(client.lookup(tool_input=dict(repository=KEY, workspace="b" * 64)))
+            denied(client.lookup(tool_input=dict(repository=KEY, workspace=selector(), owner="example")))
+            event = client.lookup()
+            client.pre(event)
+            denied(client.lookup())
+            self.assertNotIn("Check account autosave", client.post(event, client.response(workspace="b" * 64)))
+            self.assertNotIn("Check account autosave", client.post(event, client.response()))
+            client.denied("projects", {})
+        self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
+
+    def test_settings_diagnostics_and_opt_out(self):
+        for client in automatic(self):
+            lab = client.lab
+            fail = {"success": False} if client.x else {"ok": False}
+            args = ("setup-global", "--account-workspaces")
+            report = json.loads(lab.manage("doctor", "--json"))
+            self.assertEqual(report["workspace_policy"], "check-at-runtime")
+            self.assertEqual(report["memory_scope"], "local")
+            self.assertTrue(client.configure("--account").strip().endswith("/oauth/personal-autosave"))
+            self.assertIn("Preview only", lab.manage(*args))
+            lab.manage(*args, "--apply")
+            self.assertFalse(lab.policy.exists())
+            for text in ("Hello", "Fix locally. No memory.", "Pantry status", "설명해줘", "/pantry"):
+                self.assertNotIn("pantry_workspaces", str(client.submit(text)))
+            lab.manage("repository", "--project", "alpha", **fail)
+            self.assertFalse((lab.home / "github-log").exists())
+            lab.manage("setup-global", "--disable-repositories", "--apply")
+            self.assertFalse(json.loads(lab.policy.read_bytes())["account_workspaces"])
+            self.assertNotIn("pantry_workspaces", str(client.submit()))
+            lab.manage("repository", "--project", "alpha", "--verify-current", **fail)
+            lab.manage(*args, "--apply")
+            self.assertIn("pantry_workspaces", str(client.submit()))
+        self.assertFalse((lab.home / "github-log").exists())
+        self.assertIn("github.com/17/29 alpha", lab.manage("repository", "--project", "alpha", "--verify-current"))
+        self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup"])
+
+    def test_preview_registration_for_an_existing_personal_checkout(self):
+        x, c = setup_pair(self)
+        original = str(x.lab.repo)
+        clone(x.lab)
+        c.lab.repo = x.lab.repo
+        gh = x.lab.home / ".local/bin/gh"
+        gh.parent.mkdir(parents=True)
+        (x.lab.home / "gh").rename(gh)
+        for lab in (x.lab, c.lab):
+            cfg = json.loads(lab.policy.read_bytes())
+            cfg["repositories"][str(lab.repo)] = cfg["repositories"].pop(original)
+            write_json(lab.policy, cfg)
+
+        log = x.lab.home / "github-log"
+        for client in (x, c):
+            lab = client.lab
+            saved = lab.policy.read_bytes()
+            fail = {"success": False} if client.x else {"ok": False}
+            lab.manage("repository", "--project", "other", "--verify-current", **fail)
+            preview = lab.manage("repository", "--project", "alpha", "--verify-current")
+            self.assertIn("github.com/17/29 alpha", preview)
+            self.assertEqual(saved, lab.policy.read_bytes())
+            self.assertNotIn("pantry_workspaces", str(client.submit()))
+        self.assertEqual(log.read_text().splitlines(), ["lookup", "lookup"])
+        self.assertFalse((x.lab.policy.parent / "device.json").exists())
+
+    def test_explicit_exclusions_and_local_only_win_before_discovery(self):
+        x, c = automatic(self)
+        lab = x.lab
+        manual = dict(version=2, repositories={str(lab.repo): dict(mode="read", memory_scope="local",
+                      label="Offline", project="alpha", device="standalone")})
+        write_json(c.lab.policy, manual)
+        self.assertNotIn("pantry_workspaces", str(x.submit()))
+        self.assertNotIn("pantry_workspaces", str(c.submit()))
+        write_json(c.lab.policy, dict(manual, repositories={}))
+        gh = lab.home / ".local/bin/gh"
+        c.lab.manage("setup-global", "--device", "workstation", "--personal-root", str(lab.repo.parent),
+                     "--github-owner", "example", "--gh", str(gh), "--exclude-root", str(lab.repo), "--apply")
+        for client in (x, c):
+            self.assertNotIn("pantry_", str(client.submit()))
+        self.assertFalse((lab.home / "github-log").exists())
+
+        before = json.loads(c.lab.policy.read_bytes())
+        for _ in range(2):
+            c.lab.manage("setup-global", "--disable-repositories", "--apply")
+            self.assertNotIn("pantry_workspaces", str(x.submit()))
+            self.assertNotIn("pantry_", str(c.submit()))
+        c.lab.manage("setup-global", "--account-workspaces", "--apply")
+        self.assertEqual(json.loads(c.lab.policy.read_bytes()), before)
+        self.assertFalse((lab.home / "github-log").exists())
+
+    def test_worktree_requires_both_paths_and_checks_every_exclusion(self):
+        x, c = automatic(self)
+        for client in (x, c):
+            lab = client.lab
+            other = lab.home / "trees" / client.identity["agent"]
+            git(lab, "worktree", "add", "--detach", str(other))
+            lab.repo = other
+            both = [selector("~/trees example"), selector()]
+            for change in (dict(rules=both[:1]), dict(rules=both[1:]),
+                           dict(rules=both, excluded=[selector("~/personal/app", "exclude")]),
+                           dict(rules=both, excluded=[selector("~/trees/" + other.name, "exclude")])):
+                self.assertNotIn("pantry_repository", client.post(client.request(), client.policy(**change)))
+            key = selector("~/trees example")
+            message = client.post(client.request(), client.policy(rules=both))
+            self.assertIn("workspace=" + key, message)
+            lookup = client.lookup(tool_input=dict(repository=KEY, workspace=key))
+            client.pre(lookup)
+            self.assertIn("Check account autosave", client.post(lookup, client.response(workspace=key)))
+        self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
+
+    def test_next_prompt_rechecks_regardless_of_stable_alias(self):
+        x, c = automatic(self)
+        for client in (x, c):
+            client.resolve()
+            lab = client.lab
+            device = client.identity["device"]
+            self.assertNotIn("pantry_repository", client.post(client.request(), client.policy(rules=[])))
+            client.denied("projects", {})
+            client.resolve()
+            self.assertEqual(device, client.identity["device"])
+            self.assertFalse(client.submit("Thanks"))
+            client.denied("projects", {})
+        x.resolve()
+        gate = x.lab.home / ".agents/skills/pantry/scripts/workspaces.py"
+        gate.write_text("raise RuntimeError('modified')\n")
+        self.assertEqual(x.gate()["scope"], "local")
+        x.denied("projects", {})
+
+    def test_stop_on_changed_origin_home_or_connection(self):
+        x, c = automatic(self)
+        first, second = x.request(), c.request()
+        git(x.lab, "remote", "set-url", "origin", "git@github.com:example/other.git")
+        for client, event in ((x, first), (c, second)):
+            self.assertNotIn("pantry_repository", client.post(event, client.policy()))
+        self.assertFalse((x.lab.home / "github-log").exists())
+        git(x.lab, "remote", "set-url", "origin", "git@github.com:example/fruit.git")
+        settings = c.lab.repo / ".claude/settings.local.json"
+        write_json(settings, {"permissions": {"allow": []}})
+        c.resolve()
+        c.lab.oauth("https://changed.example.invalid/oauth/mcp")
+        c.denied("projects", {})
+        write_json(settings, {"enabledPlugins": {"zeta4g-pantry@other": True}})
+        self.assertNotIn("pantry_workspaces", str(c.submit()))
+        x.resolve()
+        (x.lab.policy.parent / "device.json").chmod(0o644)
+        self.assertEqual(x.gate()["scope"], "local")
+        x.denied("projects", {})
+
+    def test_excluded_directory_inside_checkout_and_linked_worktree(self):
+        x, c = automatic(self)
+        protected = selector("~/personal/app/private", "exclude")
+        root = x.lab.repo
+        linked = root.parent / "linked"
+        git(x.lab, "worktree", "add", "--detach", str(linked))
+        for client, location in ((x, root), (c, linked)):
+            lab = client.lab
+            folder = location / "private" / "src"
+            folder.mkdir(parents=True)
+            lab.repo = folder
+            message = client.post(client.request(), client.policy(excluded=[protected]))
+            self.assertNotIn("pantry_repository", message)
+            client.denied("projects", {})
+            if client.x:
+                self.assertEqual(client.gate()["scope"], "local")
+        self.assertFalse((root.parents[1] / "github-log").exists())
+
+        x.lab.repo = root
+        rules = x.policy(excluded=[protected])
+        self.assertIn("pantry_repository", x.post(x.request(), rules))
+        event = x.lookup()
+        x.pre(event)
+        self.assertIn("Check account autosave", x.post(event, x.response()))
+        self.assertEqual(x.gate()["scope"], "personal")
+        x.lab.repo = root / "private" / "src"
+        self.assertEqual(x.gate()["scope"], "local")
+        x.denied("projects", {})
+
+    def test_upgrade_old_offline_checker_without_changing_login_or_policy(self):
+        x, _ = automatic(self)
+        lab = x.lab
+        checker = lab.home / ".agents/skills/pantry/scripts"
+        receipt = checker / ".repository-gate.json"
+        content = json.loads(receipt.read_bytes())
+        content.pop("workspaces.py")
+        (checker / "workspaces.py").unlink()
+        write_json(receipt, content)
+        before = lab.config.read_bytes()
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_path_gate"], "review")
+        self.assertNotIn("pantry_workspaces", str(x.submit()))
+        self.assertFalse((lab.home / "github-log").exists())
+        args = ("setup-global", "--account-workspaces")
+        self.assertIn("Preview only", lab.manage(*args))
+        self.assertFalse((checker / "workspaces.py").exists())
+        lab.manage(*args, "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_path_gate"], "ready")
+        x.resolve()
+        self.assertEqual(lab.config.read_bytes(), before)
+        self.assertFalse(lab.policy.exists())
+
+    def test_nested_home_matching_concurrent_duplicate_delivery(self):
+        for client in automatic(self):
+            lab = client.lab
+            if client.x:
+                root = lab.home / "github/example"
+                root.mkdir(parents=True)
+                lab.repo.rename(root / "fruit")
+            lab.repo = lab.home / "github/example/fruit"
+            paired = selector("~/github/example example")
+            with ThreadPoolExecutor(2) as pool:
+                def race(event, **kwargs):
+                    jobs = [pool.submit(lab.event, event, **kwargs) for _ in range(2)]
+                    return str([job.result() for job in jobs])
+
+                prompt = race("UserPromptSubmit", prompt="Review the code")
+                self.assertEqual(prompt.count("pantry_workspaces once"), 1, prompt)
+                event = client.metadata()
+                client.pre(event)
+                reply = race("PostToolUse", **event,
+                             tool_response={"structuredContent": client.policy(rules=[paired])})
+                self.assertEqual(reply.count("pantry_repository once"), 1, reply)
+                self.assertIn("workspace=" + paired, reply)
+                call = client.lookup(tool_input=dict(repository=KEY, workspace=paired))
+                client.pre(call)
+                reply = race("PostToolUse", **call,
+                             tool_response={"structuredContent": client.response(workspace=paired)})
+                self.assertEqual(reply.count("Check account autosave"), 1, reply)
+            self.assertEqual(lab.state()["events"]["UserPromptSubmit"], 1)
+            lab.event("SessionEnd", reason="clear")
+            for registration in lab.policy.parent.glob("repository-sessions/*/registration.json"):
+                self.assertEqual(set(json.loads(registration.read_bytes())), {"phase", "recent"})
+        self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
+
+    def test_fresh_install_skips_unconfigured_or_disabled_policy_tool(self):
+        x, c = automatic(self, gate=False)
+        lab = x.lab
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_path_gate"], "absent")
+        lab.policy.parent.rmdir()
+        before = lab.config.read_text()
+        lab.config.write_text(before.replace("[mcp_servers.my-zeta4g]",
+                              '[mcp_servers.my-zeta4g]\ndisabled_tools=["pantry_workspaces"]'))
+        self.assertNotIn("pantry_workspaces", str(x.submit()))
+        self.assertFalse(lab.policy.parent.exists())
+        lab.config.write_text(before)
+        x.resolve()
+        self.assertFalse(lab.policy.exists())
+        c.resolve()
+        self.assertFalse(c.lab.policy.exists())

@@ -24,8 +24,11 @@ a commit, push, deployment or conversation closure.
 
 For an [account-linked repository](../account-repositories.md) with no
 explicit checkout entry, `SessionStart` grants no project. A development
-prompt checks the local profile and GitHub. The offline global path gate
-can then report `scope=discovery` for one `pantry_repository` lookup.
+prompt checks existing local limits. When needed the offline global path
+gate reports `scope=workspace` for one empty `pantry_workspaces` request.
+After a local folder and owner match and GitHub verification, it reports
+`scope=discovery` for one `pantry_repository` request. The registered device
+folder route skips the workspace lookup. Recheck the gate at each step.
 Only the matching result for the same tool, session, turn and fingerprint
 activates the usual checkpoint workflow. Recheck the path, then send
 `repository_binding` with `memory_projects` and all later memory calls.

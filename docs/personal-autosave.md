@@ -2,7 +2,7 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-With Pantry 0.3.0-beta.11 and compatible Zeta4G authorization and MCP
+With Pantry 0.3.0-beta.12 and compatible Zeta4G authorization and MCP
 servers, the owner can approve personal autosave **once per account**.
 The decision covers both clients on every device, including future
 registered personal write projects. It starts off. An upgrade leaves older
@@ -12,7 +12,8 @@ checkout choices local.
 
 1. Install one active copy of the plugin in each client you use. Review
    its hooks. Keep the existing user-level `my-zeta4g` OAuth login and
-   use a different device alias for each client and machine.
+   separate sessions. Account workspace discovery generates a distinct
+   alias per client and machine.
 2. [Register a personal GitHub repository once](account-repositories.md)
    or use an explicit version 2 checkout in each client with
    `memory_scope=personal`, `mode=write` and `automatic_sessions=false`.

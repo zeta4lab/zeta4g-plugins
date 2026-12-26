@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[English](README.md) · **Claude Code `0.3.0-beta.11` · Codex `0.3.0-beta.11`**
+[English](README.md) · **Claude Code `0.3.0-beta.12` · Codex `0.3.0-beta.12`**
 
 저장소별로 작업 진행 상황을 기록하고, 중단한 작업을 재개하거나
 승인한 인수인계를 직접 운영하는 Zeta4G에서 검증할 수 있습니다.
@@ -28,12 +28,14 @@ python3 -B -m tests.claude.install
 실행하면 한 임시 저장소에서 두 도구가 동시에 저장하는 상황을 시험합니다.
 로컬 모의 서버와 미리 작성한 모델 응답을 사용하므로 실제 로그인이 필요 없습니다.
 
-## 개인 쓰기용 저장소는 한 번만 등록하기
+## 개인 폴더와 GitHub 저장소는 계정에서 한 번만 승인하기
 
-지원하는 서버에서 [GitHub 저장소를 기존 개인 프로젝트에 연결](docs/account-repositories.ko.md)하면
-저장소별로 계정에 한 번만 등록하면 됩니다. 기기별로 각 앱에서 신뢰할 개인
-폴더와 GitHub 소유자를 한 번 선택하세요. 이후 해당 폴더의 검증된 복제본과
-Git 작업 트리에 자동으로 적용됩니다. 기존 경로 제한과 OAuth 로그인은 유지됩니다.
+[개인 폴더와 GitHub 소유자](docs/account-repositories.ko.md)를 계정에서
+한 번 승인하세요. `~/github/example example`처럼 입력하면 각 기기의 홈을
+기준으로 적용됩니다. 저장소도 기존 개인 프로젝트에 한 번만 연결하면 Codex와
+Claude Code가 복제본과 연결된 작업 트리를 자동으로 확인합니다. 각 앱에서
+플러그인 한 개와 검토한 훅, 기존 OAuth·GitHub 로그인을 유지하세요.
+기기에서 직접 지정한 제한이 우선합니다.
 
 ## 개인 메모리 자동 저장
 

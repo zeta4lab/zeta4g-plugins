@@ -45,7 +45,7 @@
             "timeout": 3
           }
         ],
-        "matcher": "^mcp__my[-_]zeta4g__(pantry_repository|memory_(projects|context|search|session_start|save|get))$"
+        "matcher": "^mcp__my[-_]zeta4g__(pantry_workspaces|pantry_repository|memory_(projects|context|search|session_start|save|get))$"
       }
     ],
     "PostToolUse": [

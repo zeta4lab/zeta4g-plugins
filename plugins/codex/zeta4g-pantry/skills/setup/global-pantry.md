@@ -15,8 +15,10 @@ only. Never infer memory access from skill availability.
 For an account-linked checkout, follow the installed handoff's verified
 repository hook once. Keep the local workspace restrictions in force.
 When present, run `/usr/bin/python3 -I -B ~/.agents/skills/pantry/scripts/pantry.py status`.
-Only `scope=discovery` permits the one matching registration lookup before
-checking the path again. Wait for `scope=personal` before personal memory.
+At `scope=workspace` only the installed hook's one empty account policy
+check is eligible. At `scope=discovery` only its matching registration lookup
+is eligible. Recheck the path after each step. Wait for `scope=personal`
+and the approved memory scope before using memory.
 
 ## Delegate once
 

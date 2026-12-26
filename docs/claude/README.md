@@ -2,11 +2,11 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.0-beta.11`** · Claude Code 2.1.357, Git and Python 3.11+.
+**Development preview `0.3.0-beta.12`** · Claude Code 2.1.357, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
-For personal OAuth writes, [register a GitHub repository once per account](../account-repositories.md)
-and choose trusted folders on each client. The manual steps below remain
-available for individual checkouts.
+For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
+and link each repository to its project. New devices inherit those rules in
+the default profile. Use the manual steps for separate profiles or checkouts.
 
 ## Install from this checkout
 
@@ -85,9 +85,10 @@ In a registered checkout, try a request such as “Review the parser tests”.
 `SessionStart` supplies context. `UserPromptSubmit` routes the request to
 `handoff` for one clarification and an optional title. You can skip `/pantry`.
 Repeated delivery, compaction and resume reuse the same prompt's work.
-New prompts require a fresh account and project check. With a checkout
-policy in place, the hooks deny `my-zeta4g` calls from local-only and
-unverified checkouts. Only the one matching lookup is allowed during discovery.
+New prompts require a fresh account and project check. Local-only and
+unverified checkouts cannot use memory. When needed, one empty policy
+lookup precedes the local check. A match permits one GitHub check and one
+registration lookup.
 
 ## Optional Zeta4G memory
 

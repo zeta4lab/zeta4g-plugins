@@ -60,6 +60,14 @@ sensitive folders before allowing lookups. An origin and matching ancestry
 cannot prove the safety of local changes. Never run untrusted code in a
 trusted workspace. Preserve independent policies for other scopes.
 
+Account folder discovery uses a no-argument policy lookup. It sends no
+checkout identity. Match the exact folder and GitHub owner pair and check
+each excluded ancestor locally before contacting GitHub. Recheck both
+worktree paths. A rule change invalidates earlier account folder bindings.
+Treat fingerprints as private selectors. The server cannot inspect a
+client's filesystem. Keep your hosts and login under your control.
+An explicit device profile remains independent of the account folder list.
+
 Registration is an owner action. A fingerprint locates one registration.
 The server checks the binding on each bound call alongside personal OAuth
 write access, project and any applicable autosave decision. Removing an

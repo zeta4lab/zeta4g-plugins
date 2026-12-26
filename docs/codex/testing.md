@@ -33,6 +33,7 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
 | Account repository | Trusted roots, owner IDs, Git history, worktree links, exclusions, connection drift, single-use results and an offline global path gate |
+| Account folders | Clean homes, empty policy request, exact folder and owner pairs, excluded worktrees, revocation, replay, stable aliases, legacy profiles and the offline gate |
 | Paired clients | Different temporary homes, one simulated GitHub query and registration check per client, concurrent saves, one original and two readbacks |
 | Personal autosave | Account inheritance in separate homes, checkout opt-out, simultaneous saves, revocation, unresolved writes and original session verification |
 | Native session | Disposable App Server, local scripted model, five scoped permission decisions and one save to the synthetic peer |

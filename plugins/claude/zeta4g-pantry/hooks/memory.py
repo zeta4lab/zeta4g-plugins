@@ -568,7 +568,7 @@ def verify(d, mid):
     return not d.get("pending_save") and d["memory"].get("verified") == mid
 
 
-def repository_connection(root):
+def repository_connection(root, automatic=False):
     current = connection.configured(root, "", "write")
     if current["transport"] != "oauth":
         raise PermissionError

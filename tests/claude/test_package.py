@@ -16,7 +16,7 @@ class Package(unittest.TestCase):
         self.assertEqual((ROOT / entry["source"]).resolve(), PACKAGE)
         manifest = json.loads((PACKAGE / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(manifest["name"], entry["name"])
-        self.assertEqual(VERSION, "0.3.0-beta.11")
+        self.assertEqual(VERSION, "0.3.0-beta.12")
         self.assertNotIn("hooks", manifest)  # Claude discovers hooks/hooks.json automatically.
         self.assertNotIn("mcpServers", manifest)
         self.assertNotIn("hooks", entry)
@@ -29,7 +29,7 @@ class Package(unittest.TestCase):
                  "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
                  "skills/setup/global-pantry.md", "README.md"}
         files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
-        files.update(f"hooks/{name}.py" for name in ("account", "autosave", "checkout", "discovery", "enrollment", "github", "checkpoint", "connection", "delegation",
+        files.update(f"hooks/{name}.py" for name in ("account", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "checkpoint", "connection", "delegation",
                                                      "lifecycle", "manage", "memory", "run", "state", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):

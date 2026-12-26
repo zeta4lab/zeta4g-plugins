@@ -21,10 +21,23 @@ LINK = dict(direction="out", relation="IN_SESSION", target=SESSION)
 
 def native_step(helper, author, number, payload, barrier=None):
     """Respond only to the next instruction delivered to the local model fixture."""
-    repository = re.search(rb"pantry_repository once with repository=([a-f0-9]{64})", payload)
+    workspace = b"pantry_workspaces once with no arguments" in payload
+    if workspace:
+        if number == 0:
+            return "pantry_workspaces", {}
+        number -= 1
+    repository = re.search(rb"pantry_repository once with repository=([a-f0-9]{64})(?: workspace=([a-f0-9]{64}))?", payload)
     if repository:
         if number == 0:
-            return "pantry_repository", dict(repository=repository[1].decode())
+            args = dict(repository=repository[1].decode())
+            if workspace:
+                args["workspace"] = repository[2].decode()
+            return "pantry_repository", args
+        if workspace:
+            target = re.search(rb"current account project ([a-z0-9_-]+) and device ([a-z]+-[a-f0-9]{32})", payload)
+            if not target:
+                return None
+            author = dict(author, project=target[1].decode(), device=target[2].decode())
         proof = re.search(rb"Include repository_binding=([a-f0-9]{64})", payload)
         if not proof:
             return None
@@ -49,7 +62,7 @@ def memory_step(helper, author, number, payload, barrier):
     if number == 1:
         return "memory_projects", {}
     if number == 2:
-        return "memory_context", CONTEXT
+        return "memory_context", dict(CONTEXT, project=author["project"])
     if number == 4 and discovery:
         save = re.search(rb"start_request_id=(zp-[a-f0-9]{32}) autosave_revision=([a-f0-9]{64}) "
                          rb"request_id=(pa-[a-f0-9]{32})", payload)
@@ -66,9 +79,9 @@ def memory_step(helper, author, number, payload, barrier):
             return "memory_save", dict(author, **RECORD, scope="personal", session_id=save[1].decode(),
                                        request_id=save[2].decode())
     if number == (5 if b"Account mode." in payload else 6):
-        readback = re.search(rb"Now call memory_get for project=alpha id=(mem-[a-f0-9]{32})", payload)
-        if readback:
-            return "memory_get", dict(project="alpha", id=readback[1].decode())
+        readback = re.search(rb"Now call memory_get for project=([a-z0-9_-]+) id=(mem-[a-f0-9]{32})", payload)
+        if readback and readback[1].decode() == author["project"]:
+            return "memory_get", dict(project=author["project"], id=readback[2].decode())
 
 
 def share_checkout(x, c):

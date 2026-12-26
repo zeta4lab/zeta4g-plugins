@@ -113,7 +113,7 @@ def check_installation(installation=ROOT):
         raise SystemExit("Enable exactly one user installation of Pantry first.")
 
 
-def check_runtime(profile, base):
+def check_runtime(profile, base, automatic=False):
     """A directory marketplace can execute its source even after a user install."""
     if (base.parent != CLAUDE / "plugins/data" or not base.name.startswith(NAME + "-")
             or any(ROOT.is_relative_to(path) for path in profile["roots"])):

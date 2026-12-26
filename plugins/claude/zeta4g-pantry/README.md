@@ -1,12 +1,12 @@
 # Zeta4G Pantry for Claude Code
 
-Development preview `0.3.0-beta.11`. Requires Git, Python 3.11+ and a current
+Development preview `0.3.0-beta.12`. Requires Git, Python 3.11+ and a current
 Claude Code CLI. The native hook tests use Claude Code 2.1.357 on Linux.
 
 Install from the Zeta4G marketplace with `claude plugin install zeta4g-pantry@zeta4g --scope user`.
 Review the eight commands in
 `/hooks`. In the desired Git checkout ask `/zeta4g-pantry:setup` for a
-preview. The default saves local checkpoints only. Confirm any registration
+preview. Manual setup defaults to local checkpoints. Confirm any registration
 before applying it. Use a separate device alias for each client.
 
 Already signed into `my-zeta4g`? Keep the existing user connection. Ask
@@ -27,9 +27,11 @@ personal or shared policy. Use manual sessions. Each prompt requires a fresh
 account mode and project grant. Keep private data out of summaries. Review
 the project, audience and exact content before approving manual saves.
 For account repository registration, ask [setup](skills/setup/SKILL.md)
-to preview trusted personal folders and GitHub owners. Link each verified
-GitHub repository to its existing personal project once in your account.
-Keep the existing user login and use a distinct device alias.
+for the settings link. Approve each home-relative folder and GitHub owner
+pair in the browser. Link each verified GitHub repository to its existing
+personal project once. Default profiles on new devices inherit these rules,
+check them locally and generate distinct aliases. Keep your user login.
+Explicit device policies take priority.
 
 For a personal OAuth write checkout, ask [setup](skills/setup/SKILL.md)
 for the `autosave --account` link. The owner can approve verified personal

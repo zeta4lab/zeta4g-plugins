@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.11`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.12`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](testing.md)
 for what has run. This checkout is under development.
 
@@ -15,10 +15,10 @@ for what has run. This checkout is under development.
 > functionality to others as SaaS, hosting, a managed service or a cloud
 > service requires separate written permission, even when free.
 
-For personal OAuth writes, [register a GitHub repository once per account](../account-repositories.md).
-Select trusted folders and GitHub owners on each client. This includes the
-global link and offline path gate. Use the manual checkout instructions
-below for explicit local, read-only, shared or individual grants.
+For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
+and link each repository to an existing project. Fresh devices inherit those
+rules. The same guide covers updating an older offline path checker. Follow
+the manual instructions below for local, read-only, shared or individual grants.
 
 ## How a handoff works
 

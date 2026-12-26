@@ -203,7 +203,7 @@ class AccountRepositories(unittest.TestCase):
             for task in calls:
                 self.assertIn("pantry_repository", str(task.result()))
         self.assertEqual((x.lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
-        for name in ("account", "autosave", "checkout", "enrollment", "github", "discovery"):
+        for name in ("account", "autosave", "workspaces", "checkout", "enrollment", "github", "discovery"):
             self.assertEqual((x.lab.plugin / "hooks" / (name + ".py")).read_bytes(),
                              (c.lab.plugin / "hooks" / (name + ".py")).read_bytes())
 

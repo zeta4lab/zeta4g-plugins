@@ -157,10 +157,10 @@ def check_installation():
         raise SystemExit("Enable exactly one installed Pantry plugin and disable older copies first.")
 
 
-def check_runtime(profile, base):
+def check_runtime(profile, base, automatic=False):
     from global_gate import runtime
     check_installation()
-    runtime(profile, base)
+    runtime(profile, base, automatic)
 
 
 def setup(args):

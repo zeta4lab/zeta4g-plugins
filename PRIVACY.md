@@ -34,26 +34,42 @@ It omits preview prose. Previews can omit scope or include other scopes.
 The host receives replies before PostToolUse runs. The hook cannot redact a
 reply. Use only active records whose origin, ID and scope were verified.
 
-## Optional account repository checks
+## Personal folders and repository checks
 
-[Account registration](docs/account-repositories.md) starts off. Device setup
-saves approved parent folders, exclusions, GitHub owner names, the location of
-the GitHub CLI, the client alias and a connection fingerprint alongside the
-private policy. A repository preview or eligible development prompt sends
-the owner and repository name to GitHub through the local CLI. This can
-happen before the account has a match. The check compares recent commit
-IDs locally. It does not upload local commit IDs, files or prompts.
+[Account folders](docs/account-repositories.md) start empty. The owner
+submits home-relative folder and GitHub owner pairs and optional excluded
+subfolders in the browser. The authorization server stores the list in a
+separate encrypted account record. Its authenticated settings page can
+display the list. The MCP service and client receive revision-specific
+fingerprints. They can reveal likely values by guessing. Keep them private.
 
-The owner's browser submits numeric owner and repository IDs and a project
-ID for encrypted account storage. On discovery, the host sends a deterministic
-fingerprint of one numeric pair to its existing Zeta4G service. The result
-can include the project and an opaque binding used for subsequent calls.
-Fingerprints can be guessed and should be kept private. Under
-`repository-sessions` beside the policy, the hook keeps private thread
-state including turn IDs, a prompt fingerprint, a common commit, plugin data
-location, project and lookup identifiers. Entries can persist after removal.
-Disabling discovery stops future use. It leaves local history and existing
-registrations on the server intact. Remove account entries in the browser.
+A reviewed user installation with a matching personal OAuth connection
+can request the account policy on a development prompt in a candidate
+checkout. The request has no arguments and can occur before a folder is
+known to match. No project, repository or folder is sent in this request.
+After a local match, or when explicitly verifying a checkout for registration,
+the GitHub CLI sends the owner and repository name to GitHub. This happens
+before Pantry knows if the account has a matching repository. The hook
+compares recent commit IDs locally. It does not upload local commits,
+files or prompts to GitHub.
+
+The owner's browser submits numeric GitHub owner and repository IDs and an
+existing project ID for encrypted account storage. A single repository
+lookup sends a fingerprint of the numeric pair and, for account folders,
+the matching rule fingerprint. The service can return a project and an
+opaque binding for later requests.
+
+Default profiles share a private random device value in
+`~/.config/zeta4g-pantry/device.json` for distinct client aliases. An existing
+pinned alias takes precedence. Keep this file on the device. Under
+`repository-sessions` beside it, the hook keeps private thread state
+including turn IDs, a prompt fingerprint, policy selectors, a common commit,
+the plugin data location, connection details and lookup identifiers. A
+completed session end discards the selection and keeps replay protection.
+Interrupted records can persist. Explicit device profiles retain configured
+folder limits, owners, exclusions, aliases, CLI paths and connection
+fingerprints when paused. Remove account entries separately in the browser.
+Existing logins and memories stay intact.
 
 ## Optional personal autosave
 

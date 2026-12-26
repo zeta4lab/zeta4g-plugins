@@ -218,8 +218,11 @@ It cannot save records or start a session.
 ### One owner on multiple devices
 
 For personal OAuth writes, [register each GitHub repository once in your account](../account-repositories.md).
-Review the personal workspace and owner list once per client. The installed
-prompt hook can request `pantry_repository` with one verified fingerprint.
+Approve the home-relative folder and GitHub owner pair in the browser once.
+The installed hook can request `pantry_workspaces` with empty arguments.
+Only a local match leads to GitHub verification and a `pantry_repository`
+request with the exact repository and workspace selectors. Existing device
+folder profiles skip the policy lookup and send the repository selector alone.
 The response must be paired with the original tool call. The project is
 usable only after a matching `memory_projects` grant. Include the hook's
 `repository_binding` on every memory request in this flow. An older server,

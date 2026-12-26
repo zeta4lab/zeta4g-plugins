@@ -43,6 +43,9 @@ attention. Use setup only on request. Session closure always needs its own
 authorization for this feature.
 
 For `configuration=workspace` and `registration=check-at-runtime`, report
-a local candidate only. The offline doctor does not contact GitHub or
+a local candidate only. `workspace_policy=check-at-runtime` means the
+account folder list must be checked on a development prompt. A value of
+`device` means a configured local folder profile takes priority.
+The offline doctor does not contact GitHub or
 check account registration. Discovery runs on a development prompt.
 Do not start discovery or use memory during this check.

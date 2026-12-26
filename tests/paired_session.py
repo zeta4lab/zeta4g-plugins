@@ -17,7 +17,11 @@ class PairedSession(unittest.TestCase):
     def test_account_repository_independent_profiles(self):
         self.check_account(True)
 
-    def check_account(self, registered):
+    def test_account_workspace_independent_profiles(self):
+        self.check_account(True, workspace=True)
+
+    def check_account(self, registered, workspace=False):
+        from tests.codex.test_workspaces import REVISION, selector
         from tests.repositories import clone, profile, BINDING, KEY
         x = codex.Lab()
         self.addCleanup(x.close)
@@ -26,7 +30,7 @@ class PairedSession(unittest.TestCase):
         self.assertNotEqual(x.home, c.home)
         if registered:
             clone(x, "projects")
-            clone(c, "other-personal")
+            clone(c, "projects" if workspace else "other-personal")
         log = c.home / "synthetic"
         barrier = Barrier(2)
         lock, receipts = Lock(), []
@@ -34,8 +38,15 @@ class PairedSession(unittest.TestCase):
         class Account(claude.Personal):
             def respond(self, name, args):
                 if registered:
-                    if name == "pantry_repository" and args == dict(repository=KEY):
-                        return dict(version=1, repository=KEY, binding=BINDING, project="alpha",
+                    registration = dict(repository=KEY)
+                    if workspace:
+                        rule = selector("~/projects example")
+                        registration["workspace"] = rule
+                        if name == "pantry_workspaces" and args == {}:
+                            return dict(version=1, agent=self.identity["agent"], mode="personal",
+                                        revision=REVISION, rules=[rule], excluded=[])
+                    if name == "pantry_repository" and args == registration:
+                        return dict(version=1, **registration, binding=BINDING, project="alpha",
                                     agent=self.identity["agent"], mode="personal")
                     if args.get("repository_binding") != BINDING:
                         raise AssertionError("Missing repository selection")
@@ -47,7 +58,8 @@ class PairedSession(unittest.TestCase):
                     with lock:
                         if (args.get("autosave_revision") != "e"*64 or "session_id" in args
                                 or not args["start_request_id"].startswith("zp-")
-                                or args["agent"] != self.identity["agent"]):
+                                or args["agent"] != self.identity["agent"]
+                                or workspace and not args["device"].startswith(args["agent"] + "-")):
                             raise AssertionError("Incorrect personal autosave")
                         receipt = (dict(receipts[0], duplicate=True) if receipts
                                    else result(args["agent"], args["device"]))
@@ -60,6 +72,7 @@ class PairedSession(unittest.TestCase):
         left_peer, right_peer = Account(c, barrier), Account(c, barrier)
         left_peer.identity = dict(project="alpha", agent="codex", device="lab")
         left_peer.registered = right_peer.registered = registered
+        left_peer.workspace = right_peer.workspace = workspace
         with (claude.https_peer(c, log, right_peer, left_peer) as endpoint, claude.serve(codex.Model) as xm,
               claude.serve(claude.Fixture) as cm):
             cert = c.env["NODE_EXTRA_CA_CERTS"]
@@ -70,8 +83,14 @@ class PairedSession(unittest.TestCase):
             cm.counts, cm.personal = [], right_peer
             if registered:
                 for lab, device in ((x, "lab"), (c, "workstation")):
-                    lab.policy.write_text(json.dumps({"version": 2, "repositories": {}}))
-                    lab.manage(*profile(lab, device, lab.repo.parent), "--apply")
+                    if workspace:
+                        lab.policy.unlink()
+                        gh = lab.home / ".local/bin/gh"
+                        gh.parent.mkdir(parents=True, exist_ok=True)
+                        (lab.home / "gh").rename(gh)
+                    else:
+                        lab.policy.write_text(json.dumps({"version": 2, "repositories": {}}))
+                        lab.manage(*profile(lab, device, lab.repo.parent), "--apply")
             with ThreadPoolExecutor(2) as pool:
                 first = pool.submit(codex.native, x, xm)
                 second = pool.submit(claude.native, c, cm)
@@ -84,9 +103,12 @@ class PairedSession(unittest.TestCase):
             expected["pantry_repository"] = 2
             for lab in (x, c):
                 self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup"])
+        if workspace:
+            expected["pantry_workspaces"] = 2
+            self.assertFalse(x.policy.exists() or c.policy.exists())
         self.assertEqual(Counter(log.read_text().splitlines()), expected)
         self.assertEqual([r["duplicate"] for r in receipts], [False, True])
-        self.assertEqual(approvals, 5 if registered else 4)
+        self.assertEqual(approvals, 4 + int(registered) + int(workspace))
         for agent, lab, data in (("codex", x, left), ("claude", c, right)):
             self.assertFalse(list((lab.policy.parent / "autosave").glob("consent-*.json")))
             self.assertEqual(data["outcome"], "complete")
