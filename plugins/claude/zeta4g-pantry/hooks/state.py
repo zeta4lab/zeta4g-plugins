@@ -325,7 +325,8 @@ class Context(Binding):
         self.sid = event["session_id"]
         if not ID.fullmatch(self.sid) or os.environ.get("CLAUDE_CODE_SESSION_ID") != self.sid:
             raise ValueError
-        policy = read_json(POLICY)
+        from checkout import device_policy
+        policy = device_policy()
         self.account_entry = None
         self.repository_binding = None
         if resolved:

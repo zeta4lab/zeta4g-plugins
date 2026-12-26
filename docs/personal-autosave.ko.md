@@ -2,7 +2,7 @@
 
 [English](personal-autosave.md) · [Codex](codex/README.ko.md) · [Claude Code](claude/README.ko.md)
 
-Pantry 0.3.0-beta.11에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
+Pantry 0.3.0-beta.12에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
 Claude Code가 같은 결정을 따릅니다. 현재 및 이후에 등록하는 개인 프로젝트 중
 쓰기 권한이 있는 곳에 적용됩니다. 기본값은 꺼짐입니다. 업그레이드만으로
 기존 경로별 승인이 계정 전체로 확대되지는 않습니다.
@@ -12,7 +12,7 @@ Claude Code가 같은 결정을 따릅니다. 현재 및 이후에 등록하는 
 1. 계정 자동 저장을 지원하는 Zeta4G 인증 서버와 MCP 서버를 사용하세요.
    각 기기에서 사용할 클라이언트에 Pantry를 설치하고 신뢰한 훅과 기존
    `my-zeta4g` 사용자 OAuth 로그인을 유지합니다. 계정은 같아도 클라이언트와
-   기기마다 별칭과 세션을 구분합니다.
+   기기마다 별칭과 세션을 구분합니다. 계정 폴더를 쓰면 별칭이 자동 생성됩니다.
 2. [개인 쓰기용 GitHub 저장소를 계정에 한 번 등록](account-repositories.ko.md)하거나
    각 클라이언트에서 경로를 직접 등록합니다. 직접 등록하는 경우 버전 2의
    `memory_scope=personal`, `mode=write`, `automatic_sessions=false`를 사용합니다.

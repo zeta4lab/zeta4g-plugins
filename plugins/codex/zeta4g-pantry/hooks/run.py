@@ -1,14 +1,10 @@
 """Entry point for all nine opt-in Codex command hooks."""
 import json
-import os
 from pathlib import Path
 import sys
 
 if __name__ == "__main__":
     event, = sys.argv[1:]
-    policy = Path.home() / ".config/zeta4g-pantry/policy.json"
-    if not os.path.lexists(policy):
-        sys.exit(0)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         from lifecycle import main

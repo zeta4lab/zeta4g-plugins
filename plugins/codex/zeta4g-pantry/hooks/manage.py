@@ -100,17 +100,15 @@ def setup(args):
 
 
 def configure_autosave(args):
-    if (args.enable or args.account) and not os.path.lexists(POLICY):
+    if args.enable and not os.path.lexists(POLICY):
         raise SystemExit("Register this checkout before configuring personal autosave.")
-    if args.account and enrollment.account_link(read_json(POLICY), args):
+    if args.account and enrollment.account_link(enrollment.policy(), args):
         return
     autosave.configure(binding(read_json(POLICY)) if args.enable or args.account else None, args)
 
 
 def doctor(args):
-    if not os.path.lexists(POLICY):
-        raise SystemExit("No Pantry policy. Use the setup skill for this checkout.")
-    policy = read_json(POLICY)
+    policy = enrollment.policy()
     if enrollment.diagnose(policy, args):
         return
     ctx = binding(policy)

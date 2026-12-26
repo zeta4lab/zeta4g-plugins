@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code `0.3.0-beta.11` · Codex `0.3.0-beta.11`**
+[한국어](README.ko.md) · **Claude Code `0.3.0-beta.12` · Codex `0.3.0-beta.12`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
@@ -28,13 +28,14 @@ run `python3 -B -m tests.paired_session`
 to race two disposable installations against one local HTTPS memory fixture.
 It uses scripted model replies and no real login.
 
-## One registration per personal repository
+## One account for personal folders and repositories
 
-On a compatible server, [link a GitHub repository to an existing personal
-project](docs/account-repositories.md) once in your account. Select trusted
-personal folders and GitHub owners once per client and device. Verified clones
-and linked worktrees in those folders can then use the same registration.
-Explicit local limits take precedence. Keep your existing OAuth login.
+[Approve a folder and GitHub owner](docs/account-repositories.md) once in
+your account. A rule like `~/github/example example` works under each
+device's home directory. Link each repository to an existing personal
+project once. Codex and Claude Code then check eligible clones and worktrees
+automatically. Keep one installed plugin, reviewed hooks and your existing
+OAuth and GitHub logins on each client. Explicit local limits take priority.
 
 ## Optional personal autosave
 

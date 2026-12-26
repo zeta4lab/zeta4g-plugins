@@ -20,7 +20,10 @@ def response(request, record, personal=None):
         if getattr(personal, "registered", False):
             for props in schemas.values():
                 props["repository_binding"] = {"type":"string"}
-            schemas["pantry_repository"] = {"repository":{"type":"string"}}
+            schemas["pantry_repository"] = {"repository": {"type": "string"}}
+            if getattr(personal, "workspace", False):
+                schemas["pantry_repository"]["workspace"] = {"type": "string"}
+                schemas["pantry_workspaces"] = {}
     method = request["method"]
     params = request.get("params", {})
     if method == "initialize":

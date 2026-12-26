@@ -33,7 +33,7 @@ reconciliation. An `autosave_request_id` belongs only to the outstanding
 readback in this thread. Never issue a new save or end a session on a status check.
 
 In an account-linked checkout use the helper supplied by the verified
-registration hook in the same active turn. Never initiate a repository
+registration hook in the same active turn. Never initiate a workspace or repository
 lookup for a status request or treat an earlier turn as authorized.
 
 ## Closing an ended manual session

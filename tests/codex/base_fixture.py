@@ -64,7 +64,7 @@ def memory_server(stdio=False, *, on_ready=None):
         raise RuntimeError("Install Zeta4G Base and its MCP bridge")
     with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
         root = Path(directory).resolve()
-        http, bolt, grpc, mcp = ports(4)
+        http_port, bolt, grpc, mcp = ports(4)
         env = dict(HOME=directory, ZETA4G_HOME=str(root / "home"),
                    ZETA4G_REGISTRATION_FILE=str(license_file), RUST_LOG="warn",
                    ZETA4G_RUNTIME_PROFILE="local-test", PATH="/usr/bin:/bin")
@@ -79,18 +79,18 @@ def memory_server(stdio=False, *, on_ready=None):
         for sub in ("data", "logs"):
             (root / sub).mkdir(mode=0o700)
         common = ["--profile", "local-test", "--no-auth"]
-        base = launch([server, *common, "--host", "127.0.0.1", "--http-port", http,
+        base = launch([server, *common, "--host", "127.0.0.1", "--http-port", http_port,
                        "--bolt-port", bolt, "--grpc-port", grpc, "--data-dir",
                        str(root / "data"), "--log-dir", str(root / "logs")])
-        wait_for(base, http, "/health", {})
-        args = [bridge, *common, "--server-url", f"http://127.0.0.1:{http}"]
+        wait_for(base, http_port, "/health", {})
+        args = [bridge, *common, "--server-url", f"http://127.0.0.1:{http_port}"]
         # Memory v2 requires administrator registration before --memory-init.
         # The only target here is a new no-auth Base on test loopback.
         schema = subprocess.check_output([*args, "--memory-schema"], env=env, cwd=root,
                                          stderr=subprocess.DEVNULL, timeout=10)
         if json.loads(schema).get("name") != "agent-memory":
             raise RuntimeError("Unexpected memory ontology")
-        client = http.client.HTTPConnection("127.0.0.1", int(http), timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", int(http_port), timeout=10)
         try:
             client.request("POST", "/api/ontology", schema, {"Content-Type": "application/json"})
             if client.getresponse().status not in (200, 201):
@@ -103,7 +103,7 @@ def memory_server(stdio=False, *, on_ready=None):
                                           role="write", projects=["alpha"])))
         policy.chmod(0o600)
         if on_ready:
-            on_ready(int(http))
+            on_ready(int(http_port))
         if stdio:
             yield dict(bridge=bridge, memory_policy=str(policy), url=args[-1]), "unused"
             return

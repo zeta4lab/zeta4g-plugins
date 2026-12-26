@@ -13,6 +13,7 @@ OWNER = re.compile("[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?")
 ORIGIN = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
                     r"([A-Za-z0-9-]{1,39})/([A-Za-z0-9_.-]{1,104})")
 PROFILE = "account_repositories"
+PAUSED = "paused_account_repositories"
 PROFILES = ("policy.json", "claude-policy.json")
 RUNTIME = POLICY.parent / "repository-sessions"
 
@@ -20,6 +21,12 @@ RUNTIME = POLICY.parent / "repository-sessions"
 def require(ok):
     if not ok:
         raise PermissionError
+
+
+def device_policy():
+    if os.path.lexists(POLICY):
+        return read_json(POLICY)
+    return {"version": 2, "repositories": {}}
 
 
 def fingerprint(value):
@@ -95,20 +102,25 @@ def origin(root, common, gitdir):
     return owner, name
 
 
-def constraints(root, primary, p, registering=False):
+def constraints(root, primary, p, registering=False, automatic=False):
     # An explicit limit, conflicting personal project, or ambiguous ancestor wins
     # even if the other client is still using a manual checkout policy.
     projects = set()
+    relative = Path.cwd().relative_to(root)
+    locations = {root / relative, primary / relative}
     for name in PROFILES:
         path = POLICY.with_name(name)
         if not os.path.lexists(path):
             continue
         current = read_json(path)
+        if automatic:
+            require(type(current.get("version")) is int and current["version"] == 2
+                    and "memory_scope" not in current)
         for value, entry in current["repositories"].items():
             registered = Path(value)
             require(registered.is_absolute() and ".." not in registered.parts)
             if registered not in (root, primary):
-                require(not root.is_relative_to(registered) and not primary.is_relative_to(registered))
+                require(not any(item.is_relative_to(registered) for item in locations))
                 continue
             require((registering or registered != root or name != POLICY.name)
                     and current["version"] == 2 and "memory_scope" not in current
@@ -121,9 +133,16 @@ def constraints(root, primary, p, registering=False):
             if name != POLICY.name:
                 require(entry["device"] != p["device"])
             projects.add(entry["project"])
+        if PAUSED in current:
+            require(PROFILE not in current and current.get("account_workspaces") is False)
+            current[PROFILE] = current[PAUSED]
         if PROFILE in current:
             other = profile(current)
-            require(not any(path.is_relative_to(x) for x in other["exclude"] for path in (root, primary)))
+            require(not any(item.is_relative_to(x) for x in other["exclude"] for item in locations))
+            if automatic:
+                require(p["owners"][0] in other["owners"])
+                for location in (root, primary):
+                    personal_path(location, other)
             if name != POLICY.name:
                 require(other["device"] != p["device"] and other["connection"]["url"] == p["connection"]["url"])
     skills = POLICY.with_name("skills.json")
@@ -155,10 +174,32 @@ def inspect(root, gitdir, policy, *, registering=False):
                     for name in (".mcp.json", f".{AGENT}/config.toml")))
     owner, name = origin(root, common, gitdir)
     require(owner in p["owners"])
-    project = constraints(root, primary, p, registering)
-    policy_file = trusted_file(POLICY).stat()
-    local = fingerprint([AGENT, str(root), str(primary), dirs, owner, name, p, project,
-                         policy_file.st_ino, policy_file.st_ctime_ns])
+    automatic = policy.get("_workspace", False)
+    if automatic:
+        for directory in {root, primary}:
+            for filename in ("settings.json", "settings.local.json"):
+                settings = directory / f".{AGENT}" / filename
+                if os.path.lexists(settings):
+                    require(trusted_file(settings, private=False).stat().st_size <= 1024 * 1024)
+                    local_settings = json.loads(settings.read_text())
+                    # Ordinary local tool permissions do not change the MCP source.
+                    require(isinstance(local_settings, dict)
+                            and not set(local_settings) - {"$schema", "permissions"}
+                            and isinstance(local_settings.get("permissions", {}), dict))
+    project = constraints(root, primary, p, registering, automatic)
+    key = [AGENT, str(root), str(primary), dirs, owner, name, p, project]
+    if automatic:
+        observed_files = []
+        for filename in (*PROFILES, "skills.json"):
+            file = POLICY.with_name(filename)
+            if os.path.lexists(file):
+                meta = trusted_file(file).stat()
+                observed_files.append((filename, meta.st_ino, meta.st_ctime_ns))
+        local = fingerprint([*key, observed_files])
+    else:
+        # Preserve the beta.11 manual profile and its installed offline checker.
+        meta = trusted_file(POLICY).stat()
+        local = fingerprint([*key, meta.st_ino, meta.st_ctime_ns])
     return dict(owner=owner, name=name, primary=primary, project=project, local=local)
 
 
@@ -173,13 +214,18 @@ def record_path(root, sid):
 
 
 def observed(root, gitdir, policy, sid):
+    import workspaces
     row = read_json(record_path(root, sid))
-    info = inspect(root, gitdir, policy)
-    require(row["version"] == 1 and row["agent"] == AGENT and row["session"] == sid
-            and row["local"] == info["local"] and HEX.fullmatch(row["repository"])
-            and row["phase"] in ("ready", "sent", "active"))
+    effective = workspaces.effective(root, gitdir, policy, row)
+    info = inspect(root, gitdir, effective)
+    require(type(row["version"]) is int and row["version"] == 1 and row["agent"] == AGENT
+            and row["session"] == sid and row["local"] == info["local"])
+    if row["phase"] in workspaces.PENDING:
+        require(row["automatic"] is True and all(k not in row for k in ("repository", "binding", "workspace")))
+        return row, info, effective
+    require(HEX.fullmatch(row["repository"]) and row["phase"] in ("ready", "sent", "active"))
     validate_anchor(root, row["anchor"])
     if row["phase"] == "active":
         require(HEX.fullmatch(row["binding"]) and NAME.fullmatch(row["project"])
                 and (not info["project"] or info["project"] == row["project"]))
-    return row, info
+    return row, info, effective

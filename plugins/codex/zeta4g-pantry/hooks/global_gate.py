@@ -77,21 +77,34 @@ def legacy_profile(p):
     return native
 
 
-def runtime(p, base):
+def runtime(p, base, automatic=False):
     """The native and global checker must agree before disclosing even a fingerprint."""
     require(config() == p["connection"] and base.parent == CODEX / "plugins/data/agent-plugins"
             and HEX.fullmatch(base.name))
-    receipt = read_json(SCRIPTS / ".repository-gate.json")
     native = legacy_profile(p)
+    require(native is None or native["plugin_data"] == base.name)
+    check_files(native, automatic)
+
+
+def check_files(native, automatic):
+    receipt_path = SCRIPTS / ".repository-gate.json"
+    if automatic and native is None and not os.path.lexists(receipt_path):
+        # A fresh installation can run the plugin without the optional global skill.
+        require(not os.path.lexists(SCRIPTS))
+        return "absent"
+    receipt = read_json(receipt_path)
     names = {"pantry.py", "global_gate.py", "checkout.py"}
+    if automatic or "workspaces.py" in receipt:
+        names.add("workspaces.py")
     if native is None:
         names.update(("state.py", "checkpoint.py"))
         require(receipt["pantry.py"] == digest(LAUNCHER))
     else:
-        require(native["plugin_data"] == base.name and receipt["pantry.py"] != digest(LAUNCHER))
+        require(receipt["pantry.py"] != digest(LAUNCHER))
     require(set(receipt) == names)
     for name in names:
         require(receipt[name] == digest(trusted_file(SCRIPTS / name).read_text()))
+    return "ready" if "workspaces.py" in receipt else "device-only"
 
 
 def observe(report, base, bucket, sid, binding=None, turn=None):
@@ -126,19 +139,13 @@ def observe(report, base, bucket, sid, binding=None, turn=None):
 def status(legacy=False):
     try:
         require(Path(__file__).resolve() == SCRIPTS / "global_gate.py")
-        if not os.path.lexists(POLICY):
-            return LOCAL
-        policy = read_json(POLICY)
-        if PROFILE not in policy:
-            return LOCAL
-        p = checkout.profile(policy)
+        policy = checkout.device_policy()
         sid = os.environ.get("CODEX_THREAD_ID", "")
         root, gitdir = repository(Path.cwd())
         if not root or not sid:
             return LOCAL
         require(ID.fullmatch(sid) and os.environ.get("CODEX_SESSION_ID", sid) == sid)
         connection = config()
-        require(connection == p["connection"])
         folder = CODEX / "plugins/data/agent-plugins"
         require(legacy == os.path.lexists(POLICY.with_name("skills.json")))
         entry = policy["repositories"].get(str(root))
@@ -146,14 +153,28 @@ def status(legacy=False):
         if entry is None:
             if not os.path.lexists(checkout.record_path(root, sid)):
                 return LOCAL
-            row, info = checkout.observed(root, gitdir, policy, sid)
-            base = Path(row["base"])
+            raw = read_json(checkout.record_path(root, sid))
+            if raw["phase"] == "blocked":
+                return LOCAL
+            base = Path(raw["base"])
             require(base.resolve() == base)
-            runtime(p, base)
+            automatic = PROFILE not in policy
+            # Verify the new helper before checkout.observed imports it.
+            initial = raw if automatic else checkout.profile(policy)
+            runtime(initial, base, automatic)
+            row, info, effective = checkout.observed(root, gitdir, policy, sid)
+            p = checkout.profile(effective)
+            require(row == raw and p["connection"] == connection)
             if row["phase"] != "active":
-                return dict(scope="discovery", project=None, policy="ok", server=SERVER,
-                            session_owner="plugin", mcp_checked_live=False,
-                            reason="account_repository_pending", repository=row["repository"])
+                report = dict(scope="workspace", project=None, policy="ok", server=SERVER,
+                              session_owner="plugin", mcp_checked_live=False, memory_scope="local",
+                              reason="account_workspace_pending")
+                if "repository" in row:
+                    report.update(scope="discovery", reason="account_repository_pending",
+                                  repository=row["repository"])
+                    if automatic:
+                        report["workspace"] = row["workspace"]
+                return report
             binding, turn = row["binding"], row["turn"]
             entry = dict(project=row["project"], device=p["device"], mode="write",
                          memory_scope="personal", label=row["project"])
@@ -161,8 +182,9 @@ def status(legacy=False):
                 entry["worktree_of"] = str(info["primary"])
         else:
             # A pre-existing global allowlist always owns its explicit paths.
-            if legacy or os.path.lexists(POLICY.with_name("skills.json")):
+            if legacy or PROFILE not in policy or os.path.lexists(POLICY.with_name("skills.json")):
                 return LOCAL
+            require(connection == checkout.profile(policy)["connection"])
             require(eligible(root, gitdir, entry) and entry.get("url") == connection["url"]
                     and entry.get("memory_scope") in ("personal", "shared")
                     and entry.get("mode") in ("read", "write") and entry.get("automatic_sessions") is False
@@ -186,6 +208,8 @@ def status(legacy=False):
                       policy="ok", registration="account" if binding else "checkout")
         if binding:
             report["repository_binding"] = binding
+            if automatic:
+                report["workspace"] = row["workspace"]
         return observe(report, base, bucket, sid, binding, turn)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError,
             subprocess.SubprocessError):
@@ -200,7 +224,7 @@ def install(*, preview):
     target = SCRIPTS / "pantry.py"
     backup = SCRIPTS / ".before-repositories"
     receipt = SCRIPTS / ".repository-gate.json"
-    files = {name: delegation.read(source / name) for name in ("checkout.py", "global_gate.py")}
+    files = {name: delegation.read(source / name) for name in ("checkout.py", "global_gate.py", "workspaces.py")}
     if os.path.lexists(SCRIPTS):
         require(SCRIPTS.resolve() == SCRIPTS and SCRIPTS.lstat().st_uid == os.getuid()
                 and stat.S_ISDIR(SCRIPTS.lstat().st_mode) and not SCRIPTS.lstat().st_mode & 0o077)

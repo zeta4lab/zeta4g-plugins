@@ -66,7 +66,9 @@ class Fixture(BaseHTTPRequestHandler):
             self.wfile.write(b'{"input_tokens":1}')
             return
         request = json.loads(payload)
-        route = b"pantry_repository once with repository=" if b"pantry_repository once with repository=" in payload else b"Let handoff alone clarify"
+        route = next((tag for tag in (b"pantry_workspaces once with no arguments",
+                                     b"pantry_repository once with repository=") if tag in payload),
+                     b"Let handoff alone clarify")
         primary = route in payload
         number = len(self.server.counts) if primary else 2
         if primary:

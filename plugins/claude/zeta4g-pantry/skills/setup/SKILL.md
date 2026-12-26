@@ -14,45 +14,64 @@ Never run setup from the checkout. Keep credentials, transcripts and
 user settings private. Never enable hooks, create sessions, register another
 checkout or change a connection as a side effect.
 
-## Account repository registration
+## Personal folders and repository registration
 
-Use this path when the owner wants personal GitHub repositories to follow
-their account. Keep ordinary checkout setup for local, shared, read-only or
-non-OAuth work. A global shortcut alone grants no workspace trust.
+Use the installed user plugin's absolute `hooks/manage.py` path for HELPER.
+Check the existing user-level `my-zeta4g` OAuth connection, a single active
+installation, approved hooks and a trusted GitHub CLI outside the project.
+Keep OAuth and existing local, shared, read-only and manual choices intact.
+Never infer personal use from a remote. Keep company, mixed and shared paths
+out of discovery.
 
-Use the absolute path of this installed user plugin's `hooks/manage.py` for
-HELPER. Check the existing user OAuth connection first. Preview one device
-profile per client. Choose a distinct device alias and a trusted GitHub CLI
-outside project control. The user selects personal-only parent folders and
-GitHub owners. Never infer trust from a remote, other registrations or a
-company folder. Repeat the folder and owner flags as needed. Use
-`--exclude-root ABSOLUTE_PATH` for subtrees that must remain outside discovery.
+For account-wide folders, show the settings link from an eligible checkout.
+The helper only reads local settings.
 
 ```sh
-python3 -I -B "HELPER" setup-global --personal-root "ABSOLUTE_PARENT" --github-owner "OWNER" --device "ALIAS" --gh "ABSOLUTE_GH"
+python3 -I -B "HELPER" autosave --account
 ```
 
-Explain the proposed private policy, global path checks and GitHub metadata
-lookup. Apply the reviewed settings with `--apply` only when authorized.
-Review changed hooks separately. Keep OAuth and existing explicit checkout
-choices intact. To stop future discovery here, preview `setup-global
---disable-repositories` before applying it.
+Have the owner verify the issuer, sign in and review **Personal folders and
+GitHub owners**. Each line pairs a parent folder under the user's home with
+a GitHub login, for example `~/github/example example`. Use
+`!~/github/example/private` to exclude an entire subtree. All devices use
+the same pairs. Explain that a matching development checkout sends its
+owner and repository name to GitHub for verification before registration is
+known. Only the owner can check the approval box and select **Save personal
+workspaces**. Saving replaces the list. **Clear personal workspaces** stops
+this route. A change affects the next check. Reopen the page to make any
+other change. Never submit a browser decision from a tool.
 
-Once per repository, from a verified checkout, use the following with the
-owner's exact existing personal project ID. This contacts GitHub and prints
-a registration line and a sign-in link. It does not register anything.
+Skip registration for existing links. For a new link, verify the requested
+existing personal project ID. Review the exact checkout and confirm the
+owner authorized a GitHub query for it before running this one-time preview.
 
 ```sh
-python3 -I -B "HELPER" repository --project "PROJECT"
+python3 -I -B "HELPER" repository --project "PROJECT" --verify-current
 ```
 
-Show the owner the verified identifiers and project privately. Only the owner
-may sign in, paste the line, confirm personal use and press **Register repository**.
-Removal is on the same page. Never submit an account decision from a tool.
-Automatic saving uses the independent account choice. Another machine only
-needs the device profile above, approved hooks and existing logins.
-Do not create a duplicate checkout entry after a successful registration.
+Show the verified registration line privately. The owner pastes it under
+**Personal repositories**, confirms personal use and selects **Register
+repository**. The folder list, repository links and autosave approval are
+independent. A fresh default profile needs no device folder list, alias or
+extra checkout entry. Use the same personal account on each client.
+Never copy credentials, sessions or device data.
 
+### Local limits and optional global link
+
+Keep explicit checkout registrations and configured device folders in force.
+A device profile uses its own approved parents and skips account folder
+discovery. Omit `--verify-current` when previewing its eligible repositories.
+Only for a requested device profile, preview `setup-global` with
+`--personal-root ABSOLUTE_PARENT --github-owner OWNER --device ALIAS --gh ABSOLUTE_GH`.
+Repeat the folder and owner flags as needed and supply all
+`--exclude-root ABSOLUTE_PATH` limits. Use a distinct device alias.
+
+To pause discovery on this client preview `setup-global --disable-repositories`.
+To restore it or refresh an older offline checker preview
+`setup-global --account-workspaces`. This can also link the global skill.
+Review the proposed device changes and repeat with `--apply` only when
+authorized. Review changed hooks separately. Preserve custom files and
+conflicting local limits. Never start discovery during setup.
 
 ## Register one checkout
 

@@ -67,7 +67,8 @@ def grants(ctx):
 
 
 def profile(ctx, name):
-    policy = read_json(POLICY.with_name(name))
+    from checkout import device_policy
+    policy = device_policy() if name == POLICY.name else read_json(POLICY.with_name(name))
     if getattr(ctx, "account_entry", None):
         if name != POLICY.name or str(ctx.root) in policy["repositories"]:
             raise PermissionError

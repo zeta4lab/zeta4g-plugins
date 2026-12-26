@@ -1,86 +1,119 @@
-# 개인 쓰기용 GitHub 저장소를 계정에 연결하기
+# 개인 폴더와 GitHub 저장소를 계정에 연결하기
 
 [English](account-repositories.md) · [Codex](codex/README.ko.md) · [Claude Code](claude/README.ko.md)
 
-Pantry 0.3.0-beta.11부터 같은 개인 계정으로 사용하는 GitHub 저장소를
-**저장소당 한 번** 등록할 수 있습니다. 다른 기기에서 폴더 이름이 달라도
-승인된 개인 작업 영역에 복제한 저장소와 연결된 Git worktree에 적용됩니다.
+Pantry `0.3.0-beta.12`부터 개인 폴더와 GitHub 소유자를 계정에서 한 번
+승인할 수 있습니다. 예를 들어 Linux의 `/home/alice/github/example`과
+macOS의 `/Users/alice/github/example`은 `~/github/example` 한 줄로
+처리됩니다. 다른 위치도 쓰면 그 상대 경로를 같은 계정 목록에 추가하세요.
 
-| 설정 | 주기 |
+| 어디에서 | 필요한 작업 |
 | --- | --- |
-| 플러그인 설치, 훅 검토, 로그인, 개인 폴더와 GitHub 소유자 선택 | 기기별로 각 앱에서 한 번. 설정이나 훅이 바뀌면 재검토 |
-| GitHub 저장소와 기존 개인 메모리 프로젝트 연결 | 개인 계정에서 저장소당 한 번 |
-| [개인 메모리 자동 저장](personal-autosave.ko.md) | 원할 때 계정에서 한 번. 기존 동의와 제외 목록 유지 |
+| 계정에서 한 번 | 개인 폴더와 GitHub 소유자 조합 승인 |
+| 계정에서 저장소별 한 번 | GitHub 저장소와 기존 개인 메모리 프로젝트 연결. 이전 등록도 유효 |
+| 계정에서 선택 | [개인 메모리 자동 저장](personal-autosave.ko.md) 승인 및 제외 목록 관리 |
+| 각 기기의 앱 | 플러그인 한 개 설치, 훅 검토, 같은 계정의 기존 `my-zeta4g` OAuth 로그인과 GitHub CLI 로그인 확인 |
 
-두 앱에서 각각 하나의 설치본과 사용자 범위의 기존 `my-zeta4g` OAuth
-연결을 사용하세요. 새 등록 기능을 지원하는 Zeta4G 인가 서버와 MCP가
-모두 필요합니다. 기존 1.4.0만으로는 동작하지 않습니다. 메모리 프로젝트는
-이미 존재하고 본인의 개인 쓰기 권한이 있어야 합니다.
+인가 서버와 MCP가 모두 `pantry_workspaces` 방식의 계정 규칙을 지원해야
+합니다. Zeta4G 1.5.0은 기기별 폴더 설정까지만 지원합니다. 기본 사용자
+프로필에서 Git, Python 3.11 이상과 [GitHub CLI](https://cli.github.com/manual/gh_api)를 사용하세요.
+새 기기에서는 폴더·소유자·기기 별칭을 입력하거나 설정 파일을 복사할 필요가
+없습니다. 플러그인은 앱별 별칭을 자동으로 만들고 기존에 고정된 별칭을 유지합니다.
 
-## 1. 각 기기의 개인 작업 영역 선택
+## 1. 계정에서 개인 폴더와 소유자 승인
 
-먼저 설치한 `setup` 스킬에 개인 작업 영역 연결 미리보기를 요청하세요.
-직접 실행하려면 `PANTRY`를 현재 앱에서 활성화한 사용자 설치본의 절대
-경로로 지정합니다. 저장소 안의 복사본을 실행하지 마세요. Git, Python 3.11
-이상과 github.com에 로그인한 신뢰 가능한 [GitHub CLI](https://cli.github.com/manual/gh_api)가 필요합니다.
-
-아래 예에서 폴더, 소유자, 별칭을 바꾸세요. 별칭은 기기와 앱마다 다르게
-정합니다. 기존 전역 경로 정책에 고정된 별칭은 그대로 사용하세요.
+설치한 `setup` 스킬에 개인 폴더 설정 링크를 요청하세요. 직접 실행하려면
+`PANTRY`를 해당 앱의 신뢰하는 사용자 설치본 절대 경로로 지정합니다.
+저장소에 들어 있는 스크립트를 설정 도구로 실행하지 마세요.
 
 ```sh
-python3 -I -B "$PANTRY/hooks/manage.py" setup-global \
-  --personal-root "$HOME/personal" --github-owner example \
-  --exclude-root "$HOME/personal/private" \
-  --device laptop-codex --gh "$(command -v gh)"
+python3 -I -B "$PANTRY/hooks/manage.py" autosave --account
 ```
 
-- 홈 안에서 본인만 관리하는 기존 상위 폴더를 선택하세요. 홈 전체, Git
-  저장소 자체, 회사·공유·혼합 경로는 제외하세요. 플러그인과 `gh`를 이
-  폴더 밖에 유지하세요. 필요한 폴더, 제외 경로, 소유자 옵션을 반복할 수
-  있습니다. 변경 시 유지할 목록 전체를 지정합니다.
-- 승인된 영역에서 개발 요청 시 등록 전이라도 소유자와 저장소 이름을
-  GitHub에 보냅니다. 조회하면 안 되는 하위 폴더는 미리 제외하세요.
-- 미리보기에서 OAuth 주소, 설치본, 개인 경로를 확인하고 같은 명령 끝에
-  `--apply`를 붙여 적용합니다. 기존 전역 연결을 유지하거나 한 번 연결합니다.
-  Codex는 전역 경로 검사기도 확인합니다. 기존 사용자 정의 검사기와 충돌하면
-  중단합니다. 앱을 다시 열고 변경된 훅을 따로 검토하세요.
+이 명령은 기존 연결의 설정 링크만 표시합니다. 브라우저에서 서비스와
+계정을 확인한 뒤 **Personal folders and GitHub owners**에 허용할 전체
+목록을 한 줄씩 입력하세요.
 
-## 2. 한 기기에서 저장소 등록
+```text
+~/github/example example
+~/src/notes notes-owner
+!~/github/example/private
+```
 
-신뢰하는 복제본에서 기존 개인 프로젝트의 정확한 ID를 지정합니다.
+- 한 줄은 폴더와 소유자 한 쌍입니다. 첫 번째 줄은 `example` 소유의
+  저장소만 허용합니다. `!`는 해당 하위 폴더와 그 아래 전체를 제외합니다.
+- 모든 기기에서 본인이 관리하는 개인 전용 상위 폴더만 지정하세요.
+  홈 전체, 회사·혼합·공유 경로, 저장소 자체는 제외하세요. 플러그인과
+  `gh`는 이 폴더 밖에 두세요.
+- 허용과 제외는 각각 최대 32개입니다. `~/` 뒤에 최대 12단계, 192자를
+  쓸 수 있습니다. 각 폴더 이름은 ASCII 영문 또는 숫자로 시작하며
+  영문·숫자·점·밑줄·하이픈을 합쳐 최대 64자입니다. 폴더 대소문자는
+  구분합니다. GitHub 소유자 이름은 소문자로 비교합니다.
+
+본인이 모든 기기에서의 사용에 체크하고 **Save personal workspaces**를
+누르세요. 기존 저장소 등록, 자동 저장 동의와 OAuth 연결은 유지됩니다.
+한 번에 한 양식만 제출할 수 있어 다른 설정은 화면을 새로 열어 변경하세요.
+
+## 2. 새 저장소만 등록
+
+이미 등록한 저장소는 이 단계를 건너뛰세요. 새 저장소를 등록할 때는 신뢰하는
+복제본의 `origin`을 먼저 확인하세요. 아래 명령은 해당 소유자와 저장소 이름을
+GitHub에 보내 숫자 ID와 공통 이력을 확인합니다. 프로젝트는 이미 있는
+개인 쓰기 프로젝트의 정확한 ID를 사용하세요.
 
 ```sh
-python3 -I -B "$PANTRY/hooks/manage.py" repository --project alpha
+python3 -I -B "$PANTRY/hooks/manage.py" repository --project alpha --verify-current
 ```
 
-이 명령은 GitHub의 소유자·저장소 숫자 ID와 공통 이력을 확인하고 등록할
-한 줄과 계정 설정 링크만 표시합니다. 본인이 직접 발급자와 계정을 확인하고
-로그인하세요. `github.com/소유자ID/저장소ID alpha` 형식의 줄을 붙여넣고
-개인 사용임을 확인한 다음 **Register repository**를 누르세요.
-최대 128개를 연결할 수 있습니다. 이미 같은 항목이 있으면 그대로 유지됩니다.
-다른 앱이나 기기에서 저장소별 `setup`을 반복할 필요가 없습니다.
+기기에서 직접 지정한 개인 폴더가 있다면 `--verify-current`는 생략합니다.
+명령은 등록할 한 줄과 링크만 표시합니다. 브라우저에서 본인이
+**Personal repositories**의 **Registration line**에
+`github.com/OWNER_ID/REPOSITORY_ID alpha` 형식의 결과를 붙여 넣고
+확인 후 **Register repository**를 누르세요. 최대 128개까지 등록할 수
+있습니다. 같은 내용으로 다시 등록해도 연결은 바뀌지 않습니다.
 
-## 3. 적용 확인과 해제
+## 3. 자동 연결 확인
 
-- `doctor --json`의 `configuration=workspace`, `registration=check-at-runtime`,
-  `memory_scope=local`은 오프라인 검사 결과입니다. 새 개발 요청에서만
-  GitHub를 확인하고 해당 숫자 쌍의 지문 하나를 계정에 조회합니다.
-  Codex 전역 검사기의 `scope=discovery`는 이 조회만 허용합니다.
-  대응하는 훅을 확인한 뒤 매 메모리 호출에 같은 등록 식별자를 붙입니다.
-  `memory_projects`에서 일치하는 개인 프로젝트 하나와 쓰기 권한을 확인해야
-  작업을 이어갑니다. 비어 있거나 확인에 실패하면 로컬에서만 진행합니다.
-- 단일 github.com `origin`의 HTTPS 또는 Git SSH 복제본을 지원합니다.
-  GitHub 기본 브랜치의 최근 커밋 100개와 로컬 HEAD 이력 최대 4,096개에
-  공통 커밋이 필요합니다. worktree와 주 저장소가 모두 승인된 위치에 있어야
-  합니다. 포크, 보관 저장소, 추가 원격, URL 재작성, 중첩 저장소, 오래되거나
-  얕아서 확인할 수 없는 복제본은 자동으로 연결하지 않습니다.
-- 명시적인 경로 정책은 유지됩니다. 기존 로컬 전용·읽기·공유 경로를 개인
-  쓰기로 승격하지 않습니다. 두 앱은 별도 세션을 쓰며 같은 개인 프로젝트에
-  같은 내용의 정규화된 요약을 동시에 자동 저장해도 서버 원본은 한 건입니다.
-  두 앱 모두 원본과 원래 세션을 다시 확인합니다.
-- 계정 설정에서 **Remove**를 누르면 다음 서버 확인부터 해당 연결을
-  거부합니다. 프로젝트나 소유자가 바뀌면 해제 후 다시 등록합니다. 기존
-  기록, 로그인, 별도로 승인한 명시적 경로는 그대로 유지됩니다.
-  이 앱에서 자동 연결만 끄려면 `setup-global --disable-repositories`를
-  미리 보고 `--apply`로 적용하세요. 자동 저장만 끄려면 계정 설정의
-  제외 목록 또는 해당 경로의 `autosave --disable`을 사용하세요.
+`doctor --json`은 로컬에서만 검사합니다. `workspace_policy=check-at-runtime`,
+`registration=check-at-runtime`, `memory_scope=local`은 개발 요청에서
+계정 확인을 기다리는 상태입니다. 일반 대화, 상태 확인, 로컬 전용 요청에는
+자동 조회가 없습니다.
+
+1. 개발 요청이 들어오면 먼저 기존 경로 제한을 확인합니다. 계정 규칙이
+   필요할 때만 `pantry_workspaces`를 빈 인자로 한 번 조회합니다. Codex
+   전역 검사기의 `scope=workspace`에서는 이 조회만 허용합니다.
+2. 훅에서 현재 경로와 소유자, 제외 목록을 대조합니다. 일치하면 등록 여부를
+   확인하기 전이라도 후보 소유자와 저장소 이름을 GitHub에 보냅니다.
+   `github.com`의 HTTPS 또는 SSH `origin` 한 개와 기본 브랜치의 최근
+   커밋 100개 중 하나가 포함된 로컬 HEAD 이력 4,096개를 확인합니다.
+   연결된 작업 트리와 원본 경로 모두 조건을 충족해야 합니다.
+3. `scope=discovery`에서 훅이 제시한 저장소와 폴더 규칙의 식별값으로
+   `pantry_repository`를 한 번 조회합니다. 현재 요청에 대응하는 응답만
+   적용합니다. 이후 매번 `repository_binding`을 포함하고 `memory_projects`로
+   해당 개인 프로젝트 한 개의 쓰기 권한을 확인합니다. 확인에 실패하거나
+   모호하면 로컬 작업만 유지합니다.
+4. 전역 스킬과 설치본은 같은 요청을 한 번만 처리합니다. 기기와 앱의 세션은
+   구분합니다. 자동 저장을 켠 경우 같은 개인 프로젝트의 정규화한 요약이
+   일치하면 원본 한 건과 최초 세션 연결을 재확인합니다.
+
+## 기존 설정과 해제
+
+- 직접 등록한 로컬·읽기 전용·공유 경로와 기기별 폴더 정책이 우선입니다.
+  기기 정책은 `workspace_policy=device`로 표시합니다. 기존 방식에서는
+  계정의 폴더 조회를 생략하고 해당 기기의 허용 범위만 사용합니다.
+- 플러그인만 쓰는 새 기기에는 전역 스킬이 필수가 아닙니다. 예전 Codex 전역
+  검사기를 갱신하거나 연결을 복구하려면 `setup-global --account-workspaces`로
+  미리 본 뒤 확인한 명령에 `--apply`를 붙이세요. 기존 정책과 사용자 정의
+  코드를 덮어쓰지 않습니다. Codex의 `doctor --json`에
+  `global_path_gate=review`가 표시되면 갱신이나 파일 확인이 필요합니다.
+  `absent`는 플러그인 단독 사용, `ready`는 새 검사기, `device-only`는
+  예전 기기 정책용 검사기를 뜻합니다. 별도 Claude 프로필은 직접 설정하세요.
+- 기기 전용 폴더를 지정하려면 이전처럼 `setup-global`에 `--personal-root`,
+  `--github-owner`, `--device`, `--gh`와 필요한 `--exclude-root`를 사용하세요.
+  이 앱에서 자동 연결을 일시 중지하려면 `setup-global --disable-repositories`를,
+  복구하려면 `setup-global --account-workspaces`를 미리 보고 `--apply`로 적용하세요.
+- 계정 전체에서는 **Clear personal workspaces**로 폴더를 해제하거나
+  **Remove**로 저장소 연결을 제거하세요. 다음 서버 검사부터 예전 연결값을
+  거부합니다. 소유권이나 프로젝트가 바뀌면 해제 후 다시 등록하세요. 별도로
+  승인한 기기 설정, 기존 기록과 로그인은 유지됩니다. 자동 저장만 중지하려면
+  계정의 제외 목록이나 해당 경로의 `autosave --disable`을 사용하세요.
