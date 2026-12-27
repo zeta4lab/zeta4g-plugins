@@ -28,10 +28,10 @@ class CodexDenials(Denials, unittest.TestCase):
     def connect(self, url):
         self.lab.config.write_text(f'[mcp_servers.my-zeta4g]\nurl="{url}"\n')
 
-    def prepare(self, mode="write"):
+    def prepare(self, mode="write", elsewhere=False):
         self.connect(URL)
         self.policy(memory_scope="personal", mode=mode)
-        self.lab.event("SessionStart", source="startup")
+        self.lab.event("SessionStart", source="startup", **(dict(cwd=self.lab.home) if elsewhere else {}))
         self.lab.begin()
 
     def state(self):

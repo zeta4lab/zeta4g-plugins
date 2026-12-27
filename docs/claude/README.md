@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.0-beta.13`** · Claude Code 2.1.357, Git and Python 3.11+.
+**Development preview `0.3.0-beta.14`** · Claude Code 2.1.357, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
 and link each repository to its project. New devices inherit those rules in

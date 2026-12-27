@@ -13,10 +13,10 @@ class ClaudeDenials(Denials, unittest.TestCase):
         self.lab = Lab()
         self.addCleanup(self.lab.close)
 
-    def prepare(self, mode="write"):
+    def prepare(self, mode="write", elsewhere=False):
         self.lab.oauth()
         self.lab.setup("personal", "--mode", mode)
-        self.lab.event("SessionStart", source="startup")
+        self.lab.event("SessionStart", source="startup", **(dict(cwd=self.lab.home) if elsewhere else {}))
         self.lab.submit()
         self.lab.begin()
 
