@@ -295,6 +295,8 @@ def checkpoint(ctx, d, data):
                 f"If the title is empty, suggest /rename [{ctx.label}] "
                 + data["title"]
             )
+            if d["title"].get("refused"):
+                alert = titles.REFUSED + " " + alert
             msg += " · " + alert
         if status == "protected":
             msg += " · Preserve the existing title."
