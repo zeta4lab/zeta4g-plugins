@@ -1,6 +1,6 @@
 # Zeta4G Pantry for Claude Code
 
-Development preview `0.3.0-beta.18`. Requires Git, Python 3.11+ and a current
+Version `0.3.0`. Requires Git, Python 3.11+ and a current
 Claude Code CLI. The native hook tests use Claude Code 2.1.357 on Linux.
 
 Install from the Zeta4G marketplace with `claude plugin install zeta4g-pantry@zeta4g --scope user`.

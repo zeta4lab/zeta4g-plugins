@@ -276,7 +276,7 @@ def prompt_key(prompt, recognized, continuing=False):
     head = prompt.strip().splitlines()[0][:480]
     if not recognized:
         # A short continuation needs prior work on this same thread, or a version target.
-        if (not (continuing or re.search(r"(?i)\b(?:beta\.|v)\d+", head))
+        if (not (continuing or re.search(r"(?i)\b(?:beta\.|v|\d+\.\d+\.)\d+", head))
                 or not re.search(r"(?i)(?:추천|제안|앞서|이어서|계속|그대로|그럼).{0,50}"
                                  r"(?:진행|개발|구현|적용)해\s*(?:줘|주세요|라)|"
                                  r"^(?:please )?(?:continue|implement) (?:the |your )?(?:plan|fix|recommendation)\b",
