@@ -38,6 +38,23 @@ class HookTests(unittest.TestCase):
         self.assertEqual((state["status"], state["outcome"]), ("ended", "complete"))
         self.assertNotIn("Fix the memory bug", json.dumps(state))
 
+    def test_refused_title_executable_names_the_fix(self):
+        lab = self.lab
+        codex = lab.home / "codex"
+        codex.write_text("#!/bin/sh\nexit 9\n")
+        for mode, refused in ((0o775, True), (0o755, False)):
+            with self.subTest(mode=oct(mode)):
+                codex.chmod(mode)
+                lab.configure(title_cli=str(codex))
+                lab.sid = str(uuid.uuid4())
+                lab.event("SessionStart", source="startup")
+                message = str(lab.begin())
+                self.assertIn("Title manual", message)
+                self.assertEqual("writable by group or others" in message, refused)
+                self.assertNotIn(str(codex), message)
+                doctor = lab.manage("doctor", success=not refused)
+                self.assertEqual("writable by group or others" in doctor, refused)
+
     def test_no_casual_stop_or_repeat(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")

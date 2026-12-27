@@ -1,0 +1,11 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "zeta4g-pantry",
+  "displayName": "Zeta4G Pantry",
+  "version": "0.3.0-beta.13",
+  "description": "Project checkpoints, scoped Zeta4G memory and verified handoffs for Antigravity CLI.",
+  "author": { "name": "zeta4lab" },
+  "logo": "assets/logo.svg",
+  "repository": "https://github.com/zeta4lab/zeta4g-plugins",
+  "license": "LicenseRef-Zeta4G-Workflow-1.0"
+}

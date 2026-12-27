@@ -1,0 +1,123 @@
+"""Preview and apply Antigravity checkout bindings without starting an MCP client."""
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connection
+import memory
+from state import AGY, Binding, MANUAL_SCOPES, POLICY, atomic, device_policy, lock, private_dir, repository, trusted_file
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def installed():
+    """Name the usual cause. A permissive umask leaves installed hooks group-writable."""
+    if ROOT != AGY / "plugins/zeta4g-pantry":
+        return "not-installed"
+    try:
+        for path in (ROOT / "plugin.json", ROOT / "hooks.json", *(ROOT / "hooks").iterdir()):
+            trusted_file(path, private=False)
+    except OSError:
+        return "writable-by-others"
+    return "ready"
+
+
+def check_installation():
+    state = installed()
+    if state == "not-installed":
+        raise SystemExit("Run the helper from the installed plugin, not from a checkout.")
+    if state != "ready":
+        raise SystemExit("Other users can change the installed hooks. Set umask 022, uninstall and install "
+                         "the plugin again from a source without group write access.")
+
+
+def binding(policy):
+    ctx = Binding(Path.cwd(), policy)
+    if not ctx.enabled:
+        raise SystemExit("No matching Git checkout. Check the root and worktree registration.")
+    if ctx.requires_mode and not connection.matches(ctx):
+        raise SystemExit("The user-level my-zeta4g configuration changed. Check the approved connection.")
+    return ctx
+
+
+def setup(args):
+    root, _ = repository(Path.cwd())
+    if not root:
+        raise SystemExit("Start in the Git checkout to register.")
+    entry = dict(label=args.label, project=args.project, device=args.device, mode=args.mode,
+                 memory_scope=args.memory_scope)
+    if args.worktree_of:
+        entry["worktree_of"] = str(Path(args.worktree_of).resolve(strict=True))
+    if args.memory_scope != "local":
+        try:
+            entry["connection"] = connection.configured(root, args.project, args.mode, Path.cwd())
+        except memory.ERRORS:
+            raise SystemExit("Check the user-level my-zeta4g definition, supported options and any workspace copy. "
+                             "Leave the existing sign-in in place.")
+    elif args.mode != "read":
+        raise SystemExit("Local checkpoints do not require write access.")
+
+    def proposal():
+        policy = device_policy()
+        if str(root) in policy["repositories"]:
+            raise SystemExit("Already registered. Run doctor or review the private policy.")
+        policy["repositories"][str(root)] = entry
+        binding(policy)
+        return policy
+
+    proposed = proposal()
+    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | manual sessions")
+    if not args.apply:
+        print("Preview only. Repeat with --apply after reviewing this checkout.")
+        return
+    check_installation()
+    with lock(private_dir(POLICY.parent)):
+        if proposal() != proposed:
+            raise SystemExit("Policy changed. Preview again.")
+        atomic(POLICY, proposed)
+    print("Added this checkout to Pantry for Antigravity. Review /hooks and start a new conversation.")
+
+
+def doctor(args):
+    ctx = binding(device_policy())
+    report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
+                  memory_scope=ctx.memory_scope, personal_autosave="unavailable", automatic_sessions=False,
+                  transport=ctx.connection["transport"] if ctx.requires_mode else "none",
+                  live_mcp="not_checked", installation=installed())
+    if ctx.requires_mode:
+        report["required_server_mode"] = ctx.memory_scope
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print(" | ".join(f"{key}={value}" for key, value in report.items()))
+        print("Check agy plugin list, /hooks and /mcp separately.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    register = commands.add_parser("setup", allow_abbrev=False)
+    register.add_argument("--label", required=True)
+    register.add_argument("--project", required=True)
+    register.add_argument("--device", required=True)
+    register.add_argument("--mode", choices=("read", "write"), default="read")
+    register.add_argument("--memory-scope", choices=MANUAL_SCOPES, default="local")
+    register.add_argument("--worktree-of")
+    register.add_argument("--apply", action="store_true")
+    register.set_defaults(run=setup)
+    check = commands.add_parser("doctor", allow_abbrev=False)
+    check.add_argument("--json", action="store_true")
+    check.set_defaults(run=doctor)
+    args = parser.parse_args()
+    os.umask(0o077)
+    try:
+        args.run(args)
+    except memory.ERRORS:
+        raise SystemExit("Invalid checkout, configuration or permissions. Review settings privately.")
+
+
+if __name__ == "__main__":
+    main()

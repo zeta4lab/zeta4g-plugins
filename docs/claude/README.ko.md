@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.0-beta.12`** · Claude Code 2.1.357, Git, Python 3.11 이상
+**개발판 `0.3.0-beta.13`** · Claude Code 2.1.357, Git, Python 3.11 이상
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하고
@@ -84,7 +84,8 @@ HTTPS `/oauth/mcp`에서 [Claude Code의 OAuth 옵션](https://code.claude.com/d
 기존 작업 정보를 전달하고 요청 훅이 `handoff`에 한 번만 위임합니다. `/pantry`를
 따로 실행할 필요가 없습니다. 같은 요청이 재전달되거나 대화를 압축·재개해도
 앞선 진행 기록을 재사용합니다. 새 요청마다 계정 모드와 프로젝트 권한을 다시
-확인합니다. 미확인 경로와 로컬 전용 경로에서는 메모리 호출을 차단합니다.
+확인합니다. 미확인 경로와 로컬 전용 경로에서는 메모리 호출을 차단하고
+[거절한 이유](../denial-reasons.ko.md)와 다음에 할 일을 알려 줍니다.
 자동 연결에서 계정 규칙 확인이 필요하면 먼저 빈 인자로 한 번 조회합니다.
 조건을 충족한 경우에만 GitHub와 저장소 등록을 한 번씩 확인합니다.
 

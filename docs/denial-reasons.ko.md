@@ -1,0 +1,34 @@
+# 메모리 호출이 거절된 이유 확인하기
+
+[English](denial-reasons.md) · [저장소 안내](../README.ko.md)
+
+Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다음에 할 일을
+함께 알려 줍니다. 허용하거나 거절하는 기준은 그대로입니다. 안내문은 고정된
+영어 문구이며 거절된 값, ID, 경로와 서버 응답을 옮겨 적지 않습니다.
+
+| 안내 내용 | 의미 | 다음에 할 일 |
+| --- | --- | --- |
+| Project access is unconfirmed | 사용자 요청마다 권한을 새로 확인해야 함 | 인자 없이 `memory_projects`, 이어서 `memory_context` 호출 |
+| Context is not confirmed | 프로젝트만 확인함 | 해당 프로젝트로 `memory_context` 호출 후 재시도 |
+| Pantry did not record this prompt | 다른 폴더에서 요청을 받았거나 훅이 요청을 놓침 | 저장소에 머문 상태에서 새 요청 보내기 |
+| Outside a Git checkout, not registered | 현재 작업 경로에 승인된 등록이 없음 | 저장소로 돌아가거나 doctor 실행 |
+| The content check rejected … | 표시된 필드가 표시된 규칙에 걸림 | 그 필드만 고쳐 쓰기. 권한 문제가 아님 |
+| `request_id`, start request, session | ID가 없거나 다른 입력에 재사용했거나 다른 대화의 것임 | status 체크포인트 확인. 시작 요청 ID는 직접 만들지 않기 |
+| Scope, project, arguments, agent, device | 등록 정보나 호출 형식과 다름 | 표시된 부분 고치기 |
+| An earlier save is unverified | 앞선 저장을 다시 읽어 확인하지 못함 | 먼저 `memory_get`으로 확인 |
+| Read-only, no confirmed write access | 작업 경로나 계정에 쓰기 권한이 없음 | 요약을 로컬에 남기기 |
+| Connection, policy, account mode, account lookup | 로컬 설정이나 계정 연결이 등록과 다름 | 로컬에서 작업하고 doctor 실행 |
+| Already sent, another hook | 같은 호출이 반복되었거나 동시에 처리 중임 | 결과 기다리기 |
+
+내용 검사는 형식, 길이, 줄바꿈, 주소, 경로, 인증 정보의 이름과 형태, IP 주소,
+긴 숫자, 인증 파일 이름, 끊김 없이 이어진 32자 이상의 문자열을 확인합니다.
+하이픈으로 이어진 긴 파일명도 마지막 규칙에 걸립니다. 파일명을 일반 문장으로
+풀어 쓰세요.
+
+다른 폴더에서 받은 요청은 나중에 등록되지 않습니다. 같은 차례에 저장소로
+돌아와도 메모리는 열리지 않습니다. 의도한 동작이며 저장소에서 새 요청을
+보내면 다시 사용할 수 있습니다.
+
+안내문에 없으면 같은 호출을 그대로 반복하거나 프로젝트를 바꾸거나 다시
+로그인하지 마세요. 훅 자체가 실패하면 Codex와 Claude Code는 각자의 규칙을
+따릅니다. Antigravity 패키지는 Python이나 훅이 고장 나면 거절로 응답합니다.

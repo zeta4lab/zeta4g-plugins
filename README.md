@@ -1,17 +1,19 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code `0.3.0-beta.12` · Codex `0.3.0-beta.12`**
+[한국어](README.ko.md) · **Claude Code · Codex · Antigravity CLI `0.3.0-beta.13`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
 
-Choose the package for the CLI you use. Each CLI installs
-`zeta4g-pantry@zeta4g` from its own marketplace at the repository root.
+Choose the package for the CLI you use. Codex and Claude Code install
+`zeta4g-pantry@zeta4g` from their own marketplace at the repository root.
+Antigravity CLI installs its package folder directly.
 
 | CLI | Install and configure | Package | Marketplace | Tests |
 | --- | --- | --- | --- | --- |
 | Codex | [Codex guide](docs/codex/README.md) | [plugins/codex](plugins/codex/zeta4g-pantry/) | [.agents/plugins](.agents/plugins/marketplace.json) | [tests/codex](tests/codex/) |
 | Claude Code | [Claude Code guide](docs/claude/README.md) | [plugins/claude](plugins/claude/zeta4g-pantry/) | [.claude-plugin](.claude-plugin/marketplace.json) | [tests/claude](tests/claude/) |
+| Antigravity CLI | [Antigravity guide](docs/agy/README.md) | [plugins/agy](plugins/agy/zeta4g-pantry/) | Folder install | [tests/agy](tests/agy/) |
 
 ## Try a disposable installation
 
@@ -21,6 +23,7 @@ the command for your host. Each test creates its own temporary profile.
 ```sh
 python3 -B -m tests.codex.install
 python3 -B -m tests.claude.install
+python3 -B -m tests.agy.install
 ```
 
 On Linux with both CLIs, OpenSSL and the system `bubblewrap` package,
@@ -51,14 +54,21 @@ return one original record. Shared writes still require individual approval.
 
 ## One workflow per request
 
-Both packages provide `setup`, `doctor`, `status` and `handoff`. Codex has
-nine native hooks and Claude Code has eight. The optional personal `pantry` shortcut delegates to the
+Every package provides setup, doctor, status and handoff skills. Codex has
+nine native hooks, Claude Code has eight and Antigravity CLI has four with
+manual memory only. The optional personal `pantry` shortcut delegates to the
 active host's handoff skill. That skill clarifies a development request once,
 including after a resume. A prompt-only request returns a draft.
 
 For manual setup, register each checkout in each CLI. Give each client its own
 device alias and session. A compatible plugin upgrade keeps the linked
 personal skill in place. Review changed hooks in the relevant CLI.
+
+## When a memory call is denied
+
+The hook names the [cause and the next step](docs/denial-reasons.md), such as a
+missing project check, a prompt received in another folder or the field that
+failed the content check. It never repeats the rejected text.
 
 ## Use and distribution
 

@@ -1,0 +1,42 @@
+Zeta4G Workflow License
+Version 1.0 — 2026-12-18
+
+1. Scope
+
+This license applies to the Zeta4G Workflow plugin and accompanying files
+distributed with these terms ("Software"), starting with 0.2.0-alpha.1.
+The copyright owners retain all rights except those expressly granted here.
+This license does not grant rights to the separately licensed Zeta4G server,
+trademarks or third-party components.
+
+2. Grant and conditions
+
+Subject to these terms, you may use, copy, inspect, modify and redistribute
+the Software and your modifications. Retain this license and all applicable
+copyright and attribution notices, mark modified files and pass on these
+conditions with redistributed copies. Distribution of copies for recipients
+to operate themselves is permitted.
+
+You may run the Software on your own devices or on remote infrastructure,
+including cloud infrastructure, under your control for your own personal use
+or your organization's internal use. Employees and contractors may operate
+it solely on your behalf for those purposes.
+
+Without separate written permission from the copyright owner, you may not
+provide the Software or its functionality to third parties as software as a
+service (SaaS), a hosted or managed service, or a cloud service, whether for
+a fee or free of charge. This restriction also applies when the service is
+delivered through an API, a plugin, or another interface.
+
+3. Earlier grants
+
+These terms do not revoke or limit licenses previously granted. The original
+0.1.0-alpha.1 files remain available under Apache-2.0 as set out in
+LICENSE-APACHE. Changes to those files and new files distributed under this
+license are subject to the terms above. Third-party terms remain in effect.
+
+4. Warranty and liability
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND. TO THE
+MAXIMUM EXTENT PERMITTED BY LAW, THE COPYRIGHT OWNERS AND CONTRIBUTORS
+ARE NOT LIABLE FOR DAMAGES ARISING FROM USE OF THE SOFTWARE.

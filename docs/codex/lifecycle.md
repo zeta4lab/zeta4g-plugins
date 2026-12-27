@@ -101,11 +101,15 @@ in one home. Shell commands and session closure remain outside this grant.
 The policy matches a canonical Git root. Linked worktrees require their own
 [explicit registration](connections.md#bind-a-checkout). With a policy in
 place, calls to the reserved `my-zeta4g` connection outside eligible roots
-are denied by the hook. Without a policy the hooks are inactive. Server
-permissions remain essential.
+are denied by the hook. Each denial [names its cause](../denial-reasons.md)
+and one next step without repeating the rejected value. Without a policy the
+hooks are inactive. Server permissions remain essential.
 
 Automatic titles are off by default. To opt in, set `title_cli` on the
 repository entry to the absolute path of your trusted Codex executable.
+Pantry refuses a file that group or others can write. A global npm install
+under `umask 002` creates such a file with any Codex version. The checkpoint
+and doctor then name the cause. Reinstall Codex with `umask 022`.
 Only a confirmed root thread in the same Codex home and working directory
 qualifies. Linux can use an owner-verified daemon socket. The stdio App
 Server also works without a daemon and is the path used on macOS.

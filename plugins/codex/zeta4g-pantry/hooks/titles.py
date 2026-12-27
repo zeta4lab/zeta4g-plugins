@@ -13,6 +13,10 @@ from transport import Unix, Stdio, RPCError
 ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, RPCError)
 
 
+REFUSED = ("The title_cli executable is missing, owned by another user or writable by group or others. "
+           "Reinstall Codex with umask 022 or choose a trusted executable.")
+
+
 def connect(mode, left, executable):
     # npm's Codex entry point uses /usr/bin/env node. Homebrew and CI
     # install node beside the CLI rather than in /usr/bin.
@@ -60,8 +64,9 @@ def manage(ctx, d, requested, pivot=False):
     try:
         executable = trusted_executable(ctx.codex, ctx.root, "codex")
     except ERRORS:
-        t["status"] = "manual"
+        t.update(status="manual", refused=True)
         return "manual"
+    t.pop("refused", None)
     deadline = time.monotonic() + 3.3
 
     def left():

@@ -13,6 +13,7 @@ import autosave
 import delegation
 import enrollment
 import memory
+import titles
 from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
 
@@ -31,7 +32,7 @@ def binding(policy):
         try:
             trusted_executable(ctx.codex, ctx.root, "codex")
         except memory.ERRORS:
-            raise SystemExit("Check title_cli or disable automatic titles.")
+            raise SystemExit(titles.REFUSED + " Or disable automatic titles.")
     if ctx.auto:
         for op in memory.automatic_tools(ctx.mode):
             if not memory.approved(server, op):

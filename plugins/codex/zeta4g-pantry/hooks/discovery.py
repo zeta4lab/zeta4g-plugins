@@ -8,6 +8,7 @@ import autosave
 import checkout
 from checkout import HEX, PROFILE, PROFILES, RUNTIME, fingerprint, require
 import delegation
+from denial import Refused
 import github
 import memory
 import titles
@@ -224,31 +225,40 @@ def route(ctx, ev, base):
             check_runtime(p, base, automatic)
             activation = False
             if name in EVENTS and ev.get("tool_name", "").startswith(NATIVE):
-                require(turn and row["turn"] == turn)
+                if not turn or row["turn"] != turn:
+                    raise Refused("turn")
                 if not PRIMARY:
                     source = ev.get("mcp_server") or {}
-                    require(source.get("name") == memory.SERVER and source.get("source") == "user")
+                    if source.get("name") != memory.SERVER or source.get("source") != "user":
+                        raise Refused("source")
                 op = ev["tool_name"][len(NATIVE[0]):]
                 if op in (LOOKUP, workspaces.TOOL):
-                    output = resolve(path, row, info, ev, name, op, root, gitdir, policy)
+                    try:
+                        output = resolve(path, row, info, ev, name, op, root, gitdir, policy)
+                    except memory.ERRORS:
+                        raise Refused("lookup") from None
                     if output is not None:
                         return output
                     activation = True
                 else:
-                    require(row["phase"] == "active" and op.startswith("memory_"))
+                    if row["phase"] != "active":
+                        raise Refused("lookup")
+                    if not op.startswith("memory_"):
+                        raise Refused("tool")
                     # Observe only the exact native request. Preserve the host's wire input.
                     args = dict(ev["tool_input"])
-                    require(args.pop("repository_binding") == row["binding"])
+                    if args.pop("repository_binding", None) != row["binding"]:
+                        raise Refused("binding")
                     ev = dict(ev, tool_input=args)
             if name in ("SessionEnd", "Interrupt"):
                 block(path, row)
             if row["phase"] != "active":
                 return None
             return entry(root, policy, p, info, row), row, ev, activation
-        except (subprocess.SubprocessError, SystemExit, *memory.ERRORS):
+        except (subprocess.SubprocessError, SystemExit, *memory.ERRORS) as exc:
             if name == "UserPromptSubmit":
                 return {} if automatic else {"systemMessage": BLOCKED}
-            raise PermissionError from None
+            raise (exc if isinstance(exc, Refused) else Refused("workspace")) from None
 
 
 def activate(ctx, d, row, clear_turn, begin, hint):

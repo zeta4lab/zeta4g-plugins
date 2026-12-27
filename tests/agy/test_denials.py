@@ -1,0 +1,111 @@
+"""Drive the installed Antigravity hook and check the reason shown for each denial."""
+import json
+import unittest
+import uuid
+
+from tests.denials import Denials
+from .lab import Lab, PACKAGE, ROOT, SERVER, write_json
+
+
+class AgyDenials(Denials, unittest.TestCase):
+    agent, device, package = "agy", "workstation", PACKAGE
+
+    def setUp(self):
+        self.lab = Lab()
+        self.addCleanup(self.lab.close)
+
+    def prepare(self, mode="write"):
+        self.lab.oauth()
+        self.lab.setup("personal", "--mode", mode)
+        self.lab.submit()
+        self.lab.begin()
+
+    def state(self):
+        return self.lab.state()
+
+    def reason(self, tool, args, **event):
+        output = self.lab.event("PreToolUse", **self.lab.memory(tool, args, **event))
+        self.assertEqual(output["decision"], "deny", tool)
+        return output["reason"]
+
+    def call(self, tool, args, value):
+        event = self.lab.memory(tool, args)
+        self.assertEqual(self.lab.event("PreToolUse", **event), {"decision": "allow"}, tool)
+        self.lab.event("PostToolUse", **event, result=json.dumps(value), error="")
+        return self.lab.invoke(1)
+
+    def new_prompt(self):
+        self.lab.submit("Fix the search tests " + uuid.uuid4().hex[:4])
+
+    def away(self):
+        # Repeat the same words. The recorded text alone must not revive a grant.
+        self.assertFalse(self.lab.submit(cwd=self.lab.home))
+
+    def change_connection(self):
+        self.lab.oauth("https://changed.example.invalid/oauth/mcp")
+
+    def local(self):
+        self.lab.policy.unlink()
+        self.lab.setup("local")
+        self.new_prompt()
+
+    def test_source_subagent_registration_and_repeated_call(self):
+        self.expect("not registered for memory", "memory_projects", {})
+        self.prepare()
+        self.expect("approved user-level", "memory_projects", {}, server="my_zeta4g")
+        self.expect("approved user-level", "memory_projects", {}, server="My-Zeta4G")
+        self.expect("Only the main conversation", "memory_projects", {}, rootConversationId=str(uuid.uuid4()))
+        self.expect("did not record this prompt", "memory_projects", {}, lastUserInput="Another prompt")
+        self.expect("did not record this prompt", "memory_projects", {}, stepIdx=0)
+        self.expect("does not permit this memory operation", None, {})
+        event = self.lab.memory("memory_projects", {})
+        self.lab.event("PreToolUse", **event)
+        again = self.lab.event("PreToolUse", **event)
+        self.assertIn("already sent", again["reason"])
+        write_json(self.lab.policy, {"version": 2})
+        self.expect("private policy", "memory_projects", {})
+
+    def test_workspace_connection_and_disabled_server(self):
+        self.prepare()
+        local = self.lab.repo / ".agents/mcp_config.json"
+        for name in (SERVER, "my_zeta4g"):
+            write_json(local, {"mcpServers": {name: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
+            self.expect("no longer matches", "memory_projects", {})
+        write_json(local, {"mcpServers": {"another": {}}})
+        self.access()
+        self.lab.oauth(disabled=True)
+        self.expect("no longer matches", "memory_projects", {})
+
+    def test_broken_runtime_or_input_never_permits_a_memory_call(self):
+        self.prepare()
+        lab, event = self.lab, self.lab.memory("memory_projects", {})
+        other = lab.memory("lookup", {}, server="another")
+        path = lab.home / "bin"
+        path.mkdir()
+        for name in ("sh", "cat"):
+            (path / name).symlink_to("/bin/" + name)
+        env = dict(lab.env, PATH=str(path))
+        self.assertIn("could not run", lab.event("PreToolUse", env=env, **event)["reason"])
+        self.assertEqual(lab.event("PreToolUse", env=env, **other), {})
+        self.assertEqual(lab.event("PreInvocation", env=env), {})
+        self.assertEqual(lab.event("PreToolUse", conversationId="bad", rootConversationId="bad",
+                                   **event)["decision"], "deny")
+        self.assertEqual(lab.event("PreToolUse", toolCall=dict(name="call_mcp_tool"))["decision"], "deny")
+        (lab.plugin / "hooks/memory.py").write_text("while True: pass")
+        self.assertIn("could not run", lab.event("PreToolUse", **event)["reason"])
+        (lab.plugin / "hooks/memory.py").write_text("broken(")
+        self.assertIn("could not run", lab.event("PreToolUse", **event)["reason"])
+
+    def test_other_servers_keep_host_permissions_and_eager_names_are_checked(self):
+        self.prepare()
+        self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory("lookup", {}, server="another")), {})
+        eager = self.lab.tool("mcp_my-zeta4g_memory_context", dict(project="alpha", shared=False, toolSummary="Read"))
+        self.assertIn("Call memory_projects", self.lab.event("PreToolUse", **eager)["reason"])
+        self.access()
+        eager["toolCall"]["id"] = str(uuid.uuid4())
+        self.assertEqual(self.lab.event("PreToolUse", **eager), {"decision": "allow"})
+
+    def test_shared_reason_module(self):
+        for host in ("claude", "codex"):
+            self.assertEqual((PACKAGE / "hooks/denial.py").read_bytes(),
+                             (ROOT / f"plugins/{host}/zeta4g-pantry/hooks/denial.py").read_bytes())

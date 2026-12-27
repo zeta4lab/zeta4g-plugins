@@ -16,11 +16,14 @@ MAX_ARGUMENT = 6400
 MAX_TITLE = 54
 MEM_ID = re.compile(r"mem-[0-9a-f]{32}")
 SESSION = re.compile(r"ses-[0-9a-f]{32}")
+# Named groups only tell the author which kind of rule matched.
 BAD = re.compile(
-    r"(?i)(?:@|://|~[/\\]|/home/|/Users/|[A-Z]:\\|\.\.[/\\]|\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:= ]|"
-    r"(?:암호|비밀번호|비밀키|인증키|토큰|주민번호|연락처|이메일|전화번호|성명)\s*[:=]|(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[bpar]-|eyJ)[\w.-]{7,}|"
-    r"[a-z0-9_+=-]{32,}|\b(?:\d{1,3}\.){3}\d{1,3}\b|(?:\d[ .()\-]?){9,}|-----BEGIN|\b(?:token|pwd|key|auth)\s*[:=]|"
-    r"(?:^|/)(?:\.env(?:\.|$)|\.ssh/|\.aws/|id_(?:rsa|ed25519)|credentials|auth\.json)|\.(?:pem|key|p12|pfx|kdbx)(?:$|\s))"
+    r"(?i)(?:(?P<address>@|://)|(?P<path>~[/\\]|/home/|/Users/|[A-Z]:\\|\.\.[/\\])|"
+    r"(?P<label>\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:= ]|"
+    r"(?:암호|비밀번호|비밀키|인증키|토큰|주민번호|연락처|이메일|전화번호|성명)\s*[:=]|\b(?:token|pwd|key|auth)\s*[:=])|"
+    r"(?P<credential>(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[bpar]-|eyJ)[\w.-]{7,}|-----BEGIN)|"
+    r"(?P<identifier>[a-z0-9_+=-]{32,})|(?P<network>\b(?:\d{1,3}\.){3}\d{1,3}\b)|(?P<number>(?:\d[ .()\-]?){9,})|"
+    r"(?P<keyfile>(?:^|/)(?:\.env(?:\.|$)|\.ssh/|\.aws/|id_(?:rsa|ed25519)|credentials|auth\.json)|\.(?:pem|key|p12|pfx|kdbx)(?:$|\s)))"
 )
 KEYS = {
     "goal": 220,
@@ -40,11 +43,25 @@ class CheckpointError(ValueError):
     """Safe to display. Include only fixed guidance and known schema field names."""
 
 
+class TextError(ValueError):
+    """Name the kind of rule that failed. Never include the text."""
+
+    def __init__(self, rule):
+        super().__init__()
+        self.rule = rule
+
+
 def clean(value, limit):
-    if not isinstance(value, str) or value != value.strip() or not 1 <= len(value) <= limit:
-        raise ValueError
-    if BAD.search(value) or any(unicodedata.category(c)[0] == "C" for c in value):
-        raise ValueError
+    if not isinstance(value, str):
+        raise TextError("format")
+    if not 1 <= len(value) <= limit:
+        raise TextError("length")
+    if value != value.strip():
+        raise TextError("format")
+    if found := BAD.search(value):
+        raise TextError(found.lastgroup)
+    if any(unicodedata.category(c)[0] == "C" for c in value):
+        raise TextError("control")
     return value
 
 

@@ -1,0 +1,100 @@
+# Zeta4G Pantry · Antigravity CLI
+
+[한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
+
+**Development preview `0.3.0-beta.13`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
+with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
+do not run here. Do not convert the Claude package with `agy plugin import`.
+
+## Install from this checkout
+
+There is no documented custom marketplace for this CLI. Install the folder.
+The CLI keeps source file modes, so use `umask 022` before cloning and
+installing. The plugin refuses files that other local users can change.
+
+```sh
+umask 022
+agy plugin validate plugins/agy/zeta4g-pantry --strict
+agy plugin install plugins/agy/zeta4g-pantry
+agy plugin list
+```
+
+The files are copied to `~/.gemini/config/plugins/zeta4g-pantry`. Review the
+four hook events in `/hooks` and open a new conversation. No MCP server is
+installed.
+
+## Bind one checkout
+
+Ask `/zeta4g-setup` for a preview from the target Git checkout. The
+equivalent command shows a local-only registration.
+
+```sh
+PANTRY="$HOME/.gemini/config/plugins/zeta4g-pantry"
+python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --device agy-workstation --memory-scope local
+python3 -I -B "$PANTRY/hooks/manage.py" doctor
+```
+
+Repeat with `--apply` after review. The policy is
+`~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay in
+`agy-sessions` beside it. A linked worktree needs its own registration with
+`--worktree-of`.
+
+For remote memory keep your existing user-level `my-zeta4g` entry in
+`~/.gemini/config/mcp_config.json` and its sign-in. Check it in `/mcp`, then
+use `--memory-scope personal` or an approved `shared` scope. The default mode
+is read-only. Pantry accepts an HTTPS `/oauth/mcp` address or a private local
+`zeta4g-mcp` bridge whose policy names `agent=agy`. It refuses a `my-zeta4g`
+entry in a workspace `.agents/mcp_config.json`.
+
+## Use it
+
+| Skill | Use |
+| --- | --- |
+| `/zeta4g-setup` | Preview or apply a registration |
+| `/zeta4g-doctor` | Check the installation and binding offline |
+| `/zeta4g-status` | Inspect checkpoints and pending saves |
+| `/zeta4g-handoff` | Clarify a request once and verify a handoff |
+
+Each user prompt needs `memory_projects` and `memory_context` before other
+memory calls. A denial [names its cause](../denial-reasons.md). Every save needs
+your approval of the exact content.
+
+## Limits of this host
+
+- The host has no prompt-submit event. Pantry records a prompt at its first
+  model invocation. The host sends no turn ID, so Pantry matches the prompt
+  text and step number. If you send the same text twice and the hook misses the
+  second one, the checks from the first still apply.
+- The host permits a tool call when a hook crashes or exceeds its 10 second
+  limit. The hook command stops after 7 seconds and turns a failure into a
+  denial. A host that skips hooks entirely is outside this protection. Keep
+  server permissions narrow.
+- Results of a memory call reach the model as a hook message on its next step.
+- The host reports no session end. Close memory sessions manually.
+- Personal autosave, account folders and repositories, managed titles and the
+  global `pantry` shortcut are not available. The server's account features
+  recognize Codex and Claude Code only.
+
+## Update and remove
+
+Run the install command again from the newer checkout and review the hooks.
+Use `agy plugin uninstall zeta4g-pantry` to remove it. The policy and
+checkpoints remain until you delete them. Resolve pending saves first.
+
+## Verify in disposable profiles
+
+```sh
+umask 022
+python3 -B -m unittest discover -s tests/agy -t . -v
+python3 -B -m tests.agy.install
+python3 -B -m tests.agy.session
+```
+
+The last two need `agy`. The session test drives the real CLI against a
+scripted loopback model and a synthetic stdio memory peer. It saves one record,
+reads it back by its original ID and completes a handoff. It uses no account
+and skips the browser sign-in. A production OAuth connection with this client,
+including a readback by another client, is not verified yet. CI runs the first command only.
+See the [hook reference](https://antigravity.google/docs/hooks) and
+[MCP guide](https://antigravity.google/docs/mcp) for host behavior.

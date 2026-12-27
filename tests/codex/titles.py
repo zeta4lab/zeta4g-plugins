@@ -1,5 +1,8 @@
 """Exercise real App Server title ownership in a throwaway Codex home."""
 
+import os
+from pathlib import Path
+import shlex
 import shutil
 import sys
 import unittest
@@ -14,7 +17,14 @@ class TitleTests(unittest.TestCase):
     def test_only_owned_title_changes(self):
         lab = Lab()
         self.addCleanup(lab.close)
-        codex = shutil.which("codex")
+        # A global npm install can be group-writable, which the hook refuses.
+        # Test titles through a private launcher. test_hooks covers the refusal.
+        target = shutil.which("codex")
+        path = os.pathsep.join((str(Path(target).parent), os.environ["PATH"]))
+        launcher = lab.home / "codex"
+        launcher.write_text(f"#!/bin/sh\nPATH={shlex.quote(path)}\nexport PATH\nexec {shlex.quote(target)} \"$@\"\n")
+        launcher.chmod(0o700)
+        codex = str(launcher)
         lab.configure(title_cli=codex)
         # This exercises owned titles, not marketplace sync. The installation
         # test still runs real marketplace discovery in its separate profile.

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from state import (AGENT, CODEX, ENV, HOME, ID, atomic, digest, lock, read_json,
                    start_key, subject_hash, trusted_executable, trusted_file)
 import account
+import denial
 from checkpoint import MEM_ID, SESSION, clean
 from transport import RPCError, Stdio, VERSION
 
@@ -341,34 +342,34 @@ def confirm_closure(ctx, d):
     d.pop("selected_close")
 
 
-def valid_read(tool, args, shared=False):
+def read_refusal(tool, args, shared=False):
+    """Return a fixed reason key, or None for valid read arguments."""
     if set(args) - READ_ARGS[tool]:
-        return False
+        return "arguments"
     if tool == "memory_by_pr":
         number = args.get("pr_number")
-        if (type(number) is not int or not 1 <= number <= (1 << 53) - 1
-                or args.get("shared_only") is not shared):
-            return False
+        if type(number) is not int or not 1 <= number <= (1 << 53) - 1:
+            return "arguments"
+        if args.get("shared_only") is not shared:
+            return "scope"
     if tool == "memory_get" and not MEM_ID.fullmatch(args.get("id", "")):
-        return False
+        return "arguments"
     if "session_id" in args and not SESSION.fullmatch(args["session_id"]):
-        return False
+        return "arguments"
     if "type" in args and args["type"] not in TYPES:
-        return False
+        return "arguments"
     if "include_history" in args and type(args["include_history"]) is not bool:
-        return False
+        return "arguments"
     for name, low, high in (("limit", 1, 50), ("budget", 256, 65536), ("history", 1, 20)):
         if name in args and (type(args[name]) is not int or not low <= args[name] <= high):
-            return False
-    try:
-        if tool == "memory_search":
-            clean(args.get("query"), 256)
-        for name in ("agent", "topic"):
-            if name in args:
-                clean(args[name], 128)
-    except (ValueError, TypeError):
-        return False
-    return True
+            return "arguments"
+    fields = [("query", 256)] if tool == "memory_search" else []
+    for name, limit in fields + [(name, 128) for name in ("agent", "topic") if name in args]:
+        try:
+            clean(args.get(name), limit)
+        except (ValueError, TypeError) as exc:
+            return denial.text(name, exc)
+    return None
 
 
 def reset_access(mem):
@@ -421,115 +422,148 @@ def remember_candidates(ctx, mem, obj):
     mem["candidates"] = candidates[-100:]
 
 
-def scoped_read(ctx, d, tool, args):
+def scoped_refusal(ctx, d, tool, args):
     mem = d["memory"]
     shared = ctx.memory_scope == "shared"
-    if not mem.get("access") or not valid_read(tool, args, shared=shared):
-        return False
+    if not mem.get("access"):
+        return "projects"
+    if reason := read_refusal(tool, args, shared=shared):
+        return reason
     if tool == "memory_get":
         project, mid = args.get("project"), args["id"]
-        if ("history" in args or not isinstance(project, str) or (not shared and project != ctx.project)
+        if "history" in args:
+            return "arguments"
+        if (not isinstance(project, str) or (not shared and project != ctx.project)
                 or digest(project) not in mem.get("origins", [])
                 or (ctx.bridge and project not in read_json(Path(ctx.policy))["projects"])):
-            return False
+            return "project"
         pending = d.get("pending_save", {})
-        return ((project == ctx.project and pending.get("id") == mid)
-                or candidate_key(project, mid) in mem.get("candidates", []))
+        if ((project == ctx.project and pending.get("id") == mid)
+                or candidate_key(project, mid) in mem.get("candidates", [])):
+            return None
+        return "candidate"
     if args.get("project") != ctx.project:
-        return False
+        return "project"
     if tool == "memory_by_pr":
-        return True  # valid_read requires the matching explicit shared_only flag.
-    return (tool in ("memory_context", "memory_search") and args.get("shared") is shared
-            and "session_id" not in args and args.get("include_history", False) is False)
+        return None  # read_refusal requires the matching explicit shared_only flag.
+    if tool not in ("memory_context", "memory_search"):
+        return "tool"
+    if args.get("shared") is not shared:
+        return "scope"
+    return "arguments" if "session_id" in args or args.get("include_history", False) is not False else None
 
 
-def allowed(ctx, d, tool, args):
-    if (not ctx.project or ctx.memory_scope == "local" or not isinstance(args, dict)
-            or (tool not in READ_ARGS and tool not in WRITE)):
-        return False
-    _, url = connection(ctx)
+def access_refusal(mem):
+    """Point to the next step for a manual grant that cannot write yet."""
+    if not mem.get("access"):
+        return "projects"
+    health = mem.get("health")
+    if health not in ("read", "ready"):
+        return {"manual": "context", "closed": "closed", "unverified": "unverified"}.get(health, "projects")
+    return None if mem.get("project_write") is True else "role"
+
+
+def refusal(ctx, d, tool, args):
+    """Return a fixed reason key, or None to permit the call. This is the only decision."""
+    if not ctx.project or ctx.memory_scope == "local":
+        return "local"
+    if not isinstance(args, dict):
+        return "arguments"
+    if tool not in READ_ARGS and tool not in WRITE:
+        return "tool"
+    try:
+        _, url = connection(ctx)
+    except ERRORS:
+        raise denial.Refused("connection") from None
     if tool == "memory_projects":
-        return not args
+        return "arguments" if args else None
     if "autosave_request_id" in args and (
             tool != "memory_get" or ctx.memory_scope != "personal" or not ctx.requires_mode
             or not args["autosave_request_id"] or args["autosave_request_id"] != account.recovery_request(d)):
-        return False
+        return "autosave"
+    mem = d["memory"]
     # Older clients cached project access without verifying the account mode.
     if ctx.requires_mode:
-        if d["memory"].get("server_mode") != ctx.memory_scope:
-            return False
+        if mem.get("server_mode") != ctx.memory_scope:
+            return "mode" if mem.get("server_mode") else "projects"
         if tool in READ_ARGS:
-            return scoped_read(ctx, d, tool, args)
-    if args.get("project") != ctx.project or args.get("shared", False) is not False:
-        return False
+            return scoped_refusal(ctx, d, tool, args)
+    if args.get("project") != ctx.project:
+        return "project"
+    if args.get("shared", False) is not False:
+        return "scope"
     if tool in READ_ARGS:
-        return valid_read(tool, args)
+        return read_refusal(tool, args)
     if ctx.mode != "write":
-        return False
+        return "readonly"
     if args.get("agent") != AGENT or args.get("device", ctx.device) != ctx.device:
-        return False
-    mem = d["memory"]
+        return "identity"
     if ctx.requires_mode:
-        if (not mem.get("access") or mem.get("health") not in ("read", "ready")
-                or mem.get("project_write") is not True):
-            return False
+        if reason := access_refusal(mem):
+            return reason
     elif url.path == "/oauth/mcp" and mem.get("oauth_write") is not True and tool != "memory_session_end":
-        return False
+        return "role" if mem.get("access") else "projects"
     if tool == "memory_session_end":
+        fields = {"project", "agent", "session_id", "summary"}
         selected = d.get("selected_close")
         if selected and not ctx.auto:
-            return (args.get("session_id") == selected["session_id"]
-                    and args.get("summary") == selected["summary"]
-                    and set(args) == {"project", "agent", "session_id", "summary"})
-        return (
-            bool(mem.get("id"))
-            and args.get("session_id") == mem.get("id")
-            and args.get("summary") in PUBLIC_SUMMARY.values()
-            and not set(args) - {"project", "agent", "session_id", "summary"}
-        )
+            return None if (args.get("session_id") == selected["session_id"]
+                            and args.get("summary") == selected["summary"] and set(args) == fields) else "close"
+        if not mem.get("id") or args.get("session_id") != mem.get("id"):
+            return "session"
+        if args.get("summary") not in PUBLIC_SUMMARY.values():
+            return "close"
+        return "arguments" if set(args) - fields else None
     if ctx.requires_mode and args.get("device") != ctx.device:
-        return False
+        return "identity"
     if not re.fullmatch("[a-zA-Z0-9._-]{1,120}", args.get("request_id", "")):
-        return False
+        return "request"
     if tool == "memory_session_start":
-        return (
-            not mem.get("id")
-            and bool(mem.get("access")) and mem.get("health") == "read"
-            and args.get("request_id") == mem.get("request", "zp-" + ctx.sid)
-            and not set(args) - {"project", "agent", "request_id", "device"}
-        )
+        if mem.get("id"):
+            return "started"
+        if not mem.get("access"):
+            return "projects"
+        if mem.get("health") != "read":
+            return access_refusal(mem) or "context"
+        if args.get("request_id") != mem.get("request", "zp-" + ctx.sid):
+            return "start"
+        return "arguments" if set(args) - {"project", "agent", "request_id", "device"} else None
     if tool == "memory_save":
         if "importance" in args and (type(args["importance"]) is not int
                                      or not 1 <= args["importance"] <= 5):
-            return False
+            return "arguments"
         if (set(args) - {"agent", "device", "request_id", "type", "project", "scope",
                          "session_id", "title", "content", "importance", "autosave_revision", "start_request_id"}
-                or not args.get("content") or not args.get("title") or mem.get("closed")):
-            return False
-        if (
-            not account.valid_input(d, args)
-            or args.get("scope") != ctx.memory_scope
-            or args.get("refs")
-            or args.get("topic")
-            or args.get("type") not in TYPES
-        ):
-            return False
+                or not args.get("content") or not args.get("title")):
+            return "arguments"
+        if mem.get("closed"):
+            return "closed"
+        if args.get("scope") != ctx.memory_scope:
+            return "scope"
+        if not account.valid_input(d, args):
+            return "autosave" if "autosave_revision" in args or "start_request_id" in args else "session"
+        if args.get("type") not in TYPES:
+            return "arguments"
         current = receipt(args)
         prior = mem.get("last_save", {})
         if prior.get("key") == current["key"] and prior.get("input") != current["input"]:
-            return False
+            return "request"
         if prior.get("fingerprint") == current["fingerprint"] and prior.get("key") != current["key"]:
-            return False
+            return "duplicate"
         pending = d.get("pending_save")
         if pending and pending["input"] != current["input"]:
-            return False
-    try:
-        for k, limit in [("title", 150), ("content", 3000)]:
-            if k in args:
-                clean(args[k], limit)
-        return True
-    except (ValueError, TypeError):
-        return False
+            return "pending"
+    for name, limit in (("title", 150), ("content", 3000)):
+        if name in args:
+            try:
+                clean(args[name], limit)
+            except (ValueError, TypeError) as exc:
+                return denial.text(name, exc)
+    return None
+
+
+def allowed(ctx, d, tool, args):
+    return refusal(ctx, d, tool, args) is None
 
 
 def observe_projects(ctx, d, obj):
