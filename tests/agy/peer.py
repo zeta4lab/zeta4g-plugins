@@ -1,4 +1,5 @@
 """Synthetic memory tools for the disposable Antigravity session test."""
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -11,6 +12,7 @@ SCHEMAS = {
     "memory_session_start": {name: STRING for name in ("project", "agent", "device", "request_id")},
     "memory_save": {name: STRING for name in ("project", "agent", "device", "request_id", "scope",
                                               "session_id", "type", "title", "content")},
+    "memory_get": {"project": STRING, "id": STRING},
 }
 REPLIES = {
     "memory_projects": dict(mode="personal", projects=["alpha"], project_access=[
@@ -18,6 +20,22 @@ REPLIES = {
     "memory_context": dict(memories=[]),
     "memory_session_start": dict(session_id=SESSION),
 }
+
+
+def reply_to(name, args, store):
+    """Keep saved records on disk. A replay with the same request ID returns the original."""
+    if name in REPLIES:
+        return REPLIES[name]
+    records = json.loads(store.read_text()) if store.exists() else {}
+    if name == "memory_save":
+        mid = "mem-" + hashlib.sha256(args["request_id"].encode()).hexdigest()[:32]
+        if records.setdefault(mid, args) != args:
+            raise ValueError
+        store.write_text(json.dumps(records))
+        return dict(id=mid)
+    record = records[args["id"]]
+    return dict(memory=dict(record, id=args["id"], status="active", subject="fixture"),
+                links=[dict(relation="IN_SESSION", target=record["session_id"], direction="out")])
 
 
 def response(request, record):
@@ -32,7 +50,7 @@ def response(request, record):
     if method == "tools/call":
         with record.open("a") as log:
             print(params["name"], json.dumps(params["arguments"], sort_keys=True), file=log)
-        reply = REPLIES[params["name"]]
+        reply = reply_to(params["name"], params["arguments"], record.with_name("records.json"))
         return {"content": [{"type": "text", "text": json.dumps(reply)}], "structuredContent": reply}
     return {}
 

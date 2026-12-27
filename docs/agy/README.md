@@ -92,7 +92,9 @@ python3 -B -m tests.agy.session
 ```
 
 The last two need `agy`. The session test drives the real CLI against a
-scripted loopback model and a synthetic stdio memory peer. It uses no account
-and skips the browser sign-in. CI runs the first command only.
+scripted loopback model and a synthetic stdio memory peer. It saves one record,
+reads it back by its original ID and completes a handoff. It uses no account
+and skips the browser sign-in. A production OAuth connection with this client,
+including a readback by another client, is not verified yet. CI runs the first command only.
 See the [hook reference](https://antigravity.google/docs/hooks) and
 [MCP guide](https://antigravity.google/docs/mcp) for host behavior.

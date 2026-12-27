@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+import shlex
 import sys
 from threading import Lock, Thread
 
@@ -27,6 +28,18 @@ def start(payload):
     """Use the start request ID that the hook gave to the model."""
     request, = set(re.findall(r"start request_id (zp-[a-f0-9]{32})", payload))
     return lazy("memory_session_start", dict(project="alpha", agent="agy", device="workstation", request_id=request))
+
+
+def helper(lab, stage, **fields):
+    """Run the checkpoint helper through the host's own shell tool."""
+    return "run_command", dict(CommandLine=shlex.join(lab.helper(stage, **fields)), WaitMsBeforeAsync=5000,
+                               toolSummary="Record a checkpoint")
+
+
+def saved_id(payload):
+    """Use the only record ID that the host delivered to the model."""
+    found, = set(re.findall(r"mem-[a-f0-9]{32}", payload))
+    return found
 
 
 class Model(BaseHTTPRequestHandler):
@@ -103,10 +116,44 @@ def calls(lab):
     return found
 
 
+def round_trip(lab, service):
+    """Save once, replay a lost reply, read the original back and finish the handoff."""
+    save = lazy("memory_save", dict(SAVE, content="Keep the new index"))
+    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
+                  tests="Round trip passed", issues="None", next="None", handoff="Verified")
+    before = set(lab.store.glob("*/*/state.json"))
+    seen = converse(lab, service, "Fix the search index", [
+        helper(lab, "begin", title="Repair search", goal="Find records", plan="Run tests"),
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), start, save,
+        lazy("memory_save", dict(save[1]["Arguments"], request_id="another-request")), save,
+        lambda payload: helper(lab, "finish", memory=saved_id(payload), **finish),
+        lambda payload: lazy("memory_get", dict(project="alpha", id=saved_id(payload))),
+        lambda payload: helper(lab, "finish", memory=saved_id(payload), **finish)])
+    mid = saved_id(seen[-1])
+    expect(seen[1], "Checkpoint received · begin")
+    expect(seen[6], "already sent under another request_id")
+    expect(seen[8], "Could not verify the saved memory")
+    expect(seen[-1], "Verified memory_get " + mid)
+    names = [line.split()[0] for line in calls(lab)]
+    if names != ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_save", "memory_get"]:
+        raise AssertionError(("Unexpected memory calls", names))
+    records = json.loads((lab.home / "records.json").read_text())
+    if list(records) != [mid] or records[mid] != save[1]["Arguments"]:
+        raise AssertionError("Expected exactly one original record")
+    path, = set(lab.store.glob("*/*/state.json")) - before
+    state = json.loads(path.read_text())
+    if state["outcome"] != "complete" or "pending_save" in state or state["memory"].get("verified") != mid:
+        raise AssertionError(("Incomplete handoff", state.get("outcome"), state["checks"]))
+    if len(seen) != 11 or "Keep the new index" in path.read_text():
+        raise AssertionError("Unexpected continuation or stored memory body")
+    print("One personal save was read back by its original ID and completed the handoff")
+
+
 def verify(lab, service):
     lab.run("agy", "plugin", "install", str(PACKAGE), timeout=30)
     connect(lab)
     lab.setup("personal", "--mode", "write")
+    round_trip(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
                     [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])
