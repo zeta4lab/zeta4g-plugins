@@ -146,6 +146,16 @@ replay. Claude Code can remove plugin data on uninstall. Resolve outstanding
 writes first and use `--keep-data` if you need to retain local checkpoints.
 See the [Claude Code guide](docs/claude/README.md) for details.
 
+## Antigravity CLI
+
+The checkout policy is `~/.config/zeta4g-pantry/agy-policy.json`. Checkpoints
+are kept in `agy-sessions` beside it. They hold a hash of the current prompt,
+step numbers and hashes of outstanding tool calls. The hook reads the
+`my-zeta4g` definition in `~/.gemini/config/mcp_config.json` and any workspace
+`.agents/mcp_config.json`. It stores the endpoint and a fingerprint. It never
+opens a transcript or the sign-in store. Removing the plugin leaves both
+places intact. See the [guide](docs/agy/README.md).
+
 ## Server records
 
 The selected Zeta4G service receives project-scoped queries and approved

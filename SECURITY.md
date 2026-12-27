@@ -14,7 +14,8 @@ server. Skill instructions alone cannot isolate accounts or prevent disclosure.
 
 Use a trusted Python interpreter and executable paths outside the repository.
 Review the [Codex connection policy](docs/codex/connections.md) or
-[Claude Code setup](docs/claude/README.md) and each hook before trusting it.
+[Claude Code setup](docs/claude/README.md) or
+[Antigravity setup](docs/agy/README.md) and each hook before trusting it.
 The plugin has no control over independent clients, shell commands or
 overrides to the user's MCP configuration. Clients can skip
 untrusted or failed hooks. Enforce authorization on the server. Never grant
@@ -24,7 +25,7 @@ to an isolated development environment with synthetic data.
 Keep `my-zeta4g` exclusive to the approved configuration. Do not override it
 in a project. Use private policy files outside the repository, a distinct
 subject for each bridge user and a separate device alias per remote identity.
-Trust the directories containing Codex, Claude Code, Node.js, Git, Python,
+Trust the directories containing Codex, Claude Code, `agy`, Node.js, Git, Python,
 `z4g` and the MCP bridge. Keep them outside project control. Only enable
 automatic sessions after reviewing their exact tool approvals. For manual
 saves review the project, audience and sanitized content before each write.
@@ -49,6 +50,11 @@ The consent hint cannot grant write access. A changed connection invalidates
 the current grant. Check the approved definition privately before resuming.
 An existing login, an automatic title or a linked skill never authorizes
 starting a memory session or saving a record.
+
+Antigravity CLI permits a tool call when a hook fails or times out. The
+package denies reserved calls when its runtime breaks, but cannot act if the
+host skips it. Enforce every permission on the server. See the
+[host limits](docs/agy/README.md#limits-of-this-host).
 
 ## Personal repository discovery
 

@@ -101,7 +101,8 @@ in one home. Shell commands and session closure remain outside this grant.
 The policy matches a canonical Git root. Linked worktrees require their own
 [explicit registration](connections.md#bind-a-checkout). With a policy in
 place, calls to the reserved `my-zeta4g` connection outside eligible roots
-are denied by the hook. Without a policy the hooks are inactive. Server
+are denied by the hook. Each denial [names its cause](../denial-reasons.md)
+and one next step without repeating the rejected value. Without a policy the hooks are inactive. Server
 permissions remain essential.
 
 Automatic titles are off by default. To opt in, set `title_cli` on the

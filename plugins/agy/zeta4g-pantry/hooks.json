@@ -1,0 +1,22 @@
+{
+  "zeta4g-pantry": {
+    "PreInvocation": [
+      { "type": "command", "command": "sh ./hooks/gate.sh PreInvocation", "timeout": 10 }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(call_mcp_tool|mcp_my[-_]zeta4g_.*)$",
+        "hooks": [{ "type": "command", "command": "sh ./hooks/gate.sh PreToolUse", "timeout": 10 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(run_command|write_file|edit_file|call_mcp_tool|mcp_my[-_]zeta4g_.*)$",
+        "hooks": [{ "type": "command", "command": "sh ./hooks/gate.sh PostToolUse", "timeout": 10 }]
+      }
+    ],
+    "Stop": [
+      { "type": "command", "command": "sh ./hooks/gate.sh Stop", "timeout": 10 }
+    ]
+  }
+}

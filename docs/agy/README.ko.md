@@ -1,0 +1,83 @@
+# Zeta4G Pantry · Antigravity CLI
+
+[English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
+
+**개발판 `0.3.0-beta.13`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+
+[기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
+`plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
+여기서 동작하지 않습니다. `agy plugin import`로 Claude용 패키지를 변환하지 마세요.
+
+## 설치하기
+
+이 CLI에는 문서로 공개된 사용자 마켓플레이스 등록 방법이 없어 폴더를 직접
+설치합니다. CLI가 원본의 파일 권한을 그대로 옮기므로 저장소를 받고 설치하기
+전에 `umask 022`를 지정하세요. 다른 사용자가 고칠 수 있는 파일이면 플러그인이
+동작을 거부합니다.
+
+```sh
+umask 022
+agy plugin validate plugins/agy/zeta4g-pantry --strict
+agy plugin install plugins/agy/zeta4g-pantry
+agy plugin list
+```
+
+파일은 `~/.gemini/config/plugins/zeta4g-pantry`에 복사됩니다. `/hooks`에서
+이벤트 4개를 검토하고 새 대화를 여세요. MCP 서버는 설치하지 않습니다.
+
+## 작업 경로 등록하기
+
+작업할 Git 저장소에서 `/zeta4g-setup`에 미리보기를 요청하세요. 터미널에서는
+아래 명령으로 로컬 전용 등록을 미리 볼 수 있습니다.
+
+```sh
+PANTRY="$HOME/.gemini/config/plugins/zeta4g-pantry"
+python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --device agy-workstation --memory-scope local
+python3 -I -B "$PANTRY/hooks/manage.py" doctor
+```
+
+확인한 뒤 `--apply`를 추가합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`,
+진행 기록은 같은 폴더의 `agy-sessions`에 저장합니다. 연결된 작업 트리는
+`--worktree-of`로 따로 등록하세요.
+
+원격 메모리는 `~/.gemini/config/mcp_config.json`의 기존 사용자 `my-zeta4g`와
+로그인을 그대로 씁니다. `/mcp`에서 확인한 뒤 `--memory-scope personal` 또는
+승인된 `shared`를 지정하세요. 기본 권한은 읽기입니다. HTTPS `/oauth/mcp` 주소나
+정책에 `agent=agy`를 지정한 로컬 `zeta4g-mcp` 브리지만 허용합니다. 작업 폴더의
+`.agents/mcp_config.json`에 있는 `my-zeta4g`는 거부합니다.
+
+## 사용하기
+
+| 스킬 | 용도 |
+| --- | --- |
+| `/zeta4g-setup` | 등록 미리보기와 적용 |
+| `/zeta4g-doctor` | 설치와 연결을 오프라인으로 진단 |
+| `/zeta4g-status` | 진행 기록과 미확인 저장 보기 |
+| `/zeta4g-handoff` | 요청을 한 번 정리하고 인수인계 검증 |
+
+사용자 요청마다 `memory_projects`와 `memory_context`를 먼저 호출해야 합니다.
+거절되면 [원인과 다음 단계](../denial-reasons.ko.md)를 알려 줍니다. 저장은 매번
+내용을 보고 승인해야 합니다.
+
+## 이 CLI의 한계
+
+- 요청 제출 이벤트가 없어 첫 모델 호출 때 요청을 등록합니다. 차례 ID도 없으므로
+  요청 본문과 단계 번호로 같은 차례인지 확인합니다. 같은 문장을 연달아 보냈는데
+  훅이 두 번째 요청을 놓치면 첫 요청에서 확인한 권한이 그대로 적용됩니다.
+- 훅이 고장 나거나 10초를 넘기면 CLI가 도구 호출을 허용합니다. 그래서 훅 명령이
+  7초 뒤 스스로 멈추고 실패를 거절로 바꿉니다. CLI가 훅을 아예 실행하지 않는
+  경우는 막을 수 없습니다. 서버 권한을 좁게 유지하세요.
+- 메모리 호출 결과에 대한 안내는 다음 모델 단계에 전달됩니다.
+- 대화 종료 이벤트가 없습니다. 메모리 세션은 직접 종료하세요.
+- 개인 자동 저장, 계정 폴더·저장소 등록, 제목 자동 지정과 전역 `pantry` 연결은
+  제공하지 않습니다. 서버의 계정 기능은 Codex와 Claude Code만 인식합니다.
+
+## 갱신과 제거
+
+새 버전의 저장소에서 설치 명령을 다시 실행하고 훅을 검토하세요. 제거는
+`agy plugin uninstall zeta4g-pantry`입니다. 정책과 진행 기록은 직접 지울 때까지
+남습니다. 제거하기 전에 미확인 저장을 정리하세요.
+
+[검증 명령](README.md#verify-in-disposable-profiles)은 임시 프로필만 사용합니다.
+실제 CLI를 로컬 모의 모델과 stdio 모의 서버에 연결해 시험하며 계정 로그인은
+시험하지 않습니다. CI는 `agy`가 필요 없는 첫 번째 명령만 실행합니다.

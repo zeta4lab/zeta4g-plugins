@@ -19,4 +19,5 @@ registration.json
 lease.json
 policy.json
 claude-policy.json
+agy-policy.json
 memory.json

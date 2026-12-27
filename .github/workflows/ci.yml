@@ -65,6 +65,25 @@ jobs:
           python3 -B -m tests.codex.integration CodexMemory.test_simulated_stdio
           CodexMemory.test_shared_manual_stdio CodexMemory.test_personal_manual_stdio
 
+  agy:
+    name: Antigravity package on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12"
+      # The install and session checks need the separately installed CLI.
+      - name: Check the Antigravity package, hooks and scopes
+        run: python3 -B -m unittest discover -s tests/agy -t . -v
+
   claude:
     name: Claude Code on Ubuntu with Python 3.12
     runs-on: ubuntu-24.04

@@ -1,0 +1,117 @@
+"""Drive the declared Codex hook and check the reason shown for each denial."""
+import json
+import unittest
+import uuid
+
+from tests.repositories import BINDING, KEY, git, prepare
+from tests.denials import Denials, decision, reply
+from .lab import Lab, PLUGIN, TOOLS
+
+URL = "https://memory.example.invalid/oauth/mcp"
+
+
+class CodexDenials(Denials, unittest.TestCase):
+    agent, device, package = "codex", "lab", PLUGIN
+
+    def setUp(self):
+        self.lab = Lab()
+        self.addCleanup(self.lab.close)
+        self.lab.configure(URL, "unused", auto=False)
+        self.lab.env.pop("Z4_MEMORY_TOKEN")
+
+    def policy(self, **changes):
+        policy = json.loads(self.lab.policy.read_text())
+        policy["version"] = 2
+        policy["repositories"][str(self.lab.repo)].update(changes)
+        self.lab.policy.write_text(json.dumps(policy))
+
+    def connect(self, url):
+        self.lab.config.write_text(f'[mcp_servers.my-zeta4g]\nurl="{url}"\n')
+
+    def prepare(self, mode="write"):
+        self.connect(URL)
+        self.policy(memory_scope="personal", mode=mode)
+        self.lab.event("SessionStart", source="startup")
+        self.lab.begin()
+
+    def state(self):
+        return self.lab.state()
+
+    def envelope(self, tool, args, **event):
+        return dict(tool_use_id=str(uuid.uuid4()), tool_name=TOOLS + tool, tool_input=args) | event
+
+    def reason(self, tool, args, **event):
+        output = self.lab.event("PreToolUse", **self.envelope(tool, args, **event))
+        self.assertEqual(decision(output), "deny", tool)
+        return output["hookSpecificOutput"]["permissionDecisionReason"]
+
+    def call(self, tool, args, value):
+        event = self.envelope(tool, args)
+        self.assertEqual(self.lab.event("PreToolUse", **event), {}, tool)
+        return self.lab.event("PostToolUse", **event, tool_response=reply(value))
+
+    def new_prompt(self):
+        self.lab.turn = str(uuid.uuid4())
+        self.lab.event("UserPromptSubmit", prompt="Fix the search tests")
+
+    def away(self):
+        self.lab.turn = str(uuid.uuid4())
+        self.assertFalse(self.lab.event("UserPromptSubmit", prompt="Fix the search tests", cwd=self.lab.home))
+
+    def change_connection(self):
+        self.connect("https://changed.example.invalid/oauth/mcp")
+
+    def local(self):
+        self.policy(memory_scope="local", mode="read")
+
+    def test_subagent_registration_and_policy(self):
+        self.prepare()
+        self.expect("Only the main conversation", "memory_projects", {}, agent_id="worker")
+        other = self.lab.home / "other"
+        self.lab.git_init(other)
+        self.expect("not registered for memory", "memory_projects", {}, cwd=other)
+        self.lab.policy.write_text('{"version": 2}')
+        self.expect("private policy", "memory_projects", {})
+
+
+class AccountDenials(unittest.TestCase):
+    """Reasons that only account registrations and autosave reach, on both hosts."""
+    def expect(self, client, text, event):
+        reply = client.lab.event("PreToolUse", **event)["hookSpecificOutput"]
+        self.assertEqual(reply["permissionDecision"], "deny")
+        reason = reply["permissionDecisionReason"]
+        self.assertIn(text, reason)
+        for private in (KEY, BINDING, "example", "fruit", str(client.lab.home)):
+            self.assertNotIn(private, reason)
+
+    def test_lookup_and_binding(self):
+        for client in prepare(self):
+            with self.subTest(client=client.identity["agent"]):
+                client.lab.event("SessionStart", source="startup")
+                client.submit()
+                self.expect(client, "account lookup is incomplete", client.lookup(tool_input=dict(repository="0" * 64)))
+                self.expect(client, "account lookup is incomplete", client.envelope("projects", {}))
+                client.resolve("Fix another memory bug")
+                for binding in ({"repository_binding": "0" * 64}, {}):
+                    event = dict(client.envelope("projects", {}), tool_input=binding)
+                    self.expect(client, "Include the current repository_binding", event)
+
+    def test_changed_repository(self):
+        for client in prepare(self):
+            with self.subTest(client=client.identity["agent"]):
+                client.resolve()
+                git(client.lab, "remote", "set-url", "origin", "git@github.com:other/fruit.git")
+                self.expect(client, "Could not reverify the account-linked checkout", client.envelope("projects", {}))
+                git(client.lab, "remote", "set-url", "origin", "git@github.com:example/fruit.git")
+
+    def test_autosave_step(self):
+        for host in (0, 1):
+            # One client may own a record, so each needs its own profile.
+            client = prepare(self)[host]
+            with self.subTest(client=client.identity["agent"]):
+                client.work()
+                client.finish()
+                args = client.save_args() | dict(content="Another result", start_request_id="zp-" + "0" * 32,
+                                                 autosave_revision="0" * 64)
+                args.pop("session_id")
+                self.expect(client, "does not match the current autosave step", client.envelope("save", args))

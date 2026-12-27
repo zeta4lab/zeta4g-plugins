@@ -9,6 +9,7 @@ from state import Context, git_info, lock, pending, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import autosave
 import delegation
+import denial
 import discovery
 import memory
 import titles
@@ -29,7 +30,6 @@ ACTIONS = (
 )
 COMMAND = str(Path(__file__).resolve().with_name("checkpoint.py"))
 OFFLINE = "Zeta4G unavailable or unverified. Keep the handoff local. Report the limitation."
-DENY = "Check the repository, connection, project, session and configured memory scope."
 BEGIN = ("For development, follow the zeta4g-pantry:handoff skill and send begin or pivot. "
          f"{START_HINT} Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
 Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
@@ -65,7 +65,7 @@ def deny(reason=None):
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": TAG + " · " + (reason or DENY),
+            "permissionDecisionReason": TAG + " · " + (reason or denial.UNKNOWN),
         }
     }
 
@@ -498,6 +498,14 @@ def permission(ctx, d, ev):
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
 
 
+def refusal(ctx, d, op, ev):
+    try:
+        return memory.refusal(ctx, d, op, ev.get("tool_input"))
+    except (TypeError, AttributeError):
+        # A field of the wrong type stops the check before it can name a rule.
+        raise denial.Refused("arguments") from None
+
+
 def handle(ctx, d, ev):
     name = ev["hook_event_name"]
     if name == "PermissionRequest":
@@ -505,23 +513,33 @@ def handle(ctx, d, ev):
     if name == "PreToolUse":
         tool = ev.get("tool_name", "")
         op = tool[len(Z4[0]):]
-        if not tool.startswith(Z4) or not memory.allowed(ctx, d, op, ev.get("tool_input")):
-            return deny(memory.mode_warning(ctx, d["memory"]))
-        if (op in memory.WRITE or ctx.requires_mode) and (
-                not d.get("turn") or d["turn"] != ev.get("turn_id")):
-            return deny()
+        current = not (op in memory.WRITE or ctx.requires_mode) or (
+            d.get("turn") and d["turn"] == ev.get("turn_id"))
+        reason = refusal(ctx, d, op, ev) if tool.startswith(Z4) else "tool"
+        if reason:
+            if not current and reason not in ("local", "connection", "tool"):
+                reason = "turn"
+            return deny((memory.mode_warning(ctx, d["memory"]) if reason == "mode" else None)
+                        or denial.message(reason))
+        if not current:
+            return deny(denial.message("turn"))
         tracked = ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
         if tracked:
             calls = d.setdefault("save_calls", {})
             key = call_key(ev)
             if len(calls) >= 32 or key in calls:
-                return deny()
+                return deny(denial.message("inflight"))
             calls[key] = {"signature": call_signature(ev)}
         if ctx.requires_mode and op == "memory_projects":
             # A failed refresh, including a missing response, must revoke
             # previous grants before any subsequent call.
             memory.reset_access(d["memory"])
-        approved = autosave.pre(ctx, d, op, ev["tool_input"])
+        try:
+            approved = autosave.pre(ctx, d, op, ev["tool_input"])
+        except TimeoutError:
+            raise
+        except memory.ERRORS:
+            raise denial.Refused("autosave") from None
         if tracked and approved:
             calls[key]["eligible"] = True
         if op == "memory_save":
@@ -578,7 +596,7 @@ def main(expected):
     os.umask(0o077)
     if os.environ.get("ZETA4G_PANTRY_CHILD") == "1":
         if expected == "PreToolUse":
-            print(json.dumps(deny(), ensure_ascii=False))
+            print(json.dumps(deny(denial.message("subagent")), ensure_ascii=False))
         return
     output = {}
     try:
@@ -596,9 +614,12 @@ def main(expected):
             return
         if ev.get("agent_id") or ev.get("agent_type"):
             if expected == "PreToolUse":
-                print(json.dumps(deny()))
+                print(json.dumps(deny(denial.message("subagent")), ensure_ascii=False))
             return
-        ctx = Context(ev)
+        try:
+            ctx = Context(ev)
+        except memory.ERRORS:
+            raise denial.Refused("policy") from None
         activation = False
         if not ctx.enabled:
             result = discovery.route(ctx, ev, Path(os.environ["PLUGIN_DATA"]))
@@ -608,7 +629,8 @@ def main(expected):
                 return
             if not result:
                 if expected == "PreToolUse":
-                    print(json.dumps(deny()))
+                    print(json.dumps(deny(denial.message("unregistered" if ctx.repo else "outside")),
+                                     ensure_ascii=False))
                 return
             resolved, row, ev, activation = result
             ctx = Context(ev, resolved=resolved)
@@ -627,13 +649,13 @@ def main(expected):
             else:
                 if ctx.repository_binding and (d.get("repository_binding") != ctx.repository_binding
                                                or expected in discovery.EVENTS and row["turn"] != d.get("turn")):
-                    raise PermissionError
+                    raise denial.Refused("turn")
                 output = handle(ctx, d, ev)
             if expected != "PreToolUse":
                 ctx.save(d)
     except Exception as exc:
         if expected == "PreToolUse":
-            output = deny()
+            output = deny(denial.explain(exc))
         elif expected == "PostToolUse" and isinstance(exc, CheckpointError):
             # Do not persist the event or acknowledge a rejected checkpoint.
             output = warning(f"Checkpoint rejected. {exc} No automatic retries.")

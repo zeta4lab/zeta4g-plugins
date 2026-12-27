@@ -32,6 +32,7 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
+| Denial reasons | One fixed message per cause on each host, the original reports, unchanged private state and no echo of rejected text |
 | Account repository | Trusted roots, owner IDs, Git history, worktree links, exclusions, connection drift, single-use results and an offline global path gate |
 | Account folders | Clean homes, empty policy request, exact folder and owner pairs, excluded worktrees, revocation, replay, stable aliases, legacy profiles and the offline gate |
 | Paired clients | Different temporary homes, one simulated GitHub query and registration check per client, concurrent saves, one original and two readbacks |
