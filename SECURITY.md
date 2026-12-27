@@ -81,6 +81,12 @@ entry invalidates the binding for future checks. It leaves independent
 manual grants and the OAuth session active. Revoke broader access at the
 service when needed. No account decision overrides host restrictions.
 
+## Personal record updates
+
+`memory_update` passes the same checks as a save and works only on a personal
+record read in this turn. `manage.py updates --auto` skips the host's question
+for one checkout, never a check. The server keeps the replaced record.
+
 ## Scoped personal autosave
 
 Use [standing approval](docs/personal-autosave.md) only for a single owner's

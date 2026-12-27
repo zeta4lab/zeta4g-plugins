@@ -149,11 +149,43 @@ def round_trip(lab, service):
     print("One personal save was read back by its original ID and completed the handoff")
 
 
+def revise(lab, service):
+    """Edit the saved record in a later conversation, then read the revision back."""
+    records = lab.home / "records.json"
+    old, = json.loads(records.read_text())
+    context = lab.home / "context.json"
+    write_json(context, dict(memories=[dict(id=old, project="alpha", status="active")]))
+    change = dict(project="alpha", agent="agy", device="workstation", id=old, request_id="revise-one",
+                  content="Keep the revised index")
+
+    def new_id(payload):
+        found, = set(re.findall(r"mem-[a-f0-9]{32}", payload)) - {old}
+        return found
+
+    seen = converse(lab, service, "Fix the search index note", [
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), lazy("memory_update", change),
+        lazy("memory_get", dict(project="alpha", id=old)), lazy("memory_update", change),
+        lambda payload: lazy("memory_get", dict(project="alpha", id=new_id(payload)))])
+    expect(seen[3], "Read the current record first")
+    mid = new_id(seen[-1])
+    names = [line.split()[0] for line in calls(lab)]
+    if names != ["memory_projects", "memory_context", "memory_get", "memory_update", "memory_get"]:
+        raise AssertionError(("Unexpected memory calls", names))
+    stored = json.loads(records.read_text())
+    if set(stored) != {old, mid} or stored[mid]["content"] != change["content"]:
+        raise AssertionError("Expected one revision of the original record")
+    if not any(json.loads(p.read_text())["memory"].get("verified") == mid for p in lab.store.glob("*/*/state.json")):
+        raise AssertionError("The revision was not verified")
+    context.unlink()
+    print("One record was revised after a read and verified by its new ID")
+
+
 def verify(lab, service):
     lab.run("agy", "plugin", "install", str(PACKAGE), timeout=30)
     connect(lab)
     lab.setup("personal", "--mode", "write")
     round_trip(lab, service)
+    revise(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
                     [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])

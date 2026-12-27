@@ -261,6 +261,17 @@ agent, device, type, title, content and outgoing `IN_SESSION` link to the
 original session. Another device can read the record without using that
 session. Keep session closure explicit.
 
+To correct a personal record from a checkout registered on this device, read it
+with `memory_get`, approve the exact change and send `memory_update` with a fresh
+request ID. The server creates a new active record and marks the old one as
+replaced. Verify the new ID, kept fields, session link and link to the old ID
+before another write. Shared records and account-linked repositories cannot be
+updated through Pantry. Autosave never sends an update.
+
+The host asks before each update. Run the installed `hooks/manage.py` with
+`updates --auto` once in a checkout to stop the question in all three clients.
+`updates --ask` restores it. New manual saves still ask.
+
 ### Shared-only memory
 
 Use a separately approved shared account and project grants for distinct
@@ -331,6 +342,6 @@ approval_mode = "approve"
 
 In automatic mode the hook uses this approved subset directly through the
 configured stdio bridge or HTTPS endpoint. It never sends a memory body.
-Keep `memory_save` subject to user review. If the host filters the token
+Keep `memory_save` and `memory_update` subject to user review. If the host filters the token
 from hook environments, use manual mode. Keep server-side permissions narrow
 even when the hooks are enabled.

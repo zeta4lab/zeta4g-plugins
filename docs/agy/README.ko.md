@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.0-beta.14`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.3.0-beta.15`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -57,7 +57,10 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 
 사용자 요청마다 `memory_projects`와 `memory_context`를 먼저 호출해야 합니다.
 거절되면 [원인과 다음 단계](../denial-reasons.ko.md)를 알려 줍니다. 저장은 매번
-내용을 보고 승인해야 합니다.
+내용을 보고 승인해야 합니다. 개인 기록은 먼저 읽은 뒤 고칠 수 있습니다. 수정하면
+새 ID가 생기며 Pantry가 다시 읽어 확인합니다. 한 저장소에서 수정을 매번 묻지 않게
+하려면 `manage.py updates --auto`를 한 번 실행하세요. 이 CLI의 자체 권한 설정도
+함께 적용됩니다.
 
 ## 이 CLI의 한계
 

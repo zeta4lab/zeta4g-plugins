@@ -71,6 +71,12 @@ folder limits, owners, exclusions, aliases, CLI paths and connection
 fingerprints when paused. Remove account entries separately in the browser.
 Existing logins and memories stay intact.
 
+## Personal record updates
+
+An update sends the changed fields to Zeta4G, which keeps the replaced record.
+Pantry stores only digests of the records it read. `updates --auto` stores the
+checkout path and project name locally until `updates --ask`.
+
 ## Optional personal autosave
 
 [Personal autosave](docs/personal-autosave.md) is off by default. For a

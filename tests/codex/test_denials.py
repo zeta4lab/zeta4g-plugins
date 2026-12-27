@@ -50,6 +50,17 @@ class CodexDenials(Denials, unittest.TestCase):
         self.assertEqual(self.lab.event("PreToolUse", **event), {}, tool)
         return self.lab.event("PostToolUse", **event, tool_response=reply(value))
 
+    def unasked(self, tool, args):
+        """Whether the hook answers the host's permission question."""
+        self.pending = self.envelope(tool, args)
+        if self.lab.event("PreToolUse", **self.pending):
+            return False
+        answer = self.lab.event("PermissionRequest", **self.pending)
+        return answer.get("hookSpecificOutput", {}).get("decision", {}).get("behavior") == "allow"
+
+    def observed(self, tool, args, value):
+        return self.lab.event("PostToolUse", **self.pending, tool_response=reply(value))
+
     def new_prompt(self):
         self.lab.turn = str(uuid.uuid4())
         self.lab.event("UserPromptSubmit", prompt="Fix the search tests")
@@ -74,6 +85,16 @@ class CodexDenials(Denials, unittest.TestCase):
         self.expect("private policy", "memory_projects", {})
 
 
+    def test_shared_records_cannot_be_revised(self):
+        self.prepare()
+        self.policy(memory_scope="shared")
+        self.new_prompt()
+        self.call("memory_projects", {}, dict(mode="shared", projects=["alpha"], project_access=[
+            dict(project="alpha", role="write", write_consent_required=False)]))
+        self.call("memory_context", dict(project="alpha", shared=True), dict(memories=[]))
+        self.expect("updates only personal records", "memory_update", self.update())
+
+
 class AccountDenials(unittest.TestCase):
     """Reasons that only account registrations and autosave reach, on both hosts."""
     def expect(self, client, text, event):
@@ -95,6 +116,14 @@ class AccountDenials(unittest.TestCase):
                 for binding in ({"repository_binding": "0" * 64}, {}):
                     event = dict(client.envelope("projects", {}), tool_input=binding)
                     self.expect(client, "Include the current repository_binding", event)
+
+    def test_account_link_cannot_revise(self):
+        for client in prepare(self):
+            with self.subTest(client=client.identity["agent"]):
+                client.work()
+                args = dict(client.identity, project="alpha", id="mem-" + "a" * 32, request_id="revise-one",
+                            title="Changed")
+                self.expect(client, "updates only personal records", client.envelope("update", args))
 
     def test_changed_repository(self):
         for client in prepare(self):

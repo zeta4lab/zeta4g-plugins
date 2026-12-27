@@ -37,6 +37,17 @@ class AgyDenials(Denials, unittest.TestCase):
         self.lab.event("PostToolUse", **event, result=json.dumps(value), error="")
         return self.lab.invoke(1)
 
+    def unasked(self, tool, args):
+        """This host always applies its own permission setting. Report the choice shown to the model."""
+        self.pending = self.lab.memory(tool, args)
+        allowed = self.lab.event("PreToolUse", **self.pending) == {"decision": "allow"}
+        report = json.loads(self.lab.manage("doctor", "--json"))
+        return allowed and tool in ("memory_update", "memory_get") and report["personal_updates"] == "automatic"
+
+    def observed(self, tool, args, value):
+        self.lab.event("PostToolUse", **self.pending, result=json.dumps(value), error="")
+        return self.lab.invoke(1)
+
     def new_prompt(self):
         self.lab.submit("Fix the search tests " + uuid.uuid4().hex[:4])
 
@@ -110,5 +121,6 @@ class AgyDenials(Denials, unittest.TestCase):
 
     def test_shared_reason_module(self):
         for host in ("claude", "codex"):
-            self.assertEqual((PACKAGE / "hooks/denial.py").read_bytes(),
-                             (ROOT / f"plugins/{host}/zeta4g-pantry/hooks/denial.py").read_bytes())
+            for name in ("denial.py", "revision.py"):
+                self.assertEqual((PACKAGE / "hooks" / name).read_bytes(),
+                                 (ROOT / f"plugins/{host}/zeta4g-pantry/hooks" / name).read_bytes())

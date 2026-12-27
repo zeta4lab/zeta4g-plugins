@@ -12,6 +12,7 @@ import delegation
 import denial
 import discovery
 import memory
+import revision
 import titles
 
 TAG = "zeta4g-pantry"
@@ -358,7 +359,8 @@ def post(ctx, d, ev):
     if not d.get("turn") or d.get("turn") != ev.get("turn_id"):
         return {}
     if tool.startswith(Z4):
-        if ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save"):
+        if (ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
+                or ev.get("tool_use_id") and call_key(ev) in d.get("save_calls", {})):
             call = d.get("save_calls", {}).pop(call_key(ev), {})
             if call.get("signature") != call_signature(ev):
                 return warning("Ignore the unpaired MCP result.")
@@ -491,7 +493,8 @@ def permission(ctx, d, ev):
         return {}
     op, args = tool[len(Z4[0]):], ev["tool_input"]
     try:
-        valid = memory.allowed(ctx, d, op, args) and autosave.matches(ctx, d, op, args)
+        valid = memory.allowed(ctx, d, op, args) and (
+            autosave.matches(ctx, d, op, args) or revision.approved(ctx, op))
     except memory.ERRORS:
         valid = False
     if not valid:
@@ -525,7 +528,8 @@ def handle(ctx, d, ev):
                         or denial.message(reason))
         if not current:
             return deny(denial.message("turn"))
-        tracked = ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
+        tracked = ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save") or (
+            revision.approved(ctx, op))
         if tracked:
             calls = d.setdefault("save_calls", {})
             key = call_key(ev)
@@ -537,16 +541,16 @@ def handle(ctx, d, ev):
             # previous grants before any subsequent call.
             memory.reset_access(d["memory"])
         try:
-            approved = autosave.pre(ctx, d, op, ev["tool_input"])
+            approved = autosave.pre(ctx, d, op, ev["tool_input"]) or revision.approved(ctx, op)
         except TimeoutError:
             raise
         except memory.ERRORS:
             raise denial.Refused("autosave") from None
         if tracked and approved:
             calls[key]["eligible"] = True
-        if op == "memory_save":
+        if op in memory.STORES:
             memory.before_save(d, ev["tool_input"])
-        if tracked or (ctx.requires_mode and op == "memory_projects") or op == "memory_save":
+        if tracked or (ctx.requires_mode and op == "memory_projects") or op in memory.STORES:
             ctx.save(d)
         return {}
     ctx.count(d, name)

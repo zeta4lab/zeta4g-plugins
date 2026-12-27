@@ -181,3 +181,12 @@ Only after this approval repeat the same command with `--apply`. Check
 starts on the next recognized development prompt. It survives compatible
 plugin upgrades. To revoke, preview `autosave --disable` with the same
 client selection and apply on request. Preserve outstanding receipts.
+
+## Automatic approval of record updates
+
+When the owner asks to stop the question before each `memory_update`, run this
+once in the checkout. It covers every Pantry client there. `--ask` undoes it.
+
+```sh
+python3 -I -B "HELPER" updates --auto
+```

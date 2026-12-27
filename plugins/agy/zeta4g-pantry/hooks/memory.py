@@ -6,6 +6,7 @@ import re
 import connection
 from state import AGENT, digest, start_key
 import denial
+import revision
 from checkpoint import MEM_ID, SESSION, clean
 
 
@@ -30,7 +31,9 @@ WRITE = {
     "memory_session_start",
     "memory_save",
     "memory_session_end",
+    revision.TOOL,
 }
+STORES = {"memory_save", revision.TOOL}
 TYPES = {
     "decision",
     "discovery",
@@ -92,11 +95,13 @@ def receipt(args):
 def before_save(d, args):
     """Invalidate the old proof before dispatch, even when the reply is lost."""
     mem = d["memory"]
-    attempt = receipt(args)
-    previous = mem.get("last_save", {})
-    if previous.get("input") == attempt["input"]:
-        attempt["id"] = previous["id"]
-    d.setdefault("pending_save", attempt)
+    if not d.get("pending_save"):
+        # Only a revision names an existing record.
+        attempt = revision.receipt(d, args) if "id" in args else receipt(args)
+        previous = mem.get("last_save", {})
+        if previous.get("input") == attempt["input"]:
+            attempt["id"] = previous["id"]
+        d["pending_save"] = attempt
     mem.pop("verified", None)
     d["checks"].pop("memory", None)
     d.update(active=True, outcome="pending")
@@ -143,7 +148,7 @@ def read_refusal(tool, args, shared=False):
 
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
-    for key in ("access", "project_write", "origins", "candidates", "server_mode"):
+    for key in ("access", "project_write", "origins", "candidates", "revisable", "server_mode"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -294,6 +299,11 @@ def refusal(ctx, d, tool, args):
         if args.get("request_id") != mem.get("request", "zp-" + ctx.sid):
             return "start"
         return "arguments" if set(args) - {"project", "agent", "request_id", "device"} else None
+    if tool == revision.TOOL:
+        if not ctx.requires_mode or ctx.memory_scope != "personal":
+            return "revision"
+        if reason := revision.refusal(d, args):
+            return reason
     if tool == "memory_save":
         if "importance" in args and (type(args["importance"]) is not int
                                      or not 1 <= args["importance"] <= 5):
@@ -361,7 +371,7 @@ def observe(ctx, d, tool, args, response):
     if not allowed(ctx, d, tool, args):
         return
     mem = d["memory"]
-    if tool == "memory_save":
+    if tool in STORES:
         before_save(d, args)
     elif tool == "memory_get" and mem.get("written") == args.get("id"):
         require_readback(d)
@@ -381,13 +391,15 @@ def observe(ctx, d, tool, args, response):
             if not SESSION.fullmatch(obj["session_id"]):
                 raise ValueError
             mem.update(id=obj["session_id"], health="ready")
-        elif tool == "memory_save":
+        elif tool in STORES:
             pending = d["pending_save"]
-            if not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]:
+            if (not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]
+                    or obj["id"] == args.get("id")):
                 raise ValueError
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
             mem["written"] = obj["id"]
+            mem.pop("revisable", None)
         elif tool == "memory_get":
             record = obj["memory"]
             if (record.get("id") != args["id"] or record.get("project") != args["project"]
@@ -403,6 +415,8 @@ def observe(ctx, d, tool, args, response):
                     return "This candidate does not verify the outstanding save."
                 else:
                     raise ValueError
+            if ctx.requires_mode and ctx.memory_scope == "personal":
+                revision.remember(mem, obj)
         elif tool == "memory_session_end":
             if obj["session_id"] != args["session_id"]:
                 raise ValueError
@@ -446,6 +460,8 @@ def describe(ctx, d):
         details += " Session " + mem["id"] + "."
     elif mem.get("request"):
         details += " Use start request_id " + mem["request"] + " if authorized."
+    if revision.automatic(ctx):
+        details += " Personal record updates approved for this checkout."
     pending = d.get("pending_save")
     if pending:
         if pending.get("id"):
@@ -461,6 +477,8 @@ def matches(ctx, pending, obj, mid):
     m = obj["memory"]
     valid = (m.get("project") == ctx.project and m.get("scope") == ctx.memory_scope
              and m.get("status") == "active" and connection.same_subject(ctx, m))
+    if "revises" in pending:
+        return valid and revision.matches(pending, obj, mid, AGENT, ctx.device)
     return (
         MEM_ID.fullmatch(mid)
         and m.get("id") == mid == pending.get("id", mid)
@@ -479,6 +497,8 @@ def verified(d, mid):
     proof = d.pop("pending_save")
     mem = d["memory"]
     mem.update(verified=mid, written=mid, last_save=dict(proof, id=mid), health="ready")
+    if "revises" in proof and not mem.get("id"):
+        mem["health"] = "read"
 
 
 def verify(d, mid):

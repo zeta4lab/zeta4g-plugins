@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.0-beta.14`** · Claude Code 2.1.357, Git, Python 3.11 이상
+**개발판 `0.3.0-beta.15`** · Claude Code 2.1.357, Git, Python 3.11 이상
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하고
@@ -107,6 +107,13 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 적용됩니다. 필요한 경우에만 세션을 시작하고 저장 후 원래 세션 연결까지
 확인합니다. 세션 종료는 별도 요청이 필요합니다. 토큰 환경변수와
 로컬 브리지의 [연결 조건](README.md#optional-zeta4g-memory)도 확인하세요.
+
+## 개인 기록 수정
+
+고칠 내용을 요청하면 Pantry가 기록을 읽고 `memory_update`를 보낸 뒤 새 ID를
+확인합니다. 바뀌기 전 기록은 서버에 남습니다. 매번 묻지 않게 하려면 저장소에서
+`manage.py updates --auto`를 한 번 실행하세요. 공유 기록과 계정으로 연결한
+저장소는 지원하지 않습니다.
 
 ## 갱신과 제거
 

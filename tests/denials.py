@@ -164,6 +164,152 @@ class Denials:
         self.local()
         self.expect("local checkpoints only", "memory_projects", {})
 
+    def record(self, mid=MID, **changes):
+        """A stored personal record. The writer can be another client of the same owner."""
+        links = [dict(relation="IN_SESSION", direction="out", target=changes.pop("session", SID))]
+        if old := changes.pop("supersedes", None):
+            links.append(dict(relation="SUPERSEDES", direction="out", target=old))
+        return dict(memory=dict(dict(id=mid, project="alpha", scope="personal", status="active", agent="other",
+                                     device="elsewhere", type="decision", title="Search", importance=3,
+                                     content="Keep the old index"), **changes), links=links)
+
+    def revised(self, **changes):
+        return self.record(OTHER, **dict(dict(agent=self.agent, device=self.device, supersedes=MID,
+                                              content="Keep the new index"), **changes))
+
+    def update(self, **changes):
+        return dict(project="alpha", agent=self.agent, device=self.device, id=MID, request_id="revise-one",
+                    content="Keep the new index") | changes
+
+    def read(self, mid=MID, reply=None):
+        return self.call("memory_get", dict(project="alpha", id=mid), reply or self.record(mid))
+
+    def listed(self):
+        self.access()
+        self.call("memory_context", dict(project="alpha", shared=False),
+                  dict(memories=[dict(id=MID, project="alpha", status="active")]))
+
+    def test_revision_needs_a_read_and_a_verified_readback(self):
+        self.prepare()
+        self.expect("Call memory_projects with no arguments", "memory_update", self.update())
+        self.listed()
+        self.expect("Read the current record first", "memory_update", self.update())
+        self.read()
+        self.call("memory_update", self.update(), dict(id=OTHER))
+        self.assertEqual(self.state()["pending_save"]["id"], OTHER)
+        self.expect("earlier save is unverified", "memory_update", self.update(request_id="two", title="Other"))
+        self.read(OTHER, self.revised())
+        state = self.state()
+        self.assertEqual(state["memory"]["verified"], OTHER)
+        self.assertNotIn("pending_save", state)
+        for text in ("Keep the new index", "Keep the old index"):
+            self.assertNotIn(text, json.dumps(state))
+        # The replaced ID is no longer current. The verified revision can be edited again.
+        self.expect("Read the current record first", "memory_update", self.update(request_id="three"))
+        self.call("memory_update", self.update(id=OTHER, request_id="four", title="Index"),
+                  dict(id="mem-" + "e" * 32))
+
+    def test_revision_grant_ends_with_the_prompt(self):
+        self.prepare()
+        self.listed()
+        self.read()
+        self.new_prompt()
+        self.listed()
+        self.expect("Read the current record first", "memory_update", self.update())
+
+    def test_revision_readback_must_match_every_kept_field(self):
+        for change in (dict(content="Another result"), dict(title="Changed"), dict(type="task"), dict(importance=5),
+                       dict(session="ses-" + "d" * 32), dict(supersedes="mem-" + "f" * 32), dict(supersedes=None),
+                       dict(agent="other"), dict(device="elsewhere")):
+            with self.subTest(change=change):
+                self.setUp()
+                self.prepare()
+                self.listed()
+                self.read()
+                self.call("memory_update", self.update(), dict(id=OTHER))
+                self.read(OTHER, self.revised(**change))
+                self.assertIn("pending_save", self.state())
+                self.assertNotIn("verified", self.state()["memory"])
+
+    def test_lost_revision_reply_allows_only_the_same_request(self):
+        self.prepare()
+        self.listed()
+        self.read()
+        self.call("memory_update", self.update(), {})
+        self.assertNotIn("id", self.state()["pending_save"])
+        self.new_prompt()
+        self.listed()
+        self.expect("earlier save is unverified", "memory_update", self.update(request_id="two"))
+        self.expect("earlier save is unverified", "memory_update", self.update(content="Another result"))
+        self.call("memory_update", self.update(), dict(id=OTHER))
+        self.read(OTHER, self.revised())
+        self.assertEqual(self.state()["memory"]["verified"], OTHER)
+
+    def test_revision_reply_cannot_reuse_the_replaced_id(self):
+        self.prepare()
+        self.listed()
+        self.read()
+        self.call("memory_update", self.update(), dict(id=MID))
+        self.assertNotIn("id", self.state()["pending_save"])
+
+    def test_revision_arguments_identity_and_content(self):
+        self.prepare()
+        self.listed()
+        self.read()
+        unchanged = self.update()
+        unchanged.pop("content")
+        for args in (unchanged, self.update(scope="shared"), self.update(session_id=SID), self.update(refs=[PRIVATE]),
+                     self.update(type="task"), self.update(importance=9), self.update(title=""), self.update(id=7)):
+            self.expect("argument is missing, unsupported", "memory_update", args)
+        self.expect("Use only the project", "memory_update", self.update(project="beta"))
+        self.expect("agent or device does not match", "memory_update", self.update(agent="other"))
+        self.expect("agent or device does not match", "memory_update", self.update(device="other"))
+        self.expect("request_id is missing, malformed", "memory_update", self.update(request_id=""))
+        self.expect("The content check rejected content", "memory_update",
+                    self.update(content=TEXT["Remove email addresses"]))
+        self.assertNotIn("pending_save", self.state())
+        self.access(role="read")
+        self.context()
+        self.expect("no confirmed write access", "memory_update", self.update())
+
+    def test_revision_needs_a_writable_checkout(self):
+        self.prepare(mode="read")
+        self.listed()
+        self.read()
+        self.expect("registered as read-only", "memory_update", self.update())
+
+    def test_automatic_updates_are_an_explicit_choice(self):
+        self.prepare()
+        file = self.lab.home / ".config/zeta4g-pantry/updates.json"
+        self.listed()
+        self.read()
+        self.assertFalse(self.unasked("memory_update", self.update()))
+        self.new_prompt()
+        self.lab.manage("updates", "--auto")
+        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "automatic")
+        self.listed()
+        # The choice removes a question. It never removes a check.
+        self.expect("earlier save is unverified", "memory_update", self.update(request_id="two"))
+        self.assertTrue(self.unasked("memory_update", self.update()))
+        self.observed("memory_update", self.update(), dict(id=OTHER))
+        self.assertTrue(self.unasked("memory_get", dict(project="alpha", id=OTHER)))
+        self.observed("memory_get", dict(project="alpha", id=OTHER), self.revised())
+        self.assertEqual(self.state()["memory"]["verified"], OTHER)
+        self.expect("Read the current record first", "memory_update", self.update(request_id="three"))
+        self.expect("The content check rejected content", "memory_update",
+                    self.update(id=OTHER, request_id="three", content=TEXT["Remove email addresses"]))
+        for tool, args in (("memory_save", self.save(session_id=SID)), ("memory_session_start", self.starting())):
+            self.assertFalse(self.unasked(tool, args), tool)
+        for broken in (dict(version=1, checkouts={str(self.lab.repo): dict(project="beta")}),
+                       dict(version=2, checkouts={}), dict(version=1, checkouts=[])):
+            file.write_text(json.dumps(broken))
+            self.assertFalse(self.unasked("memory_update", self.update(id=OTHER, request_id="three")))
+        file.unlink()
+        self.lab.manage("updates", "--auto")
+        self.lab.manage("updates", "--ask")
+        self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "ask")
+
     def test_every_message_is_fixed_and_short(self):
         source = (self.package / "hooks/denial.py").read_text()
         scope = {}

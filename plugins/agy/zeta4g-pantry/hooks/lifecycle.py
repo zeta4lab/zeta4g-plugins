@@ -161,7 +161,7 @@ def before(ctx, d, ev, call):
         # A failed refresh, including a missing response, must revoke
         # previous grants before any subsequent call.
         memory.reset_access(d["memory"])
-    if op == "memory_save":
+    if op in memory.STORES:
         memory.before_save(d, args)
     ctx.save(d)
     # Continue to the host's normal permission check. Never approve on its behalf.

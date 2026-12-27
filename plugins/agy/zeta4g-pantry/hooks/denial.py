@@ -50,6 +50,10 @@ REASONS = {
     "request": "The request_id is missing, malformed or already used for different input. Reuse an ID only for "
                "identical input, and use a new one for a new record.",
     "duplicate": "This record was already sent under another request_id. Verify the original with memory_get.",
+    "unread": "Read the current record first. Call memory_get for its exact ID in this turn, then retry the update. "
+              "A replaced record cannot be updated.",
+    "revision": "Pantry updates only personal records from a checkout registered on this device. "
+                "Keep the correction local, or ask the user to approve a new record.",
     "pending": "An earlier save is unverified. Check the status checkpoint and verify that save with memory_get "
                "before sending another.",
     "close": "The closing request does not match the session or its fixed summary. Check the status checkpoint.",

@@ -34,8 +34,19 @@ class ClaudeDenials(Denials, unittest.TestCase):
 
     def call(self, tool, args, value):
         event = self.envelope(tool, args)
-        self.assertNotEqual(decision(self.lab.event("PreToolUse", **event)), "deny", tool)
+        verdict = decision(self.lab.event("PreToolUse", **event))
+        self.assertNotEqual(verdict, "deny", tool)
+        if tool == "memory_update":
+            self.assertIsNone(verdict)  # The host still asks the user.
         return self.lab.event("PostToolUse", **event, tool_response=reply(value))
+
+    def unasked(self, tool, args):
+        """Whether the hook answers the host's permission question."""
+        self.pending = self.envelope(tool, args)
+        return decision(self.lab.event("PreToolUse", **self.pending)) == "allow"
+
+    def observed(self, tool, args, value):
+        return self.lab.event("PostToolUse", **self.pending, tool_response=reply(value))
 
     def new_prompt(self):
         self.lab.prompt = str(uuid.uuid4())
@@ -66,6 +77,6 @@ class ClaudeDenials(Denials, unittest.TestCase):
         self.expect("private policy", "memory_projects", {})
 
     def test_shared_reason_module(self):
-        for name in ("denial.py", "discovery.py"):
+        for name in ("denial.py", "discovery.py", "revision.py"):
             self.assertEqual((PACKAGE / "hooks" / name).read_bytes(),
                              (PACKAGE.parents[1] / "codex/zeta4g-pantry/hooks" / name).read_bytes())
