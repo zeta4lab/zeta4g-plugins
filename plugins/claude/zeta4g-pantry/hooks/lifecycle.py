@@ -12,6 +12,7 @@ import delegation
 import denial
 import discovery
 import memory
+import revision
 import titles
 
 TAG = "zeta4g-pantry"
@@ -502,12 +503,12 @@ def handle(ctx, d, ev):
             # previous grants before any subsequent call.
             memory.reset_access(d["memory"])
         try:
-            approved = autosave.pre(ctx, d, op, ev["tool_input"])
+            approved = autosave.pre(ctx, d, op, ev["tool_input"]) or revision.approved(ctx, op)
         except TimeoutError:
             raise
         except memory.ERRORS:
             raise denial.Refused("autosave") from None
-        if op == "memory_save":
+        if op in memory.STORES:
             memory.before_save(d, ev["tool_input"])
         ctx.save(d)
         if approved:

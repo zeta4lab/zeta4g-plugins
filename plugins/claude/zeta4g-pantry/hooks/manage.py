@@ -11,6 +11,7 @@ import autosave
 import delegation
 import enrollment
 import memory
+import revision
 from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
 
 
@@ -73,6 +74,10 @@ def configure_autosave(args):
     autosave.configure(binding(read_json(POLICY)) if args.enable or args.account else None, args)
 
 
+def configure_updates(args):
+    revision.configure(binding(read_json(POLICY)), args)
+
+
 def doctor(args):
     policy = enrollment.policy()
     if enrollment.diagnose(policy, args):
@@ -80,6 +85,7 @@ def doctor(args):
     ctx = binding(policy)
     report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), account_autosave=autosave.account_status(ctx),
+                  personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   automatic_sessions=False, auto_title=ctx.auto_title,
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none", live_mcp="not_checked",
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins())
@@ -121,6 +127,7 @@ def main():
     automatic.add_argument("--both", action="store_true", help="Review both registered default clients.")
     automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
     automatic.set_defaults(run=configure_autosave)
+    revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
     check.set_defaults(run=doctor)

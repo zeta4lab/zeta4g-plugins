@@ -40,3 +40,15 @@ Review the four hook events in `/hooks` and run doctor in a new conversation.
 Personal autosave, account-wide repository registration, managed titles and
 automatic sessions are not available in this client. Request individual
 approval for every save.
+
+## Automatic approval of record updates
+
+When the owner asks to stop the question before each `memory_update`, run this
+once in the checkout. It covers every Pantry client there. `--ask` undoes it.
+
+```sh
+python3 -I -B "$HOME/.gemini/config/plugins/zeta4g-pantry/hooks/manage.py" updates --auto
+```
+
+This CLI also applies its own permission setting. The user can allow
+`mcp(my-zeta4g/memory_update)` there.

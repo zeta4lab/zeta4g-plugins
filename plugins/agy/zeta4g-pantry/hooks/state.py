@@ -331,7 +331,7 @@ def forget_turn(sid, keep=None):
             d = read_json(path)
             if d.pop("turn", None):
                 d.pop("inflight", None)
-                for key in ("access", "project_write", "origins", "candidates", "server_mode"):
+                for key in ("access", "project_write", "origins", "candidates", "revisable", "server_mode"):
                     d["memory"].pop(key, None)
                 d["memory"]["health"] = "manual"
                 atomic(path, d)

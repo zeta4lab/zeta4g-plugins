@@ -13,6 +13,7 @@ import autosave
 import delegation
 import enrollment
 import memory
+import revision
 import titles
 from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
@@ -108,6 +109,10 @@ def configure_autosave(args):
     autosave.configure(binding(read_json(POLICY)) if args.enable or args.account else None, args)
 
 
+def configure_updates(args):
+    revision.configure(binding(read_json(POLICY)), args)
+
+
 def doctor(args):
     policy = enrollment.policy()
     if enrollment.diagnose(policy, args):
@@ -123,6 +128,7 @@ def doctor(args):
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
                   "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
+                  "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
                   "live_mcp": "not_checked"}
         if ctx.requires_mode:
             report["required_server_mode"] = ctx.memory_scope
@@ -132,6 +138,7 @@ def doctor(args):
           f"{'automatic' if ctx.auto else 'manual'} | {transport_name(ctx.url, ctx.bridge)} | "
           f"memory {ctx.memory_scope}")
     print(f"Personal autosave: {autosave.status(ctx)}")
+    print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")
     if duplicate:
         print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")
@@ -188,6 +195,7 @@ def main():
     automatic.add_argument("--both", action="store_true", help="Review both registered default clients.")
     automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
     automatic.set_defaults(run=configure_autosave)
+    revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
     output = check.add_mutually_exclusive_group()
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")

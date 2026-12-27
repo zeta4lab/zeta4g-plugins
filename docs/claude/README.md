@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.0-beta.14`** · Claude Code 2.1.357, Git and Python 3.11+.
+**Development preview `0.3.0-beta.15`** · Claude Code 2.1.357, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
 and link each repository to its project. New devices inherit those rules in
@@ -119,6 +119,13 @@ approval covers both clients on all devices with eligible registered
 projects. The server starts a session for a new record only when needed.
 Pantry verifies the record and original session link. Closure stays manual.
 Inspect [privacy](../../PRIVACY.md) and [security](../../SECURITY.md).
+
+## Correct a personal record
+
+Ask for the correction. Pantry reads the record, sends `memory_update` and
+verifies the new ID. The server keeps the replaced record. Claude Code asks
+each time unless you run `manage.py updates --auto` once in the checkout.
+Shared records and account-linked repositories are not supported.
 
 ## Update and remove
 

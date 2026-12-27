@@ -12,6 +12,7 @@ SCHEMAS = {
     "memory_session_start": {name: STRING for name in ("project", "agent", "device", "request_id")},
     "memory_save": {name: STRING for name in ("project", "agent", "device", "request_id", "scope",
                                               "session_id", "type", "title", "content")},
+    "memory_update": {name: STRING for name in ("project", "agent", "device", "request_id", "id", "title", "content")},
     "memory_get": {"project": STRING, "id": STRING},
 }
 REPLIES = {
@@ -24,6 +25,9 @@ REPLIES = {
 
 def reply_to(name, args, store):
     """Keep saved records on disk. A replay with the same request ID returns the original."""
+    context = store.with_name("context.json")
+    if name == "memory_context" and context.exists():
+        return json.loads(context.read_text())
     if name in REPLIES:
         return REPLIES[name]
     records = json.loads(store.read_text()) if store.exists() else {}
@@ -34,8 +38,15 @@ def reply_to(name, args, store):
         store.write_text(json.dumps(records))
         return dict(id=mid)
     record = records[args["id"]]
-    return dict(memory=dict(record, id=args["id"], status="active", subject="fixture"),
-                links=[dict(relation="IN_SESSION", target=record["session_id"], direction="out")])
+    if name == "memory_update":
+        mid = "mem-" + hashlib.sha256(("update" + args["request_id"]).encode()).hexdigest()[:32]
+        records[mid] = dict(record, **{k: v for k, v in args.items() if k != "id"}, supersedes=args["id"])
+        store.write_text(json.dumps(records))
+        return dict(id=mid)
+    links = [dict(relation="IN_SESSION", target=record["session_id"], direction="out")]
+    if "supersedes" in record:
+        links.append(dict(relation="SUPERSEDES", target=record["supersedes"], direction="out"))
+    return dict(memory=dict(record, id=args["id"], status="active", subject="fixture"), links=links)
 
 
 def response(request, record):

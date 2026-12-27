@@ -540,7 +540,7 @@ def matches(ctx, d, op, args):
 def pre(ctx, d, op, args):
     """Called under the session lock, only after the native connection and tool gates."""
     intent = d.get("automatic_save")
-    if (op == "memory_save" and not intent and ctx.requires_mode and ctx.memory_scope == "personal"
+    if (op in memory.STORES and not intent and ctx.requires_mode and ctx.memory_scope == "personal"
             and re.fullmatch(PREFIX + "[0-9a-f]{32}", args.get("request_id", ""))):
         raise PermissionError
     if intent and op in memory.WRITE:
