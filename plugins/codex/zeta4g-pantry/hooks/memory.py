@@ -531,7 +531,7 @@ def refusal(ctx, d, tool, args):
         if mem.get("health") != "read":
             return access_refusal(mem) or "context"
         if args.get("request_id") != mem.get("request", "zp-" + ctx.sid):
-            return "start" if mem.get("request") else "unissued"
+            return "start"
         return "arguments" if set(args) - {"project", "agent", "request_id", "device"} else None
     if tool == revision.TOOL:
         # Account-linked calls carry a binding that the server does not accept on a revision.

@@ -48,6 +48,9 @@ class ClaudeDenials(Denials, unittest.TestCase):
     def observed(self, tool, args, value):
         return self.lab.event("PostToolUse", **self.pending, tool_response=reply(value))
 
+    def choose(self, project):
+        return self.lab.checkpoint("project", project=project)
+
     def new_prompt(self):
         self.lab.prompt = str(uuid.uuid4())
         self.lab.submit("Fix the search tests " + self.lab.prompt[:4])
@@ -77,6 +80,6 @@ class ClaudeDenials(Denials, unittest.TestCase):
         self.expect("private policy", "memory_projects", {})
 
     def test_shared_reason_module(self):
-        for name in ("denial.py", "discovery.py", "revision.py"):
+        for name in ("away.py", "denial.py", "discovery.py", "revision.py"):
             self.assertEqual((PACKAGE / "hooks" / name).read_bytes(),
                              (PACKAGE.parents[1] / "codex/zeta4g-pantry/hooks" / name).read_bytes())

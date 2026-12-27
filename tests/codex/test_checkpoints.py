@@ -76,6 +76,10 @@ class CheckpointTests(unittest.TestCase):
             if line.startswith('python3 -I -B "CHECKPOINT" '):
                 data = json.loads(shlex.split(line)[4])
                 stages.append(data["stage"])
+                if data["stage"] == "project":
+                    # Valid only outside a checkout. The denial tests apply it there.
+                    self.assertRaisesRegex(AssertionError, "only outside a Git checkout", self.lab.checkpoint, **data)
+                    continue
                 self.lab.checkpoint(**data)
         self.assertTrue({"begin", "pivot", "progress"} <= set(stages))
 

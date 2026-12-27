@@ -178,6 +178,20 @@ contradictory step; don't fill it from guesses. Do not create or modify
 links as part of this read. A project-scoped read does not make the data
 public or authorize copying it to another project.
 
+## Work from outside a checkout
+
+When the working directory is outside any Git checkout and the request concerns
+a registered personal project, choose it once. Do not ask the user to move.
+A denied memory call lists the registered names. Ask only if the request fits
+more than one. Never use it for another repository's work.
+
+```sh
+python3 -I -B "CHECKPOINT" '{"stage":"project","project":"example"}'
+```
+
+Then continue as in that checkout, starting with `memory_projects`. The choice
+lasts for this conversation. Send another name to switch.
+
 ## Checkpoint protocol
 
 For substantive development, use the absolute helper path supplied by the

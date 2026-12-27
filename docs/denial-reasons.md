@@ -11,10 +11,10 @@ fixed text. They never repeat the rejected value, an ID, a path or a server repl
 | Project access is unconfirmed | Each user prompt needs a new check | `memory_projects` with no arguments, then `memory_context` |
 | Context is not confirmed | Only the project check ran | `memory_context` for the project, then retry |
 | Pantry did not record this prompt | The prompt arrived while the host was in another folder, or a hook missed it | Stay in the checkout and send a new prompt |
-| Outside a Git checkout, or not registered | The host's working directory has no approved registration | Return to the checkout, or run doctor |
+| Outside a Git checkout | No project is chosen for this conversation | Name one of the listed projects with the project checkpoint |
+| Not registered | This checkout has no approved registration | Run doctor |
 | The content check rejected a field | The named field broke the named rule | Reword that field. Permissions are not the cause |
 | `request_id`, start request or session | An ID is missing, reused for other input or belongs elsewhere | Read the status checkpoint. Never invent a start request ID |
-| Pantry issued no start `request_id` | The conversation started outside the checkout, so Codex or Claude Code can recall but not save | Keep the summary local, or start a new conversation in the checkout |
 | Scope, project, arguments, agent or device | The call differs from the registration or the operation's fields | Correct the named part |
 | An earlier save is unverified | A previous save has no confirmed readback | Verify it with `memory_get` first |
 | Read the current record first | An update needs a verified read of that exact record in this turn, and a replaced record cannot be updated | `memory_get` for the ID, then retry |
@@ -28,15 +28,12 @@ credential labels and shapes, IP addresses, long numbers, credential
 filenames and unbroken runs of 32 or more characters. A long hyphenated
 file name also matches the last rule. Describe the file in ordinary words.
 
-A prompt received in another folder is never registered later. Returning to
-the checkout during the same turn does not reopen memory. This is intended.
-A new prompt in the checkout reopens recall.
-
-To save in Codex or Claude Code, the conversation itself must also start in the
-checkout, because Pantry issues the start request ID at that point. If it started
-elsewhere, open a new conversation in the checkout. The Antigravity package
-issues the ID with each prompt, so a new prompt there is enough. Repositories
-registered through your account can also receive the ID after the account lookup.
+A conversation can work on a registered personal project from a folder outside
+any checkout. The agent names the project once and Pantry applies that
+checkout's registration for the rest of the conversation. A conversation that
+moves into a checkout can also save there from its next prompt. A different
+repository that is not registered never inherits the choice. Repositories
+linked only through your account still need a prompt in their checkout.
 
 Do not retry an unchanged call, switch projects or sign in again unless the
 message says so. If the hook itself fails, Codex and Claude Code follow their

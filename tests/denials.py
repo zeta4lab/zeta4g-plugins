@@ -1,5 +1,6 @@
 """Every memory denial names a fixed cause and next step on each host, with no rejected text."""
 import json
+import subprocess
 
 MID = "mem-" + "a" * 32
 OTHER = "mem-" + "c" * 32
@@ -24,7 +25,6 @@ TEXT = {
 class Denials:
     """The host test supplies prepare, reason, call, reply, new_prompt, away and state."""
     agent = device = None
-    issues_later = False  # Whether a prompt can issue the start request ID, not only a session start.
 
     def expect(self, text, tool, args, **event):
         message = self.reason(tool, args, **event)
@@ -109,18 +109,35 @@ class Denials:
         self.expect("fixed summary", "memory_session_end", end)
 
     def test_conversation_started_outside_the_checkout(self):
-        """A later prompt in the checkout can recall. Only some hosts then issue a start request ID."""
+        """A later prompt in the checkout can recall and save."""
         self.prepare(elsewhere=True)
+        self.start()
+        self.call("memory_save", self.save(), dict(id=MID))
+
+    def test_project_named_outside_any_checkout(self):
+        self.prepare(elsewhere=True)
+        self.lab.repo, repo = self.lab.home, self.lab.repo
+        self.new_prompt()
+        message = self.expect("outside a Git checkout", "memory_projects", {})
+        self.assertTrue(message.endswith("project checkpoint, then call memory_projects. Registered projects: alpha."))
+        self.choose("unknown")
+        self.expect("outside a Git checkout", "memory_projects", {})
+        self.assertIn("Project alpha selected", self.choose("alpha"))
+        self.start()
+        self.expect("Use only the project", "memory_context", dict(project="beta", shared=False))
+        self.expect("content check rejected", "memory_save", self.save(content=TEXT["Remove email addresses"]))
+        self.call("memory_save", self.save(), dict(id=MID))
+        # The choice lasts for the conversation. Each prompt still confirms access again.
+        self.new_prompt()
+        self.expect("Call memory_projects with no arguments", "memory_save", self.save())
         self.access()
-        self.context()
-        if self.issues_later:
-            self.call("memory_session_start", self.starting(), dict(session_id=SID))
-            return
-        self.assertNotIn("request", self.state()["memory"])
-        message = self.expect("start a new conversation in the checkout", "memory_session_start",
-                              self.starting(request_id="own-request"))
-        self.assertNotIn("status checkpoint", message)
-        self.expect("session does not match", "memory_save", self.save())
+        # Another repository never inherits it.
+        other = self.lab.home / "company"
+        other.mkdir()
+        self.lab.repo = other
+        subprocess.run(["/usr/bin/git", "init", "-q", str(other)], check=True)
+        self.expect("not registered for memory", "memory_projects", {})
+        self.lab.repo = repo
 
     def test_arguments_scope_project_and_candidates(self):
         self.prepare()

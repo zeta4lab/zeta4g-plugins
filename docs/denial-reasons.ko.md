@@ -11,10 +11,10 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 | Project access is unconfirmed | 사용자 요청마다 권한을 새로 확인해야 함 | 인자 없이 `memory_projects`, 이어서 `memory_context` 호출 |
 | Context is not confirmed | 프로젝트만 확인함 | 해당 프로젝트로 `memory_context` 호출 후 재시도 |
 | Pantry did not record this prompt | 다른 폴더에서 요청을 받았거나 훅이 요청을 놓침 | 저장소에 머문 상태에서 새 요청 보내기 |
-| Outside a Git checkout, not registered | 현재 작업 경로에 승인된 등록이 없음 | 저장소로 돌아가거나 doctor 실행 |
+| Outside a Git checkout | 이 대화에서 작업할 프로젝트를 고르지 않음 | 메시지에 나온 프로젝트 하나를 project 체크포인트로 지정 |
+| Not registered | 이 저장소에 승인된 등록이 없음 | doctor 실행 |
 | The content check rejected … | 표시된 필드가 표시된 규칙에 걸림 | 그 필드만 고쳐 쓰기. 권한 문제가 아님 |
 | `request_id`, start request, session | ID가 없거나 다른 입력에 재사용했거나 다른 대화의 것임 | status 체크포인트 확인. 시작 요청 ID는 직접 만들지 않기 |
-| Pantry issued no start `request_id` | 저장소 밖에서 시작한 대화라 Codex와 Claude Code에서 조회만 되고 저장은 안 됨 | 요약을 로컬에 남기거나 저장소에서 새 대화 시작하기 |
 | Scope, project, arguments, agent, device | 등록 정보나 호출 형식과 다름 | 표시된 부분 고치기 |
 | An earlier save is unverified | 앞선 저장을 다시 읽어 확인하지 못함 | 먼저 `memory_get`으로 확인 |
 | Read the current record first | 수정하려면 이번 요청에서 그 기록을 먼저 읽어 확인해야 하며, 이미 대체된 기록은 고칠 수 없음 | 해당 ID를 `memory_get`으로 읽고 재시도 |
@@ -28,14 +28,11 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 하이픈으로 이어진 긴 파일명도 마지막 규칙에 걸립니다. 파일명을 일반 문장으로
 풀어 쓰세요.
 
-다른 폴더에서 받은 요청은 나중에 등록되지 않습니다. 같은 차례에 저장소로
-돌아와도 메모리는 열리지 않습니다. 의도한 동작이며 저장소에서 새 요청을
-보내면 다시 조회할 수 있습니다.
-
-Codex와 Claude Code에서 저장하려면 대화도 저장소에서 시작해야 합니다. 시작 요청
-ID를 그때 발급하기 때문입니다. 다른 곳에서 시작했다면 저장소에서 새 대화를
-여세요. Antigravity 패키지는 요청마다 ID를 발급하므로 새 요청만 보내면 됩니다.
-계정에 등록한 저장소는 계정 조회를 마친 뒤에도 ID를 받을 수 있습니다.
+저장소 밖 폴더에서도 등록된 개인 프로젝트를 다룰 수 있습니다. 에이전트가
+프로젝트 이름을 한 번 지정하면 그 대화가 끝날 때까지 해당 저장소의 등록 정보를
+적용합니다. 대화 도중 저장소로 옮겨도 다음 요청부터 저장할 수 있습니다.
+등록하지 않은 다른 저장소에는 이 선택이 적용되지 않습니다. 계정으로만 연결한
+저장소는 지금처럼 그 저장소 안에서 요청해야 합니다.
 
 안내문에 없으면 같은 호출을 그대로 반복하거나 프로젝트를 바꾸거나 다시
 로그인하지 마세요. 훅 자체가 실패하면 Codex와 Claude Code는 각자의 규칙을
