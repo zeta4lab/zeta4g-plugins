@@ -12,7 +12,7 @@ fixed text. They never repeat the rejected value, an ID, a path or a server repl
 | Context is not confirmed | Only the project check ran | `memory_context` for the project, then retry |
 | Pantry did not record this prompt | The prompt arrived while the host was in another folder, or a hook missed it | Stay in the checkout and send a new prompt |
 | Outside a Git checkout | No project is chosen for this conversation | Name one of the listed projects with the project checkpoint |
-| Not registered | This checkout has no approved registration | Run doctor |
+| Not registered | This checkout has no approved registration, or Git cannot read it | Run doctor |
 | The content check rejected a field | The named field broke the named rule | Reword that field. Permissions are not the cause |
 | `request_id`, start request or session | An ID is missing, reused for other input or belongs elsewhere | Read the status checkpoint. Never invent a start request ID |
 | Scope, project, arguments, agent or device | The call differs from the registration or the operation's fields | Correct the named part |
@@ -32,7 +32,8 @@ A conversation can work on a registered personal project from a folder outside
 any checkout. The agent names the project once and Pantry applies that
 checkout's registration for the rest of the conversation. A conversation that
 moves into a checkout can also save there from its next prompt. A different
-repository that is not registered never inherits the choice. Repositories
+repository that is not registered never inherits the choice, even when Git cannot
+read it. `updates --auto` does not apply outside the checkout. Repositories
 linked only through your account still need a prompt in their checkout.
 
 Do not retry an unchanged call, switch projects or sign in again unless the

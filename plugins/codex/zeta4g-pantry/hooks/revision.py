@@ -91,11 +91,17 @@ def supported(ctx):
             and not getattr(ctx, "repository_binding", None))
 
 
+def choice(ctx):
+    """An approval ends when the project, the server or a bridge's owner changes."""
+    link = getattr(ctx, "connection", None) or vars(ctx)
+    return dict(project=ctx.project, server=seal([link["url"], link.get("subject_hash")]))
+
+
 def automatic(ctx):
-    """The owner's choice for this checkout and project. Any doubt means ask."""
+    """The owner's choice for this checkout. Any doubt, or work from outside it, means ask."""
     try:
-        return bool(supported(ctx) and approvals().get(str(ctx.root)) == dict(project=ctx.project))
-    except (OSError, ValueError, TypeError):
+        return bool(supported(ctx) and not hasattr(ctx, "outside") and approvals().get(str(ctx.root)) == choice(ctx))
+    except (OSError, ValueError, TypeError, KeyError):
         return False
 
 
@@ -111,10 +117,10 @@ def configure(ctx, args):
         rows = approvals()
         rows.pop(str(ctx.root), None)
         if args.auto:
-            rows[str(ctx.root)] = dict(project=ctx.project)
+            rows[str(ctx.root)] = choice(ctx)
         atomic(APPROVALS, dict(version=1, checkouts=rows))
     print(f"Personal record updates in {ctx.project}: {'automatic' if args.auto else 'ask every time'}, "
-          "for every Pantry client in this checkout.")
+          "for every Pantry client that uses this server in this checkout.")
 
 
 def arguments(commands, run):

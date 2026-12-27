@@ -81,7 +81,8 @@ days.
 
 An update sends the changed fields to Zeta4G, which keeps the replaced record.
 Pantry stores only digests of the records it read. `updates --auto` stores the
-checkout path and project name locally until `updates --ask`.
+checkout path, project name and a digest of the server connection locally until
+`updates --ask`.
 
 ## Optional personal autosave
 

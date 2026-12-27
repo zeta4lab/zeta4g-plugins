@@ -187,7 +187,9 @@ client selection and apply on request. Preserve outstanding receipts.
 ## Automatic approval of record updates
 
 When the owner asks to stop the question before each `memory_update`, run this
-once in the checkout. It covers every Pantry client there. `--ask` undoes it.
+once in the checkout. It covers every Pantry client that uses this server there,
+not conversations outside it. Run it again after the server changes. `--ask`
+undoes it.
 
 ```sh
 python3 -I -B "HELPER" updates --auto

@@ -12,7 +12,7 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 | Context is not confirmed | 프로젝트만 확인함 | 해당 프로젝트로 `memory_context` 호출 후 재시도 |
 | Pantry did not record this prompt | 다른 폴더에서 요청을 받았거나 훅이 요청을 놓침 | 저장소에 머문 상태에서 새 요청 보내기 |
 | Outside a Git checkout | 이 대화에서 작업할 프로젝트를 고르지 않음 | 메시지에 나온 프로젝트 하나를 project 체크포인트로 지정 |
-| Not registered | 이 저장소에 승인된 등록이 없음 | doctor 실행 |
+| Not registered | 이 저장소에 승인된 등록이 없거나 Git이 저장소를 읽지 못함 | doctor 실행 |
 | The content check rejected … | 표시된 필드가 표시된 규칙에 걸림 | 그 필드만 고쳐 쓰기. 권한 문제가 아님 |
 | `request_id`, start request, session | ID가 없거나 다른 입력에 재사용했거나 다른 대화의 것임 | status 체크포인트 확인. 시작 요청 ID는 직접 만들지 않기 |
 | Scope, project, arguments, agent, device | 등록 정보나 호출 형식과 다름 | 표시된 부분 고치기 |
@@ -31,7 +31,8 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 저장소 밖 폴더에서도 등록된 개인 프로젝트를 다룰 수 있습니다. 에이전트가
 프로젝트 이름을 한 번 지정하면 그 대화가 끝날 때까지 해당 저장소의 등록 정보를
 적용합니다. 대화 도중 저장소로 옮겨도 다음 요청부터 저장할 수 있습니다.
-등록하지 않은 다른 저장소에는 이 선택이 적용되지 않습니다. 계정으로만 연결한
+등록하지 않은 다른 저장소에는 Git이 읽지 못하는 경우에도 이 선택이 적용되지
+않습니다. `updates --auto`도 저장소 밖에서는 적용되지 않습니다. 계정으로만 연결한
 저장소는 지금처럼 그 저장소 안에서 요청해야 합니다.
 
 안내문에 없으면 같은 호출을 그대로 반복하거나 프로젝트를 바꾸거나 다시

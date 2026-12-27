@@ -137,6 +137,13 @@ class Denials:
         self.lab.repo = other
         subprocess.run(["/usr/bin/git", "init", "-q", str(other)], check=True)
         self.expect("not registered for memory", "memory_projects", {})
+        # A repository that Git cannot read, or a folder inside one, is still a repository.
+        bare = self.lab.home / "bare"
+        subprocess.run(["/usr/bin/git", "init", "-q", "--bare", str(bare)], check=True)
+        (other / ".git/HEAD").unlink()
+        for folder in (other, other / ".git", bare, bare / "refs"):
+            self.lab.repo = folder
+            self.expect("not registered for memory", "memory_projects", {})
         self.lab.repo = repo
 
     def test_arguments_scope_project_and_candidates(self):
@@ -326,6 +333,29 @@ class Denials:
         self.lab.manage("updates", "--auto")
         self.lab.manage("updates", "--ask")
         self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "ask")
+
+    def test_automatic_updates_stay_in_their_checkout(self):
+        self.prepare(elsewhere=True)
+        self.lab.manage("updates", "--auto")
+        self.lab.repo, repo = self.lab.home, self.lab.repo
+        self.new_prompt()
+        self.assertNotIn("updates approved", self.choose("alpha"))
+        self.listed()
+        self.read()
+        self.assertFalse(self.unasked("memory_update", self.update()))
+        self.observed("memory_update", self.update(), dict(id=OTHER))
+        self.lab.repo = repo
+        self.new_prompt()
+        self.listed()
+        self.assertTrue(self.unasked("memory_get", dict(project="alpha", id=OTHER)))
+
+    def test_automatic_updates_end_with_the_connection(self):
+        self.prepare()
+        self.lab.manage("updates", "--auto")
+        self.register_another_server()
+        self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "ask")
+        self.lab.manage("updates", "--auto")
+        self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "automatic")
 
     def test_every_message_is_fixed_and_short(self):
         source = (self.package / "hooks/denial.py").read_text()

@@ -14,6 +14,20 @@ STORE = POLICY.parent / "away"
 KEEP = 30 * 86400
 
 
+def exists(path):
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    return True
+
+
+def apart(cwd):
+    """Whether no Git repository holds this folder. One that Git cannot read still counts as a repository."""
+    return not any(exists(folder / ".git") or exists(folder / "objects") and exists(folder / "refs")
+                   for folder in (cwd, *cwd.parents))
+
+
 def projects(policy):
     """Linked worktrees share the project of their primary checkout."""
     found = {}

@@ -75,6 +75,10 @@ class CodexDenials(Denials, unittest.TestCase):
     def change_connection(self):
         self.connect("https://changed.example.invalid/oauth/mcp")
 
+    def register_another_server(self):
+        self.change_connection()
+        self.policy(url="https://changed.example.invalid/oauth/mcp")
+
     def local(self):
         self.policy(memory_scope="local", mode="read")
 
