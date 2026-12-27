@@ -104,7 +104,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" repository --project alpha --verify-curr
 - 플러그인만 쓰는 새 기기에는 전역 스킬이 필수가 아닙니다. 예전 Codex 전역
   검사기를 갱신하거나 연결을 복구하려면 `setup-global --account-workspaces`로
   미리 본 뒤 확인한 명령에 `--apply`를 붙이세요. 기존 정책과 사용자 정의
-  코드를 덮어쓰지 않습니다. Codex의 `doctor --json`에
+  코드를 덮어쓰지 않습니다. 예전 검사기의 첫 줄에 적힌 Python 경로가 다른 것은
+  괜찮습니다. Codex의 `doctor --json`에
   `global_path_gate=review`가 표시되면 갱신이나 파일 확인이 필요합니다.
   `absent`는 플러그인 단독 사용, `ready`는 새 검사기, `device-only`는
   예전 기기 정책용 검사기를 뜻합니다. 별도 Claude 프로필은 직접 설정하세요.

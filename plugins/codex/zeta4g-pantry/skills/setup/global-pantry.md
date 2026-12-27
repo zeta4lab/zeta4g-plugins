@@ -14,7 +14,7 @@ only. Never infer memory access from skill availability.
 
 For an account-linked checkout, follow the installed handoff's verified
 repository hook once. Keep the local workspace restrictions in force.
-When present, run `/usr/bin/python3 -I -B ~/.agents/skills/pantry/scripts/pantry.py status`.
+When present, run `python3 -I -B ~/.agents/skills/pantry/scripts/pantry.py status`.
 At `scope=workspace` only the installed hook's one empty account policy
 check is eligible. At `scope=discovery` only its matching registration lookup
 is eligible. Recheck the path after each step. Wait for `scope=personal`

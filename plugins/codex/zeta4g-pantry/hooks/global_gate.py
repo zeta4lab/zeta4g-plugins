@@ -14,6 +14,10 @@ from state import (AGENT, CODEX, HOME, ID, NAME, POLICY, digest, eligible,
 
 SCRIPTS = HOME / ".agents/skills/pantry/scripts"
 OLD = "f156e4fe3180d851fd3b627d6b16db4b96b0ce612ff83faf80155db776bcf19a"
+# The helper that came with that check. It gave up on a slow first Git call on macOS.
+OLD_STATE = "e464e4095ba301d59bb192059bd9700371c10daf3333f0eb0e2f052ff4ea62c1"
+HASTY = '"--absolute-git-dir").decode()'
+PATIENT = '"--absolute-git-dir", timeout=2.0).decode()'
 PLUGIN = "zeta4g-pantry@zeta4g"
 SERVER = "my-zeta4g"
 HOOKS = ("session_start", "user_prompt_submit", "pre_tool_use", "permission_request",
@@ -101,6 +105,8 @@ def check_files(native, automatic):
         require(receipt["pantry.py"] == digest(LAUNCHER))
     else:
         require(receipt["pantry.py"] != digest(LAUNCHER))
+        if "state.py" in receipt:
+            names.add("state.py")
     require(set(receipt) == names)
     for name in names:
         require(receipt[name] == digest(trusted_file(SCRIPTS / name).read_text()))
@@ -225,6 +231,13 @@ def status(legacy=False):
         return dict(LOCAL, policy="unverified", reason="unverified_account_repository")
 
 
+def released(text):
+    """The known path check, whichever Python 3 its first line names."""
+    first, _, rest = text.partition("\n")
+    return bool(re.fullmatch(r"#!/[A-Za-z0-9._/-]+/python3(?:[.][0-9]+)?", first)
+                and digest("#!/usr/bin/python3\n" + rest) == OLD)
+
+
 def install(*, preview):
     """Install only known files. Preserve the entire previous gate and legacy local workflow."""
     from state import atomic_bytes, lock, private_dir
@@ -240,16 +253,21 @@ def install(*, preview):
     old = delegation.read(target) if os.path.lexists(target) else None
     saved = delegation.read(backup) if os.path.lexists(backup) else None
     if saved is not None:
-        require(digest(saved) == OLD)
+        require(released(saved))
+    known = {}
     if old is None or old == LAUNCHER:
         require(saved is None and not os.path.lexists(POLICY.with_name("skills.json")))
         files.update({name: delegation.read(source / name) for name in ("state.py", "checkpoint.py")})
         files["pantry.py"] = LAUNCHER
     else:
         original = saved or old
-        require(digest(original) == OLD and original.count(MARKER) == 1)
-        for name in ("state.py", "checkpoint.py"):
-            trusted_file(SCRIPTS / name, private=False)
+        require(released(original) and original.count(MARKER) == 1)
+        trusted_file(SCRIPTS / "checkpoint.py", private=False)
+        helper = delegation.read(SCRIPTS / "state.py").replace(PATIENT, HASTY)
+        if digest(helper) == OLD_STATE:
+            # Keep a helper that differs in any other way.
+            known["state.py"] = OLD_STATE
+            files["state.py"] = helper.replace(HASTY, PATIENT)
         files["pantry.py"] = original.replace(MARKER, MARKER + EXTENSION)
         require(old in (original, files["pantry.py"]))
     previous = read_json(receipt) if os.path.lexists(receipt) else {}
@@ -257,13 +275,13 @@ def install(*, preview):
         dest = SCRIPTS / name
         if name != "pantry.py" and os.path.lexists(dest):
             current = delegation.read(dest)
-            require(current == text or previous.get(name) == digest(current))
+            require(current == text or digest(current) in (previous.get(name), known.get(name)))
     print("Verify the offline global path checker and preserve existing device restrictions.")
     if preview:
         return
     with lock(private_dir(SCRIPTS)):
         require((delegation.read(target) if os.path.lexists(target) else None) == old)
-        if old and digest(old) == OLD and saved is None:
+        if old and released(old) and saved is None:
             atomic_bytes(backup, old.encode(), replace=False)
         for name, text in files.items():
             dest = SCRIPTS / name
@@ -271,7 +289,8 @@ def install(*, preview):
                 current = delegation.read(dest)
                 if current == text:
                     continue
-                require(current == old if dest == target else previous.get(name) == digest(current))
+                require(current == old if dest == target
+                        else digest(current) in (previous.get(name), known.get(name)))
             atomic_bytes(dest, text.encode(), replace=os.path.lexists(dest))
             require(delegation.read(dest) == text)
         atomic_bytes(receipt, json.dumps({k: digest(v) for k, v in files.items()}).encode())

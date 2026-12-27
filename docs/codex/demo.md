@@ -19,7 +19,7 @@ does not trust hooks or make a model request.
 아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 결과입니다.
 
 ```text
-Installed zeta4g-pantry@zeta4g 0.3.0
+Installed zeta4g-pantry@zeta4g 0.3.1
 Discovered setup, doctor, status and handoff with 9 hooks awaiting review
 Checked the installed helpers in an isolated checkout
 One global entry follows the updated handoff with nine unique plugin hooks
@@ -87,7 +87,8 @@ python3 -I -B "$PANTRY_ROOT/hooks/manage.py" setup-global --apply
 
 The target is `~/.agents/skills/pantry/SKILL.md`. Migration preserves the
 device checks and stores the previous file in `.before-delegation` next to it.
-Subsequent runs leave a linked skill alone. Reopen Codex and run
+Subsequent runs only refresh the managed sections of an unmodified linked
+skill when a newer release changes them. Reopen Codex and run
 `doctor --json` in a registered checkout. Look for `"global_skill": "linked"`
 and `"duplicate_plugins": false`. Confirm one enabled global skill, one
 Pantry plugin and nine reviewed plugin hooks in Codex.
