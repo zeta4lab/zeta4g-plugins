@@ -5,9 +5,11 @@ import os
 import shlex
 import sys
 from pathlib import Path
-from state import Context, ID, digest, git_info, lock, pending, worktree_stamp
+from state import Context, ID, digest, git_info, lock, pending, start_key, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import autosave
+import away
+import checkout
 import delegation
 import denial
 import discovery
@@ -68,6 +70,11 @@ def deny(reason=None):
             "permissionDecisionReason": TAG + " · " + (reason or denial.UNKNOWN),
         }
     }
+
+
+def outside():
+    names = away.names(checkout.device_policy())
+    return denial.message("outside") + (f" Registered projects: {names}." if names else "")
 
 
 def warning(text):
@@ -213,6 +220,9 @@ def prompt(ctx, d, event):
     if ctx.requires_mode:
         memory.reset_access(d["memory"])
     d.update(turn=turn, status="open")
+    if ctx.requires_mode and ctx.mode == "write":
+        # The conversation may have started elsewhere, without a session start here.
+        d["memory"].setdefault("request", start_key())
     candidate = titles.intent(event.get("prompt"))
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
     if not candidate and not automatic:
@@ -230,8 +240,18 @@ def prompt(ctx, d, event):
     return output
 
 
+def choose_project(ctx, d, turn):
+    """Start this prompt in the chosen checkout. It grants nothing that a prompt there would not."""
+    clear_turn(ctx, d)
+    details = memory.start(ctx, d)
+    d.update(turn=turn, status="open")
+    return f"Project {ctx.project} selected for this conversation.{scope_hint(ctx)} {details}"
+
+
 def checkpoint(ctx, d, data):
     stage = data["stage"]
+    if stage == "project":
+        raise CheckpointError("This folder already has a project. Use project only outside a Git checkout.")
     if data.get("memory") == "auto" and (d.get("save_complete") or d.get("automatic_save")):
         return extra("PostToolUse", autosave.replay(ctx, d, data["record"]))
     if stage == "status":
@@ -584,7 +604,23 @@ def main(expected, base):
             ctx = Context(ev, base)
         except memory.ERRORS:
             raise denial.Refused("policy") from None
-        activation = False
+        activation = chosen = False
+        if not ctx.enabled and not ctx.repo:
+            # Outside any checkout, only a project named in this conversation can apply.
+            data = parse_command(ctx, ev) if expected == "PostToolUse" and ev.get("tool_name") == "Bash" else None
+            chosen = bool(data and data["stage"] == "project" and ev.get("prompt_id"))
+            if chosen:
+                try:
+                    away.choose(checkout.device_policy(), ctx.sid, data["project"])
+                except CheckpointError as exc:
+                    print(json.dumps(extra(expected, str(exc))))
+                    return
+            root = away.enter(checkout.device_policy(), ctx.sid)
+            if root:
+                if expected == "SessionEnd":
+                    away.leave(ctx.sid)
+                ev = dict(ev, cwd=str(root))
+                ctx = Context(ev, base)
         if not ctx.enabled:
             result = discovery.route(ctx, ev, base)
             if isinstance(result, dict):
@@ -593,7 +629,7 @@ def main(expected, base):
                 return
             if not result:
                 if expected == "PreToolUse":
-                    print(json.dumps(deny(denial.message("unregistered" if ctx.repo else "outside")),
+                    print(json.dumps(deny(denial.message("unregistered") if ctx.repo else outside()),
                                      ensure_ascii=False))
                 return
             resolved, row, ev, activation = result
@@ -613,6 +649,8 @@ def main(expected, base):
             if activation:
                 message = discovery.activate(ctx, d, row, clear_turn, BEGIN, scope_hint(ctx))
                 output = extra(expected, message)
+            elif chosen:
+                output = extra(expected, choose_project(ctx, d, ev["prompt_id"]))
             else:
                 if ctx.repository_binding and (d.get("repository_binding") != ctx.repository_binding
                                                or expected in discovery.EVENTS and row["turn"] != d.get("turn")):

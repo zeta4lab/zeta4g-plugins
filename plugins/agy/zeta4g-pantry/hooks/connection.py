@@ -130,7 +130,7 @@ def configured(root, project, mode, cwd=None):
 
 
 def matches(ctx):
-    return ctx.connection == configured(ctx.root, ctx.project, ctx.mode, ctx.cwd)
+    return ctx.connection == configured(ctx.root, ctx.project, ctx.mode, getattr(ctx, "outside", ctx.cwd))
 
 
 def origins(ctx, projects):

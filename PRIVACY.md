@@ -71,6 +71,12 @@ folder limits, owners, exclusions, aliases, CLI paths and connection
 fingerprints when paused. Remove account entries separately in the browser.
 Existing logins and memories stay intact.
 
+## Work from outside a checkout
+
+Pantry stores the chosen project name under `~/.config/zeta4g-pantry/away/` with
+the conversation ID as the file name. A later choice removes files older than 30
+days.
+
 ## Personal record updates
 
 An update sends the changed fields to Zeta4G, which keeps the replaced record.

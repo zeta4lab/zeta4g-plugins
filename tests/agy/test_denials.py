@@ -9,7 +9,6 @@ from .lab import Lab, PACKAGE, ROOT, SERVER, write_json
 
 class AgyDenials(Denials, unittest.TestCase):
     agent, device, package = "agy", "workstation", PACKAGE
-    issues_later = True
 
     def setUp(self):
         self.lab = Lab()
@@ -47,6 +46,9 @@ class AgyDenials(Denials, unittest.TestCase):
     def observed(self, tool, args, value):
         self.lab.event("PostToolUse", **self.pending, result=json.dumps(value), error="")
         return self.lab.invoke(1)
+
+    def choose(self, project):
+        return self.lab.checkpoint("project", project=project)
 
     def new_prompt(self):
         self.lab.submit("Fix the search tests " + uuid.uuid4().hex[:4])
@@ -121,6 +123,6 @@ class AgyDenials(Denials, unittest.TestCase):
 
     def test_shared_reason_module(self):
         for host in ("claude", "codex"):
-            for name in ("denial.py", "revision.py"):
+            for name in ("away.py", "denial.py", "revision.py"):
                 self.assertEqual((PACKAGE / "hooks" / name).read_bytes(),
                                  (ROOT / f"plugins/{host}/zeta4g-pantry/hooks" / name).read_bytes())

@@ -61,6 +61,9 @@ class CodexDenials(Denials, unittest.TestCase):
     def observed(self, tool, args, value):
         return self.lab.event("PostToolUse", **self.pending, tool_response=reply(value))
 
+    def choose(self, project):
+        return json.dumps(self.lab.checkpoint("project", project=project))
+
     def new_prompt(self):
         self.lab.turn = str(uuid.uuid4())
         self.lab.event("UserPromptSubmit", prompt="Fix the search tests")

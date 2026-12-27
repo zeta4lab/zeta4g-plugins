@@ -2,7 +2,7 @@
 
 [English](personal-autosave.md) · [Codex](codex/README.ko.md) · [Claude Code](claude/README.ko.md)
 
-Pantry 0.3.0-beta.15에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
+Pantry 0.3.0-beta.16에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
 Claude Code가 같은 결정을 따릅니다. 현재 및 이후에 등록하는 개인 프로젝트 중
 쓰기 권한이 있는 곳에 적용됩니다. 기본값은 꺼짐입니다. 업그레이드만으로
 기존 경로별 승인이 계정 전체로 확대되지는 않습니다.

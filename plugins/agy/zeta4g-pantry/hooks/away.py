@@ -1,0 +1,60 @@
+"""Work on one registered project from a folder outside any checkout. Keep this module identical in every package.
+
+The conversation names a registered personal project once. Hooks then treat
+its events as if they came from that checkout, with every usual check.
+"""
+import os
+from pathlib import Path
+import time
+
+from checkpoint import CheckpointError
+from state import ID, POLICY, atomic, private_dir, read_json
+
+STORE = POLICY.parent / "away"
+KEEP = 30 * 86400
+
+
+def projects(policy):
+    """Linked worktrees share the project of their primary checkout."""
+    found = {}
+    if policy["version"] == 2:
+        for root, entry in policy["repositories"].items():
+            if entry.get("memory_scope") == "personal" and "worktree_of" not in entry:
+                found.setdefault(entry["project"], []).append(root)
+    return found
+
+
+def names(policy):
+    return ", ".join(sorted(name for name, roots in projects(policy).items() if len(roots) == 1))
+
+
+def record(sid):
+    if not ID.fullmatch(sid):
+        raise ValueError
+    return STORE / (sid + ".json")
+
+
+def choose(policy, sid, project):
+    if len(projects(policy).get(project, [])) != 1:
+        raise CheckpointError(f"Choose one registered personal project: {names(policy) or 'none'}.")
+    private_dir(POLICY.parent)
+    for old in private_dir(STORE).glob("*.json"):
+        if old.lstat().st_mtime < time.time() - KEEP:
+            old.unlink(missing_ok=True)
+    atomic(record(sid), dict(project=project))
+
+
+def enter(policy, sid):
+    """Move this hook process to the chosen checkout. Return its path, or None without a current choice."""
+    path = record(sid)
+    if not os.path.lexists(path):
+        return None
+    roots = projects(policy).get(read_json(path).get("project"), [])
+    if len(roots) != 1:
+        return None
+    os.chdir(roots[0])
+    return Path(roots[0])
+
+
+def leave(sid):
+    record(sid).unlink(missing_ok=True)

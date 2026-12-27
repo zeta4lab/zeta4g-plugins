@@ -5,8 +5,9 @@ import os
 from pathlib import Path
 import shlex
 
-from state import Context, digest, forget_turn, git_info, lock, pending, worktree_stamp
+from state import Context, device_policy, digest, forget_turn, git_info, lock, pending, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
+import away
 import connection
 import denial
 import memory
@@ -184,8 +185,22 @@ def parse_command(ctx, ev):
     return data
 
 
+def choose_project(ctx, d, ev):
+    """Start this prompt in the chosen checkout. It grants nothing that a prompt there would not."""
+    clear_turn(d)
+    details = memory.start(ctx, d)
+    prompt, step = digest(ev["lastUserInput"]), ev["stepIdx"]
+    if type(step) is not int:
+        raise ValueError
+    d.update(turn=digest(json.dumps([ctx.sid, step, prompt])), prompt=prompt, first_step=step, status="open")
+    d["baseline"] = git_info(ctx)
+    notify(d, f"Project {ctx.project} selected for this conversation.{scope_hint(ctx)} {details}")
+
+
 def checkpoint(ctx, d, data):
     stage = data["stage"]
+    if stage == "project":
+        raise CheckpointError("This folder already has a project. Use project only outside a Git checkout.")
     if data.get("memory") == "auto":
         raise CheckpointError("Personal autosave is not available in Antigravity CLI. Request a manual save.")
     if stage in ("close", "protect"):
@@ -347,18 +362,39 @@ def dispatch(expected, ev):
         ctx = Context(ev)
     except memory.ERRORS:
         raise denial.Refused("policy") from None
+    chosen = False
+    if not ctx.enabled and not ctx.repo:
+        # Outside any checkout, only a project named in this conversation can apply.
+        if expected == "PostToolUse" and ev["toolCall"]["name"] == "run_command":
+            data = parse_command(ctx, ev)
+            if data and data["stage"] == "project":
+                try:
+                    away.choose(device_policy(), ctx.sid, data["project"])
+                    chosen = True
+                except CheckpointError:
+                    return {}  # The next denied call names the registered projects.
+        root = away.enter(device_policy(), ctx.sid)
+        if root:
+            outside = ctx.cwd
+            ctx = Context(dict(ev, cwd=str(root)))
+            ctx.outside = outside
     if expected == "PreInvocation" and ev["invocationNum"] == 0:
         forget_turn(ctx.sid, ctx.directory if ctx.enabled else None)
     if not ctx.enabled:
         if expected == "PreToolUse":
-            raise denial.Refused("unregistered" if ctx.repo else "outside")
+            if ctx.repo:
+                raise denial.Refused("unregistered")
+            names = away.names(device_policy())
+            return deny(denial.message("outside") + (f" Registered projects: {names}." if names else ""))
         return {}
     with lock(ctx.directory):
         d = ctx.load()
         if expected == "PreToolUse":
             return before(ctx, d, ev, call)
         output = {}
-        if expected == "PreInvocation":
+        if chosen:
+            choose_project(ctx, d, ev)
+        elif expected == "PreInvocation":
             output = invocation(ctx, d, ev)
         elif expected == "PostToolUse":
             after(ctx, d, ev, call)

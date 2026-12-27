@@ -7,8 +7,8 @@ contain no rejected text, identifiers, paths or server fields.
 UNKNOWN = "Could not verify the policy, connection or local state. Keep work local and run doctor before retrying."
 REASONS = {
     "subagent": "Only the main conversation can use memory. Return the findings there.",
-    "outside": "The working directory is outside a Git checkout. Return to the registered checkout "
-               "and wait for a new user prompt there.",
+    "outside": "The working directory is outside a Git checkout. If this request concerns a registered project, "
+               "name it once with the project checkpoint, then call memory_projects.",
     "unregistered": "This checkout or turn is not registered for memory. Keep work local. "
                     "Run doctor if this checkout should be registered.",
     "turn": "Pantry did not record this prompt in this checkout. Stay in the checkout and wait for a new "
@@ -45,8 +45,6 @@ REASONS = {
     "started": "This conversation already has a memory session. Reuse it from the status checkpoint.",
     "closed": "This memory session is closed. Do not write to it.",
     "start": "Use the exact start request_id from the status checkpoint. Do not create one.",
-    "unissued": "Pantry issued no start request_id, usually because this conversation started outside this checkout. "
-                "Do not create one. Keep the summary local. To save, start a new conversation in the checkout.",
     "request": "The request_id is missing, malformed or already used for different input. Reuse an ID only for "
                "identical input, and use a new one for a new record.",
     "duplicate": "This record was already sent under another request_id. Verify the original with memory_get.",
