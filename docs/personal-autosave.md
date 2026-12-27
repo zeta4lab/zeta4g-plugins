@@ -2,7 +2,7 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-With Pantry 0.3.0 and compatible Zeta4G authorization and MCP
+With Pantry 0.3.1 and compatible Zeta4G authorization and MCP
 servers, the owner can approve personal autosave **once per account**.
 The decision covers both clients on every device, including future
 registered personal write projects. It starts off. An upgrade leaves older

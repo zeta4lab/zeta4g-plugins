@@ -134,7 +134,7 @@ def status():
 
 def render(original, gate):
     # The receipt checks for edits independently of the current package's
-    # template. Later releases never need to rewrite a compatible entry.
+    # template. An older compatible entry stays valid until setup refreshes it.
     template = read(TEMPLATE)
     if template.count(MARK) != 1:
         raise ValueError
@@ -144,6 +144,18 @@ def render(original, gate):
     if len(result.encode()) > 65536:
         raise ValueError
     return result
+
+
+def refresh(text, source):
+    """Rebuild an unmodified entry from the current template. Keep it if its original is in doubt."""
+    if source == "new":
+        return render(None, None)
+    try:
+        original = read(BACKUP)
+        gate = legacy_gate(original) if digest(original) == source else None
+    except (OSError, ValueError):
+        return text
+    return render(original, gate) if gate else text
 
 
 def check_installation():
@@ -178,13 +190,14 @@ def setup(args):
     else:
         if not compatible_handoff():
             raise SystemExit("Check the installed handoff skill before linking global Pantry.")
-        if state == "linked":
+        if state not in ("absent", "legacy", "linked"):
+            raise SystemExit("Unrecognized or modified global Pantry skill. No changes. Review it privately.")
+        replacement = refresh(old, info) if state == "linked" else render(old, info)
+        if replacement == old:
             print("Global Pantry is already linked. No changes.")
             return
-        if state not in ("absent", "legacy"):
-            raise SystemExit("Unrecognized or modified global Pantry skill. No changes. Review it privately.")
-        replacement = render(old, info)
-        action = ("Keep device checks, back up the original and replace its workflow sections" if old
+        action = ("Keep device checks and refresh the managed sections" if state == "linked"
+                  else "Keep device checks, back up the original and replace its workflow sections" if old
                   else "Create the global Pantry entry")
     print(f"{action} | ~/.agents/skills/pantry/SKILL.md | no permission or hook changes")
     if not args.apply:

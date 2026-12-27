@@ -83,6 +83,7 @@ python3 -I -B "HELPER" setup-global
 
 Explain the proposed action at `~/.agents/skills/pantry/SKILL.md`. A recognized
 prior skill keeps its device checks and a private `.before-delegation` copy.
+An unmodified linked skill may offer a refresh of its managed sections.
 Never overwrite custom or edited skills manually. Only with authorization
 for the global change, repeat with `--apply`. For an explicit rollback request
 add `--restore` to both preview and apply. Do not register a second checkout,

@@ -123,6 +123,38 @@ class DelegationTests(unittest.TestCase):
         for path, raw in self.settings.items():
             self.assertEqual(path.read_bytes(), raw)
 
+    def test_setup_refreshes_an_older_unmodified_entry(self):
+        template = self.lab.plugin / "skills/setup/global-pantry.md"
+        current = template.read_text()
+        self.assertNotIn("/usr/bin/python3", current)
+        for old in (None, self.legacy):
+            template.write_text(current.replace("`python3 -I", "`/usr/bin/python3 -I"))
+            original = old() if old else None
+            self.setup_global("--apply")
+            stale = self.skill.read_bytes()
+            self.assertIn(b"/usr/bin/python3", stale)
+            template.write_text(current)
+            # An older entry stays valid until the owner refreshes it.
+            self.assertEqual(self.doctor()["global_skill"], "linked")
+            self.assertIn("refresh the managed", self.setup_global())
+            self.assertEqual(self.skill.read_bytes(), stale)
+            if old:
+                self.backup.write_text("PRIVATE-EDIT")
+                self.assertIn("already linked", self.setup_global("--apply"))
+                self.assertEqual(self.skill.read_bytes(), stale)
+                self.backup.write_bytes(original)
+            self.setup_global("--apply")
+            fresh = self.skill.read_text()
+            self.assertNotIn("/usr/bin/python3", fresh)
+            self.assertEqual(self.doctor()["global_skill"], "linked")
+            self.assertIn("already linked", self.setup_global("--apply"))
+            if old:
+                self.assertTrue(fresh.startswith(GATE))
+                self.assertEqual(self.backup.read_bytes(), original)
+            self.setup_global("--restore", "--apply")
+            if old:
+                self.assertEqual(self.skill.read_bytes(), original)
+
     def test_concurrent_initial_setup_keeps_one_backup_and_one_route(self):
         old = self.legacy()
         self.setup_global("--app", success=False)

@@ -110,7 +110,8 @@ skip discovery.
 - The global skill is optional on a fresh device. To refresh an older
   Codex offline checker, preview `setup-global --account-workspaces` and
   repeat with `--apply` after review. The helper preserves policies and
-  stops on conflicting custom code. Codex `doctor --json` reports
+  stops on conflicting custom code. A different Python path on the first
+  line of the older checker is not a conflict. Codex `doctor --json` reports
   `global_path_gate=review` when the helper needs attention. Other states
   include `absent` for plugin-only use, `ready` for the current checker and
   `device-only` for a previous checker. Configure separate Claude profiles
