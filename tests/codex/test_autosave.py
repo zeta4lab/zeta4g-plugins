@@ -167,6 +167,7 @@ class PersonalAutosave(unittest.TestCase):
             client.lab.event("SessionStart", source="startup")
             self.assertNotIn("Check account autosave", str(client.submit("추천한 방식으로 진행해줘")))
             self.assertIn("Check account autosave", str(client.submit("그럼 beta.9은 추천한 방식으로 진행해줘.")))
+            self.assertIn("Check account autosave", str(client.submit("그럼 0.3.1은 추천한 방식으로 진행해줘.")))
             client.lab.checkpoint("protect")
             client.lab.checkpoint("begin", title="Fix recovery", goal="Review", plan="Check the tests")
             self.assertIn("Check account autosave", str(client.submit("추천한 방식으로 진행해줘")))

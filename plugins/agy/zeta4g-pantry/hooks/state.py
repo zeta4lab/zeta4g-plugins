@@ -279,6 +279,26 @@ def eligible(repo, git_dir, entry):
             and points_to(git_dir / "commondir", common))
 
 
+def primary_of(root, gitdir):
+    """The main checkout that a linked worktree names. Only eligible() can confirm the link."""
+    return gitdir.parent.parent.parent if root and gitdir.parent.name == "worktrees" else None
+
+
+def registration(policy, root, primary):
+    """Return a checkout's own entry, or its main checkout's entry for a linked worktree.
+
+    An entry or an exclusion for the worktree itself always wins.
+    """
+    entries = policy["repositories"]
+    entry = entries.get(str(root))
+    if entry is not None or not primary:
+        return entry
+    parent = entries.get(str(primary))
+    if not parent or "worktree_of" in parent:
+        return None
+    return dict(parent, worktree_of=str(primary))
+
+
 class Binding:
     """Validate the same checkout and policy for read-only diagnostics and hooks."""
     def __init__(self, cwd, policy):
@@ -290,8 +310,11 @@ class Binding:
         self.root = self.repo or self.cwd
         if type(policy.get("version")) is not int or policy["version"] != 2 or "memory_scope" in policy:
             raise ValueError
-        entry = policy["repositories"].get(str(self.root))
+        self.primary = primary_of(self.repo, git_dir)
+        entry = registration(policy, self.root, self.primary)
         self.enabled = eligible(self.repo, git_dir, entry)
+        # A linked worktree without its own entry follows its main checkout, including local approvals.
+        self.inherited = self.enabled and str(self.root) not in policy["repositories"]
         if not self.enabled:
             return
         if (AGY.resolve() != AGY or AGY.is_relative_to(self.root) or POLICY.is_relative_to(self.root)):

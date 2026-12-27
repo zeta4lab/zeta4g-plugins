@@ -33,7 +33,8 @@ any checkout. The agent names the project once and Pantry applies that
 checkout's registration for the rest of the conversation. A conversation that
 moves into a checkout can also save there from its next prompt. A different
 repository that is not registered never inherits the choice, even when Git cannot
-read it. `updates --auto` does not apply outside the checkout. Repositories
+read it. `updates --auto` does not apply there. A linked worktree is not outside:
+it follows its main checkout's registration and approvals. Repositories
 linked only through your account still need a prompt in their checkout.
 
 Do not retry an unchanged call, switch projects or sign in again unless the

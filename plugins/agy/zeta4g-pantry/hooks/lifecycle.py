@@ -206,7 +206,8 @@ def checkpoint(ctx, d, data):
     if stage in ("close", "protect"):
         raise CheckpointError("Antigravity CLI has no session end or title hook. This stage is not available.")
     if stage == "status":
-        status = dict(mode=ctx.mode, automatic=False, outcome=d.get("outcome"), registration="checkout",
+        status = dict(mode=ctx.mode, automatic=False, outcome=d.get("outcome"),
+                      registration="worktree" if ctx.inherited else "checkout",
                       personal_autosave="unavailable", unfinished=pending(ctx))
         if ctx.requires_mode:
             status.update(required_server_mode=ctx.memory_scope,

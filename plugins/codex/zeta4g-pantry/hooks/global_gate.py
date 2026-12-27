@@ -148,8 +148,9 @@ def status(legacy=False):
         connection = config()
         folder = CODEX / "plugins/data/agent-plugins"
         require(legacy == os.path.lexists(POLICY.with_name("skills.json")))
-        entry = policy["repositories"].get(str(root))
-        binding = turn = None
+        entry = checkout.registration(policy, root, checkout.primary_of(root, gitdir))
+        inherited = str(root) not in policy["repositories"]
+        base = binding = turn = None
         if entry is None:
             if not os.path.lexists(checkout.record_path(root, sid)):
                 return LOCAL
@@ -182,15 +183,22 @@ def status(legacy=False):
                 entry["worktree_of"] = str(info["primary"])
         else:
             # A pre-existing global allowlist always owns its explicit paths.
-            if legacy or PROFILE not in policy or os.path.lexists(POLICY.with_name("skills.json")):
+            if legacy:
+                if not inherited:
+                    return LOCAL
+                # A linked worktree needs its main checkout on that same allowlist.
+                native = legacy_profile(dict(connection=connection, device=entry["device"]))
+                main = str(Path(entry["worktree_of"]).relative_to(HOME))
+                require(native["paths"][main] == entry["project"])
+                base = folder / native["plugin_data"]
+            elif PROFILE not in policy:
                 return LOCAL
-            require(connection == checkout.profile(policy)["connection"])
+            else:
+                require(connection == checkout.profile(policy)["connection"])
             require(eligible(root, gitdir, entry) and entry.get("url") == connection["url"]
                     and entry.get("memory_scope") in ("personal", "shared")
                     and entry.get("mode") in ("read", "write") and entry.get("automatic_sessions") is False
                     and "bridge" not in entry and "memory_policy" not in entry)
-            # Explicit sessions must belong to exactly one enabled plugin data directory.
-            base = None
         project = entry["project"]
         require(NAME.fullmatch(project) and NAME.fullmatch(entry["device"]))
         key = [str(root), project, entry["device"], entry["mode"], connection["url"], False, None, None]
@@ -199,7 +207,8 @@ def status(legacy=False):
         bucket = digest(json.dumps(key))[:32]
         if binding:
             bucket = digest(bucket + binding)[:32]
-        else:
+        elif base is None:
+            # Explicit sessions must belong to exactly one enabled plugin data directory.
             base, = [item for item in folder.iterdir() if HEX.fullmatch(item.name)
                      and (item / "sessions" / bucket / sid / "state.json").is_file()]
         report = dict(scope="personal", memory_scope=entry["memory_scope"], project=project,

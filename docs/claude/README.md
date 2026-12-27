@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.0-beta.17`** · Claude Code 2.1.357, Git and Python 3.11+.
+**Version `0.3.0`** · Claude Code 2.1.357, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
 and link each repository to its project. New devices inherit those rules in
@@ -42,8 +42,11 @@ python3 -I -B "$PANTRY/hooks/manage.py" setup-global
 Review each action and repeat only the requested command with `--apply`.
 Add `--auto-title` to the registration if wanted. The prompt hook proposes
 a title from a limited vocabulary on the first recognized development task
-with no custom title. Existing titles remain protected. A linked worktree
-needs its own registration and `--worktree-of` pointing to its main checkout.
+with no custom title. Existing titles remain protected. A linked
+worktree, including one that Claude Code creates, follows its main checkout's
+registration and [automatic approvals](../codex/connections.md#bind-a-checkout).
+Register it with `--worktree-of` only to give it different settings. After you
+move into a worktree during a conversation, memory starts with your next prompt.
 
 The default policy is `~/.config/zeta4g-pantry/claude-policy.json`. A separate
 profile uses `$CLAUDE_CONFIG_DIR/zeta4g-pantry/claude-policy.json`. The
@@ -124,8 +127,8 @@ Inspect [privacy](../../PRIVACY.md) and [security](../../SECURITY.md).
 
 Ask for the correction. Pantry reads the record, sends `memory_update` and
 verifies the new ID. The server keeps the replaced record. Claude Code asks
-each time unless you run `manage.py updates --auto` once in the checkout. It still
-asks outside that checkout or after the server changes.
+each time unless you run `manage.py updates --auto` once in the checkout. It covers
+linked worktrees too. It still asks elsewhere or after the server changes.
 Shared records and account-linked repositories are not supported.
 
 ## Update and remove

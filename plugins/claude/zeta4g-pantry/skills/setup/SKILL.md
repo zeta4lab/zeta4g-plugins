@@ -77,8 +77,9 @@ conflicting local limits. Never start discovery during setup.
 
 From the selected Git checkout use the user's project, label and device alias.
 Preview before writing. Local checkpoints need no server. Titles are manual
-unless the user requests `--auto-title`. A linked worktree also needs
-`--worktree-of` with the approved main checkout.
+unless the user requests `--auto-title`. A linked worktree already
+follows its registered main checkout. Register it with `--worktree-of` and the
+approved main checkout only when the user wants different settings there.
 
 ```sh
 python3 -I -B "HELPER" setup --project alpha --label Example --device workstation --memory-scope local
@@ -185,9 +186,10 @@ client selection and apply on request. Preserve outstanding receipts.
 ## Automatic approval of record updates
 
 When the owner asks to stop the question before each `memory_update`, run this
-once in the checkout. It covers every Pantry client that uses this server there,
-not conversations outside it. Run it again after the server changes. `--ask`
-undoes it.
+once in the checkout. It covers every Pantry client that uses this server there
+and in linked worktrees that follow the checkout, not conversations elsewhere.
+Run it again after the server changes. `--ask` undoes it. In a worktree, either
+option changes that worktree only.
 
 ```sh
 python3 -I -B "HELPER" updates --auto

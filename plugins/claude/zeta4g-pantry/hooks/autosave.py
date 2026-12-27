@@ -67,14 +67,16 @@ def grants(ctx):
 
 
 def profile(ctx, name):
-    from checkout import device_policy
+    from checkout import device_policy, registration
     policy = device_policy() if name == POLICY.name else read_json(POLICY.with_name(name))
     if getattr(ctx, "account_entry", None):
         if name != POLICY.name or str(ctx.root) in policy["repositories"]:
             raise PermissionError
         entry = ctx.account_entry
     else:
-        entry = policy["repositories"][str(ctx.root)]
+        entry = registration(policy, ctx.root, ctx.primary)
+        if entry is None:
+            raise PermissionError
     if (policy.get("version") != 2 or "memory_scope" in policy or entry.get("mode") != "write"
             or entry.get("memory_scope") != "personal" or entry.get("automatic_sessions", False) is not False
             or entry.get("project") != ctx.project or not entry.get("device")):
@@ -162,12 +164,27 @@ def configure(ctx, args):
     print("Personal autosave preference saved. Applies to new development prompts.")
 
 
+def main_checkout(ctx):
+    """The registered main checkout as its own context. Its approvals keep their original binding."""
+    return SimpleNamespace(**dict(vars(ctx), root=ctx.primary, primary=None, inherited=False))
+
+
+def choice(ctx):
+    """This checkout's local choice, or the main checkout's for a worktree that follows it."""
+    profiles = grants(ctx)
+    if getattr(ctx, "inherited", False) and POLICY.name not in profiles:
+        ctx = main_checkout(ctx)
+        profiles = grants(ctx)
+    return ctx, profiles
+
+
 def grant(ctx):
     if not ctx.requires_mode or ctx.memory_scope != "personal" or ctx.mode != "write":
         return None
     if getattr(ctx, "account_entry", None):
         return None
-    row = grants(ctx).get(POLICY.name)
+    ctx, profiles = choice(ctx)
+    row = profiles.get(POLICY.name)
     if not row:
         return None
     entry, endpoint, pin = profile(ctx, POLICY.name)
@@ -206,7 +223,7 @@ def probe(ctx):
     endpoint = oauth_endpoint(ctx)
     if not endpoint:
         return None
-    profiles = grants(ctx)
+    _, profiles = choice(ctx)
     if getattr(ctx, "account_entry", None):
         primary = ctx.account_entry.get("worktree_of")
         if primary and grants(SimpleNamespace(root=Path(primary))).get(POLICY.name, True) is None:
@@ -259,7 +276,7 @@ def prompt_key(prompt, recognized, continuing=False):
     head = prompt.strip().splitlines()[0][:480]
     if not recognized:
         # A short continuation needs prior work on this same thread, or a version target.
-        if (not (continuing or re.search(r"(?i)\b(?:beta\.|v)\d+", head))
+        if (not (continuing or re.search(r"(?i)\b(?:beta\.|v|\d+\.\d+\.)\d+", head))
                 or not re.search(r"(?i)(?:추천|제안|앞서|이어서|계속|그대로|그럼).{0,50}"
                                  r"(?:진행|개발|구현|적용)해\s*(?:줘|주세요|라)|"
                                  r"^(?:please )?(?:continue|implement) (?:the |your )?(?:plan|fix|recommendation)\b",

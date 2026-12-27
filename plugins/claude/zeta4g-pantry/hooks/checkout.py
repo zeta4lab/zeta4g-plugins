@@ -29,6 +29,28 @@ def device_policy():
     return {"version": 2, "repositories": {}}
 
 
+def primary_of(root, gitdir):
+    """The main checkout that a linked worktree names. Only eligible() can confirm the link."""
+    return gitdir.parent.parent.parent if root and gitdir.parent.name == "worktrees" else None
+
+
+def registration(policy, root, primary):
+    """Return a checkout's own entry, or its main checkout's entry for a linked worktree.
+
+    An entry or an exclusion for the worktree itself always wins.
+    """
+    entries = policy["repositories"]
+    entry = entries.get(str(root))
+    if entry is not None or not primary:
+        return entry
+    parent = entries.get(str(primary))
+    if (not parent or "worktree_of" in parent
+            or any(root.is_relative_to(path) for name in (PROFILE, PAUSED)
+                   for path in policy.get(name, {}).get("exclude", []))):
+        return None
+    return dict(parent, worktree_of=str(primary))
+
+
 def fingerprint(value):
     return digest(json.dumps(value, sort_keys=True, separators=(",", ":")))
 

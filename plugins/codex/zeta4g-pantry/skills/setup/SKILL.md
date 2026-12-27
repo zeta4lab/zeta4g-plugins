@@ -94,8 +94,9 @@ verify one active Pantry plugin and check the global skill with doctor.
 1. Check for Git and Python 3.11 or later. Identify the canonical checkout and
    confirm the intended project, non-identifying label, device alias and access.
    Default to read access and manual sessions. Confirm the requested memory
-   audience independently of the access mode. For a linked worktree, confirm
-   its own registration and the canonical primary checkout separately.
+   audience independently of the access mode. A linked worktree already
+   follows its registered main checkout. Register the main checkout, not the
+   worktree, unless the user wants different settings there.
 2. Use the existing user-level Codex connection named `my-zeta4g`. If missing,
    explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/connections.md).
    For one owner on multiple devices, confirm the same approved endpoint,
@@ -112,7 +113,7 @@ verify one active Pantry plugin and check the global skill with doctor.
 3. Resolve `../../hooks/manage.py` relative to this installed skill. Run the
    following preview with the actual absolute helper path and approved values.
    Quote every argument. Add `--worktree-of` with the confirmed primary path
-   for a linked checkout. Use `--mode write` only for requested write access.
+   only for a worktree with its own settings. Use `--mode write` only for requested write access.
    For version 2 add the approved option to both preview and apply.
    Use `--memory-scope personal` for a personal account, `--memory-scope shared`
    for shared-only access, or `--memory-scope local` for checkpoints without
@@ -187,9 +188,10 @@ client selection and apply on request. Preserve outstanding receipts.
 ## Automatic approval of record updates
 
 When the owner asks to stop the question before each `memory_update`, run this
-once in the checkout. It covers every Pantry client that uses this server there,
-not conversations outside it. Run it again after the server changes. `--ask`
-undoes it.
+once in the checkout. It covers every Pantry client that uses this server there
+and in linked worktrees that follow the checkout, not conversations elsewhere.
+Run it again after the server changes. `--ask` undoes it. In a worktree, either
+option changes that worktree only.
 
 ```sh
 python3 -I -B "HELPER" updates --auto

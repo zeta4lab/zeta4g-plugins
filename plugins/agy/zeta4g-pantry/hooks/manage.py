@@ -88,7 +88,8 @@ def configure_updates(args):
 
 def doctor(args):
     ctx = binding(device_policy())
-    report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
+    report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
+                  project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave="unavailable", automatic_sessions=False,
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none",

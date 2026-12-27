@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.0-beta.17`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.3.0`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -38,7 +38,7 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 
 확인한 뒤 `--apply`를 추가합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`,
 진행 기록은 같은 폴더의 `agy-sessions`에 저장합니다. 연결된 작업 트리는
-`--worktree-of`로 따로 등록하세요.
+주 저장소의 등록을 따릅니다. 설정을 다르게 할 때만 `--worktree-of`로 등록하세요.
 
 원격 메모리는 `~/.gemini/config/mcp_config.json`의 기존 사용자 `my-zeta4g`와
 로그인을 그대로 씁니다. `/mcp`에서 확인한 뒤 `--memory-scope personal` 또는
@@ -59,8 +59,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 거절되면 [원인과 다음 단계](../denial-reasons.ko.md)를 알려 줍니다. 저장은 매번
 내용을 보고 승인해야 합니다. 개인 기록은 먼저 읽은 뒤 고칠 수 있습니다. 수정하면
 새 ID가 생기며 Pantry가 다시 읽어 확인합니다. 한 저장소에서 수정을 매번 묻지 않게
-하려면 `manage.py updates --auto`를 한 번 실행하세요. 그 저장소 밖에서 작업하거나
-서버가 바뀌면 적용되지 않습니다. 이 CLI의 자체 권한 설정도
+하려면 `manage.py updates --auto`를 한 번 실행하세요. 연결된 작업 트리에도 적용됩니다.
+그 밖의 곳이나 서버가 바뀐 뒤에는 적용되지 않습니다. 이 CLI의 자체 권한 설정도
 함께 적용됩니다.
 
 ## 이 CLI의 한계

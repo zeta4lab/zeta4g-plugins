@@ -81,12 +81,22 @@ entry invalidates the binding for future checks. It leaves independent
 manual grants and the OAuth session active. Revoke broader access at the
 service when needed. No account decision overrides host restrictions.
 
+## Linked worktrees
+
+A Git worktree follows the registration, access mode and local approvals of its
+registered main checkout. Pantry verifies the link in both directions against
+the main checkout's Git directory, so a copied or symlinked `.git` file does not
+qualify. Anyone who can add worktrees there already controls that repository.
+A worktree can hold untrusted code, such as a branch from someone else. Before
+you open one, turn off its approvals or register it with
+`--memory-scope local`. The worktree's own entry and device exclusions win.
+
 ## Personal record updates
 
 `memory_update` passes the same checks as a save and works only on a personal
 record read in this turn. `manage.py updates --auto` skips the host's question
-for one checkout, never a check. It covers only the project and server registered
-at that time, and never work from outside the checkout. A different
+for one checkout and its linked worktrees, never a check. It covers only the
+project and server registered at that time, and never other work outside the checkout. A different
 login on the same OAuth server is not detected. The server keeps the replaced
 record.
 

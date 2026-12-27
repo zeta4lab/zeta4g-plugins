@@ -114,13 +114,27 @@ Changing a local bridge's subject isolates its checkpoints even at the same
 policy path. A remote identity is opaque to the plugin. Change the device
 alias or use a different OS profile when the remote account changes.
 
-**Linked Git worktrees** require a separate entry under the linked root
-with `"worktree_of": "/absolute/path/to/primary"`. From the linked checkout
-add `--worktree-of "/absolute/path/to/primary"` to both setup commands.
-Pantry checks the Git directory, common directory and reverse link. Neither
-the primary root nor a surrounding directory grants access to another tree.
-Two roots explicitly bound to the same project and identity can recall the
-same server memories. Their local checkpoint files remain independent.
+**Linked Git worktrees** follow the registration of their main checkout,
+wherever the worktree is. Pantry checks the Git directory, common directory
+and reverse link on every hook. A copied `.git` file, a separate clone, a
+submodule or a surrounding directory inherits nothing. `updates --auto` and a
+checkout's personal autosave choice also apply in the worktree. Run
+`updates --ask` or `autosave --disable --apply` in the worktree to change that
+worktree only. Turning a choice off in the main checkout also turns it off in
+worktrees without their own choice.
+
+To give one worktree different settings, register it there. Add
+`--worktree-of "/absolute/path/to/primary"` to both setup commands, which
+writes `"worktree_of"` in an entry under the linked root. That entry replaces
+the inherited registration, for example with `--memory-scope local`, and does
+not follow the main checkout's local approvals. A path in the device profile's
+exclusions is never inherited. Local checkpoint files stay separate per
+worktree. After you move into a worktree during a conversation, memory calls
+start with your next prompt.
+
+A device with the global `pantry` skill checks paths with an installed copy of
+the checker. Repeat `setup-global --apply` with your original options after
+updating the plugin so that it recognizes worktrees too.
 
 ## Your own remote server
 
@@ -272,8 +286,8 @@ The host asks before each update. Run the installed `hooks/manage.py` with
 `updates --auto` once in a checkout to stop the question in every client that uses
 the same server there. Codex and Claude Code then also skip it for `memory_get`.
 A new server or project needs a new choice, and so does an approval from before
-beta.17. It does not apply outside the checkout. `updates --ask` restores the
-question. New manual saves still ask.
+beta.17. It also covers linked worktrees that follow the checkout, and
+nothing else outside it. `updates --ask` restores the question. New manual saves still ask.
 
 ### Shared-only memory
 

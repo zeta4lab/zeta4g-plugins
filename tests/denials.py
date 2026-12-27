@@ -1,6 +1,7 @@
 """Every memory denial names a fixed cause and next step on each host, with no rejected text."""
 import json
 import subprocess
+import uuid
 
 MID = "mem-" + "a" * 32
 OTHER = "mem-" + "c" * 32
@@ -356,6 +357,83 @@ class Denials:
         self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "ask")
         self.lab.manage("updates", "--auto")
         self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "automatic")
+
+    def link(self, name="linked"):
+        """Add a linked worktree of the registered checkout and continue there in a new conversation."""
+        def git(*args):
+            subprocess.run(["/usr/bin/git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", *args],
+                           check=True, cwd=self.main, env=self.lab.env, capture_output=True)
+        self.main = self.lab.repo
+        git("commit", "--allow-empty", "-qm", "Fixture")
+        git("worktree", "add", "-q", "--detach", str(self.lab.home / name))
+        self.enter(self.lab.home / name)
+
+    def enter(self, root):
+        self.lab.repo = root
+        self.lab.sid = str(uuid.uuid4())
+        self.new_prompt()
+
+    def doctor(self):
+        return json.loads(self.lab.manage("doctor", "--json"))
+
+    def test_linked_worktree_follows_its_main_checkout(self):
+        self.prepare()
+        self.link()
+        self.assertEqual(self.doctor()["registration"], "worktree")
+        self.assertEqual(self.doctor()["project"], "alpha")
+        self.start()
+        self.call("memory_save", self.save(), dict(id=MID))
+        nested = self.lab.repo / "nested"
+        nested.mkdir()
+        self.enter(nested)
+        self.access()
+        # Neither a copied link nor a separate repository inherits anything.
+        copied = self.lab.home / "copied"
+        copied.mkdir()
+        (copied / ".git").write_bytes((self.lab.home / "linked/.git").read_bytes())
+        other = self.lab.home / "separate"
+        subprocess.run(["/usr/bin/git", "init", "-q", str(other)], check=True)
+        for root in (copied, other):
+            self.lab.repo = root
+            self.expect("not registered for memory", "memory_projects", {})
+        self.lab.repo = self.main
+        self.assertEqual(self.doctor()["registration"], "checkout")
+
+    def test_linked_worktree_entry_wins(self):
+        self.prepare()
+        self.link()
+        policy = json.loads(self.lab.policy.read_text())
+        entry = dict(policy["repositories"][str(self.main)], project="beta", worktree_of=str(self.main))
+        policy["repositories"][str(self.lab.repo)] = entry
+        self.lab.policy.write_text(json.dumps(policy))
+        self.assertEqual((self.doctor()["registration"], self.doctor()["project"]), ("checkout", "beta"))
+        # An entry that does not match the link blocks inheritance instead of falling back.
+        entry.pop("worktree_of")
+        self.lab.policy.write_text(json.dumps(policy))
+        self.expect("not registered for memory", "memory_projects", {})
+
+    def test_linked_worktree_follows_automatic_updates(self):
+        self.prepare()
+        self.lab.manage("updates", "--auto")
+        self.link()
+        self.assertEqual(self.doctor()["personal_updates"], "automatic")
+        self.listed()
+        self.read()
+        self.assertTrue(self.unasked("memory_update", self.update()))
+        linked, main = self.lab.repo, self.main
+
+        def modes():
+            rows = []
+            for self.lab.repo in (main, linked):
+                rows.append(self.doctor()["personal_updates"])
+            return rows
+
+        self.lab.manage("updates", "--ask")
+        self.assertEqual(modes(), ["automatic", "ask"])
+        self.lab.manage("updates", "--auto")
+        self.lab.repo = main
+        self.lab.manage("updates", "--ask")
+        self.assertEqual(modes(), ["ask", "automatic"])
 
     def test_every_message_is_fixed_and_short(self):
         source = (self.package / "hooks/denial.py").read_text()
