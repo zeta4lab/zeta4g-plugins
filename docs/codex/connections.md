@@ -269,8 +269,11 @@ before another write. Shared records and account-linked repositories cannot be
 updated through Pantry. Autosave never sends an update.
 
 The host asks before each update. Run the installed `hooks/manage.py` with
-`updates --auto` once in a checkout to stop the question in all three clients.
-`updates --ask` restores it. New manual saves still ask.
+`updates --auto` once in a checkout to stop the question in every client that uses
+the same server there. Codex and Claude Code then also skip it for `memory_get`.
+A new server or project needs a new choice, and so does an approval from before
+beta.17. It does not apply outside the checkout. `updates --ask` restores the
+question. New manual saves still ask.
 
 ### Shared-only memory
 

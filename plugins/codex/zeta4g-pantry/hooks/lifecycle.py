@@ -647,7 +647,8 @@ def main(expected):
         except memory.ERRORS:
             raise denial.Refused("policy") from None
         activation = chosen = False
-        if not ctx.enabled and not ctx.repo:
+        apart = not ctx.enabled and not ctx.repo and away.apart(ctx.cwd)
+        if apart:
             # Outside any checkout, only a project named in this conversation can apply.
             data = parse_command(ctx, ev) if expected == "PostToolUse" and ev.get("tool_name") == "Bash" else None
             chosen = bool(data and data["stage"] == "project" and ev.get("turn_id"))
@@ -661,8 +662,10 @@ def main(expected):
             if root:
                 if expected == "SessionEnd":
                     away.leave(ctx.sid)
+                folder = ctx.cwd
                 ev = dict(ev, cwd=str(root))
                 ctx = Context(ev)
+                ctx.outside = folder
         if not ctx.enabled:
             result = discovery.route(ctx, ev, Path(os.environ["PLUGIN_DATA"]))
             if isinstance(result, dict):
@@ -671,7 +674,7 @@ def main(expected):
                 return
             if not result:
                 if expected == "PreToolUse":
-                    print(json.dumps(deny(denial.message("unregistered") if ctx.repo else outside()),
+                    print(json.dumps(deny(outside() if apart else denial.message("unregistered")),
                                      ensure_ascii=False))
                 return
             resolved, row, ev, activation = result

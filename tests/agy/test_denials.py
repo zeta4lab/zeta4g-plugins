@@ -40,8 +40,8 @@ class AgyDenials(Denials, unittest.TestCase):
         """This host always applies its own permission setting. Report the choice shown to the model."""
         self.pending = self.lab.memory(tool, args)
         allowed = self.lab.event("PreToolUse", **self.pending) == {"decision": "allow"}
-        report = json.loads(self.lab.manage("doctor", "--json"))
-        return allowed and tool in ("memory_update", "memory_get") and report["personal_updates"] == "automatic"
+        automatic = "Personal record updates approved" in self.lab.checkpoint("status")
+        return allowed and tool in ("memory_update", "memory_get") and automatic
 
     def observed(self, tool, args, value):
         self.lab.event("PostToolUse", **self.pending, result=json.dumps(value), error="")
@@ -59,6 +59,11 @@ class AgyDenials(Denials, unittest.TestCase):
 
     def change_connection(self):
         self.lab.oauth("https://changed.example.invalid/oauth/mcp")
+
+    def register_another_server(self):
+        self.change_connection()
+        self.lab.policy.unlink()
+        self.lab.setup("personal", "--mode", "write")
 
     def local(self):
         self.lab.policy.unlink()

@@ -85,7 +85,10 @@ service when needed. No account decision overrides host restrictions.
 
 `memory_update` passes the same checks as a save and works only on a personal
 record read in this turn. `manage.py updates --auto` skips the host's question
-for one checkout, never a check. The server keeps the replaced record.
+for one checkout, never a check. It covers only the project and server registered
+at that time, and never work from outside the checkout. A different
+login on the same OAuth server is not detected. The server keeps the replaced
+record.
 
 ## Scoped personal autosave
 

@@ -363,7 +363,8 @@ def dispatch(expected, ev):
     except memory.ERRORS:
         raise denial.Refused("policy") from None
     chosen = False
-    if not ctx.enabled and not ctx.repo:
+    apart = not ctx.enabled and not ctx.repo and away.apart(ctx.cwd)
+    if apart:
         # Outside any checkout, only a project named in this conversation can apply.
         if expected == "PostToolUse" and ev["toolCall"]["name"] == "run_command":
             data = parse_command(ctx, ev)
@@ -382,7 +383,7 @@ def dispatch(expected, ev):
         forget_turn(ctx.sid, ctx.directory if ctx.enabled else None)
     if not ctx.enabled:
         if expected == "PreToolUse":
-            if ctx.repo:
+            if not apart:
                 raise denial.Refused("unregistered")
             names = away.names(device_policy())
             return deny(denial.message("outside") + (f" Registered projects: {names}." if names else ""))

@@ -62,6 +62,11 @@ class ClaudeDenials(Denials, unittest.TestCase):
     def change_connection(self):
         self.lab.oauth("https://changed.example.invalid/oauth/mcp")
 
+    def register_another_server(self):
+        self.change_connection()
+        self.lab.policy.unlink()
+        self.lab.setup("personal", "--mode", "write")
+
     def local(self):
         self.lab.policy.unlink()
         self.lab.setup("local")
