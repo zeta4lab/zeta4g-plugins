@@ -2,7 +2,7 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-With Pantry 0.3.0-beta.17 and compatible Zeta4G authorization and MCP
+With Pantry 0.3.0-beta.18 and compatible Zeta4G authorization and MCP
 servers, the owner can approve personal autosave **once per account**.
 The decision covers both clients on every device, including future
 registered personal write projects. It starts off. An upgrade leaves older
@@ -37,7 +37,8 @@ checkout choices local.
    In `doctor --json`, `account_autosave=check-at-runtime` means that the
    local profile is eligible for this check. `personal_autosave` describes
    the older checkout choice. Check `status` and the paired hook output
-   for live eligibility.
+   for live eligibility. A linked worktree follows its main checkout's
+   registration and choice.
 
 Keep company, shared, local-only, unregistered and read-only work outside
 this grant. Installation, login, path checks and hook trust stay

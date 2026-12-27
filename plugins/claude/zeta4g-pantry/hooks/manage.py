@@ -83,7 +83,8 @@ def doctor(args):
     if enrollment.diagnose(policy, args):
         return
     ctx = binding(policy)
-    report = dict(configuration="matched", project=ctx.project, requested_access=ctx.mode,
+    report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
+                  project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), account_autosave=autosave.account_status(ctx),
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   automatic_sessions=False, auto_title=ctx.auto_title,

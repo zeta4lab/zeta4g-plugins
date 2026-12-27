@@ -98,9 +98,17 @@ def choice(ctx):
 
 
 def automatic(ctx):
-    """The owner's choice for this checkout. Any doubt, or work from outside it, means ask."""
+    """The owner's choice for this checkout. Any doubt, or work from outside it, means ask.
+
+    A worktree that follows its main checkout's registration also follows this choice.
+    """
     try:
-        return bool(supported(ctx) and not hasattr(ctx, "outside") and approvals().get(str(ctx.root)) == choice(ctx))
+        if not supported(ctx) or hasattr(ctx, "outside"):
+            return False
+        rows, key = approvals(), str(ctx.root)
+        if ctx.inherited and key not in rows:
+            key = str(ctx.primary)
+        return rows.get(key) == choice(ctx)
     except (OSError, ValueError, TypeError, KeyError):
         return False
 
@@ -118,6 +126,8 @@ def configure(ctx, args):
         rows.pop(str(ctx.root), None)
         if args.auto:
             rows[str(ctx.root)] = choice(ctx)
+        elif ctx.inherited:
+            rows[str(ctx.root)] = None  # Ask here even if the main checkout does not.
         atomic(APPROVALS, dict(version=1, checkouts=rows))
     print(f"Personal record updates in {ctx.project}: {'automatic' if args.auto else 'ask every time'}, "
           "for every Pantry client that uses this server in this checkout.")

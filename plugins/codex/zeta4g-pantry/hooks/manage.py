@@ -124,6 +124,7 @@ def doctor(args):
     duplicate = delegation.duplicate_plugins()
     if args.json:
         report = {"configuration": "matched", "project": ctx.project,
+                  "registration": "worktree" if ctx.inherited else "checkout",
                   "requested_access": ctx.mode, "transport": transport,
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
                   "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
@@ -137,6 +138,8 @@ def doctor(args):
     print(f"Policy and my-zeta4g configuration match | project {ctx.project} | {ctx.mode} | "
           f"{'automatic' if ctx.auto else 'manual'} | {transport_name(ctx.url, ctx.bridge)} | "
           f"memory {ctx.memory_scope}")
+    if ctx.inherited:
+        print("This linked worktree follows its main checkout's registration.")
     print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")

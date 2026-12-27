@@ -266,7 +266,8 @@ def checkpoint(ctx, d, data):
         rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": ctx.auto, "outcome": d.get("outcome"),
-            "registration": "account" if ctx.repository_binding else "checkout",
+            "registration": ("account" if ctx.repository_binding else
+                             "worktree" if ctx.inherited else "checkout"),
             "personal_autosave": autosave.status(ctx),
             "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),

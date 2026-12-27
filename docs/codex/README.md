@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Development preview · `0.3.0-beta.17`** · Codex CLI · Git · Python 3.11+
+**Development preview · `0.3.0-beta.18`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](testing.md)
 for what has run. This checkout is under development.
 
@@ -104,8 +104,8 @@ to force a clean installation.
    Select a memory-only service with the minimum project grants you need.
 3. **Open the intended checkout in Codex.** Ask the setup skill to preview
    your project, label, device alias and approved memory scope. It defaults to read access and
-   manual sessions. Approve the exact root before applying. Register a linked
-   Git worktree separately.
+   manual sessions. Approve the exact root before applying. Linked Git
+   worktrees [follow this registration](connections.md#bind-a-checkout).
 4. **Inspect the nine commands in `/hooks`** and trust only those you accept.
    Restart Codex in the registered root. Check `/mcp` and ask for a live
    project check. Verify the configured scope before using a record.

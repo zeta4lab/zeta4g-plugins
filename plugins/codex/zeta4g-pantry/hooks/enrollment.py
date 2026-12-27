@@ -182,7 +182,7 @@ def check_offline(root, gitdir, current):
 
 def account_link(current, args):
     root, gitdir = repository(Path.cwd())
-    if not root or str(root) in current["repositories"]:
+    if not root or checkout.registration(current, root, checkout.primary_of(root, gitdir)):
         return False
     if args.both or args.apply:
         raise SystemExit("--account only displays the owner's sign-in link.")
@@ -197,7 +197,7 @@ def account_link(current, args):
 
 def diagnose(current, args):
     root, gitdir = repository(Path.cwd())
-    if not root or str(root) in current["repositories"]:
+    if not root or checkout.registration(current, root, checkout.primary_of(root, gitdir)):
         return False
     if getattr(args, "server", False):
         raise SystemExit("Use the server host for Base checks.")

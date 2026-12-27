@@ -2,7 +2,7 @@
 
 [English](personal-autosave.md) · [Codex](codex/README.ko.md) · [Claude Code](claude/README.ko.md)
 
-Pantry 0.3.0-beta.17에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
+Pantry 0.3.0-beta.18에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
 Claude Code가 같은 결정을 따릅니다. 현재 및 이후에 등록하는 개인 프로젝트 중
 쓰기 권한이 있는 곳에 적용됩니다. 기본값은 꺼짐입니다. 업그레이드만으로
 기존 경로별 승인이 계정 전체로 확대되지는 않습니다.
@@ -34,7 +34,8 @@ Claude Code가 같은 결정을 따릅니다. 현재 및 이후에 등록하는 
    프로젝트의 쓰기 권한을 확인합니다. `doctor --json`의 `account_autosave`가
    `check-at-runtime`이면 실제 요청 시 확인할 준비가 된 상태입니다.
    `personal_autosave`는 별도 경로 설정입니다. 실제 승인 상태는 `status`와
-   해당 요청의 훅 응답에서 확인합니다.
+   해당 요청의 훅 응답에서 확인합니다. 연결된 작업 트리는 주 저장소의 등록과
+   선택을 따릅니다.
 
 회사·공유·로컬 전용·미등록 경로와 읽기 전용 연결은 대상에서 제외합니다.
 미등록 프로젝트는 자동으로 만들지 않습니다. 설치, 로그인, 경로 확인 및 변경된

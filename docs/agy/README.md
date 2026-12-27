@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.0-beta.17`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Development preview `0.3.0-beta.18`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
@@ -37,8 +37,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 
 Repeat with `--apply` after review. The policy is
 `~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay in
-`agy-sessions` beside it. A linked worktree needs its own registration with
-`--worktree-of`.
+`agy-sessions` beside it. A linked worktree follows its main checkout's
+registration. Use `--worktree-of` only to register different settings for it.
 
 For remote memory keep your existing user-level `my-zeta4g` entry in
 `~/.gemini/config/mcp_config.json` and its sign-in. Check it in `/mcp`, then
@@ -60,8 +60,9 @@ Each user prompt needs `memory_projects` and `memory_context` before other
 memory calls. A denial [names its cause](../denial-reasons.md). Every save needs
 your approval of the exact content. You can also correct a personal record after
 reading it. The update creates a new ID that Pantry reads back. To approve updates
-for one checkout, run `manage.py updates --auto` once. It does not apply outside that
-checkout or after the server changes. This CLI also applies
+for one checkout, run `manage.py updates --auto` once. It also covers linked
+worktrees that follow the checkout. It does not apply elsewhere or after the
+server changes. This CLI also applies
 its own permission setting.
 
 ## Limits of this host

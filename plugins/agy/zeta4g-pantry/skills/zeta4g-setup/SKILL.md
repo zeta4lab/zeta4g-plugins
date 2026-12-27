@@ -13,8 +13,9 @@ register another checkout or change a connection as a side effect.
 
 From the selected Git checkout use the user's project, label and a device
 alias dedicated to this client. Preview before writing. Local checkpoints
-need no server. A linked worktree also needs `--worktree-of` with the approved
-main checkout.
+need no server. A linked worktree already follows its registered main checkout.
+Register it with `--worktree-of` and the approved main checkout only when the
+user wants different settings there.
 
 ```sh
 python3 -I -B "HELPER" setup --project alpha --label Example --device agy-workstation --memory-scope local
@@ -44,9 +45,10 @@ approval for every save.
 ## Automatic approval of record updates
 
 When the owner asks to stop the question before each `memory_update`, run this
-once in the checkout. It covers every Pantry client that uses this server there,
-not conversations outside it. Run it again after the server changes. `--ask`
-undoes it.
+once in the checkout. It covers every Pantry client that uses this server there
+and in linked worktrees that follow the checkout, not conversations elsewhere.
+Run it again after the server changes. `--ask` undoes it. In a worktree, either
+option changes that worktree only.
 
 ```sh
 python3 -I -B "$HOME/.gemini/config/plugins/zeta4g-pantry/hooks/manage.py" updates --auto

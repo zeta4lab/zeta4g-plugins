@@ -324,8 +324,12 @@ class Binding:
         if type(version) is not int or version not in (1, 2) or "memory_scope" in policy:
             raise ValueError
         self.policy_version = version
-        entry = policy["repositories"].get(str(self.root))
+        from checkout import primary_of, registration
+        self.primary = primary_of(self.repo, git_dir)
+        entry = registration(policy, self.root, self.primary)
         self.enabled = eligible(self.repo, git_dir, entry)
+        # A linked worktree without its own entry follows its main checkout, including local approvals.
+        self.inherited = self.enabled and str(self.root) not in policy["repositories"]
         if not self.enabled:
             return
         self.label = title(entry["label"])

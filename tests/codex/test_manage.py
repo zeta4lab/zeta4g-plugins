@@ -101,7 +101,7 @@ class ManageTests(unittest.TestCase):
         self.assertIn("manual | remote HTTPS (Codex OAuth)", lab.manage("doctor"))
         raw = lab.manage("doctor", "--json")
         self.assertEqual(json.loads(raw), {
-            "configuration": "matched", "project": "alpha", "requested_access": "write",
+            "configuration": "matched", "registration": "checkout", "project": "alpha", "requested_access": "write",
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
             "global_skill": "absent", "duplicate_plugins": False, "personal_autosave": "off", "personal_updates": "ask",
             "account_autosave": "off", "live_mcp": "not_checked"})

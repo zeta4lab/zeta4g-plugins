@@ -98,8 +98,8 @@ in one home. Shell commands and session closure remain outside this grant.
 
 ## Checkout and title controls
 
-The policy matches a canonical Git root. Linked worktrees require their own
-[explicit registration](connections.md#bind-a-checkout). With a policy in
+The policy matches a canonical Git root. A linked worktree follows its main
+checkout's [registration](connections.md#bind-a-checkout). With a policy in
 place, calls to the reserved `my-zeta4g` connection outside eligible roots
 are denied by the hook. Outside any checkout, the conversation can
 [name one registered personal project](../denial-reasons.md) instead. Each denial [names its cause](../denial-reasons.md)

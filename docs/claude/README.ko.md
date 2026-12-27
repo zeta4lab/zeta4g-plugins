@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.0-beta.17`** · Claude Code 2.1.357, Git, Python 3.11 이상
+**개발판 `0.3.0-beta.18`** · Claude Code 2.1.357, Git, Python 3.11 이상
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하고
@@ -35,7 +35,13 @@ claude plugin details zeta4g-pantry@zeta4g
 
 기본값은 로컬 전용입니다. 제목 자동 지정은 등록할 때 `--auto-title`로 선택합니다.
 첫 개발 요청에서 이미 정한 제목을 유지하고, 비어 있을 때만 제한된 단어 목록으로
-제목을 만듭니다. 수동으로 등록할 때 별도 작업 트리는 `--worktree-of`로 주 저장소를 지정해 각각 등록하세요.
+제목을 만듭니다.
+
+연결된 Git 작업 트리(worktree)는 따로 등록하지 않아도 주 저장소의 등록과 자동 승인을
+따릅니다. Claude Code가 만든 작업 트리도 같습니다. 설정을 다르게 하려는 작업 트리만
+`--worktree-of`로 주 저장소를 지정해 등록하세요. 대화 도중 작업 트리로 옮기면 다음
+요청부터 메모리를 쓸 수 있습니다. 그 작업 트리에서만 자동 승인을 끄려면 거기서
+`updates --ask` 또는 `autosave --disable --apply`를 실행하세요.
 
 전역 연결은 같은 스킬에 따로 요청하면 됩니다.
 
@@ -112,8 +118,8 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 
 고칠 내용을 요청하면 Pantry가 기록을 읽고 `memory_update`를 보낸 뒤 새 ID를
 확인합니다. 바뀌기 전 기록은 서버에 남습니다. 매번 묻지 않게 하려면 저장소에서
-`manage.py updates --auto`를 한 번 실행하세요. 그 저장소 밖에서 작업하거나 서버가
-바뀌면 다시 묻습니다. 공유 기록과 계정으로 연결한
+`manage.py updates --auto`를 한 번 실행하세요. 연결된 작업 트리에도 적용됩니다.
+그 밖의 곳에서 작업하거나 서버가 바뀌면 다시 묻습니다. 공유 기록과 계정으로 연결한
 저장소는 지원하지 않습니다.
 
 ## 갱신과 제거

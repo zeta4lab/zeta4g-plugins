@@ -1,4 +1,4 @@
-"""Use real disposable linked worktrees. No project is inherited from another root."""
+"""Use real disposable linked worktrees. Only a verified link to a registered main checkout is inherited."""
 import json
 import subprocess
 import unittest
@@ -30,11 +30,11 @@ class WorktreeTests(unittest.TestCase):
         return self.lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_context",
                               tool_input={"project": "alpha", "shared": False})
 
-    def test_explicit_binding_only_and_no_parent_state(self):
+    def test_explicit_binding_wins_and_no_parent_state(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")
         lab.begin()
-        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+        self.assertEqual(self.pre(self.tree), {})
         self.bind()
         self.assertIn("hookSpecificOutput", self.pre(self.tree))
         self.bind(worktree_of=str(lab.home))
@@ -50,6 +50,13 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(len(list(lab.data.glob("sessions/*/*/state.json"))), 2)
         self.bind(worktree_of=str(lab.repo), project="other")
         self.assertIn("hookSpecificOutput", self.pre(self.tree))
+
+    def test_excluded_worktree_does_not_inherit(self):
+        self.assertIn("project alpha", self.lab.manage("doctor", cwd=self.tree))
+        for name in ("account_repositories", "paused_account_repositories"):
+            self.lab.policy.write_text(json.dumps(dict(self.policy, **{name: dict(exclude=[str(self.tree)])})))
+            output = self.lab.event("PreToolUse", cwd=self.tree, tool_name=TOOLS + "memory_projects", tool_input={})
+            self.assertEqual(output["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_copied_or_symlinked_gitfile_never_authorizes(self):
         lab = self.lab
