@@ -14,6 +14,7 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 | Outside a Git checkout, not registered | 현재 작업 경로에 승인된 등록이 없음 | 저장소로 돌아가거나 doctor 실행 |
 | The content check rejected … | 표시된 필드가 표시된 규칙에 걸림 | 그 필드만 고쳐 쓰기. 권한 문제가 아님 |
 | `request_id`, start request, session | ID가 없거나 다른 입력에 재사용했거나 다른 대화의 것임 | status 체크포인트 확인. 시작 요청 ID는 직접 만들지 않기 |
+| Pantry issued no start `request_id` | 저장소 밖에서 시작한 대화라 Codex와 Claude Code에서 조회만 되고 저장은 안 됨 | 요약을 로컬에 남기거나 저장소에서 새 대화 시작하기 |
 | Scope, project, arguments, agent, device | 등록 정보나 호출 형식과 다름 | 표시된 부분 고치기 |
 | An earlier save is unverified | 앞선 저장을 다시 읽어 확인하지 못함 | 먼저 `memory_get`으로 확인 |
 | Read-only, no confirmed write access | 작업 경로나 계정에 쓰기 권한이 없음 | 요약을 로컬에 남기기 |
@@ -27,7 +28,12 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 
 다른 폴더에서 받은 요청은 나중에 등록되지 않습니다. 같은 차례에 저장소로
 돌아와도 메모리는 열리지 않습니다. 의도한 동작이며 저장소에서 새 요청을
-보내면 다시 사용할 수 있습니다.
+보내면 다시 조회할 수 있습니다.
+
+Codex와 Claude Code에서 저장하려면 대화도 저장소에서 시작해야 합니다. 시작 요청
+ID를 그때 발급하기 때문입니다. 다른 곳에서 시작했다면 저장소에서 새 대화를
+여세요. Antigravity 패키지는 요청마다 ID를 발급하므로 새 요청만 보내면 됩니다.
+계정에 등록한 저장소는 계정 조회를 마친 뒤에도 ID를 받을 수 있습니다.
 
 안내문에 없으면 같은 호출을 그대로 반복하거나 프로젝트를 바꾸거나 다시
 로그인하지 마세요. 훅 자체가 실패하면 Codex와 Claude Code는 각자의 규칙을

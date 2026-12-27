@@ -526,7 +526,7 @@ def refusal(ctx, d, tool, args):
         if mem.get("health") != "read":
             return access_refusal(mem) or "context"
         if args.get("request_id") != mem.get("request", "zp-" + ctx.sid):
-            return "start"
+            return "start" if mem.get("request") else "unissued"
         return "arguments" if set(args) - {"project", "agent", "request_id", "device"} else None
     if tool == "memory_save":
         if "importance" in args and (type(args["importance"]) is not int

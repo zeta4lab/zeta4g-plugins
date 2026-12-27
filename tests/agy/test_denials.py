@@ -9,14 +9,17 @@ from .lab import Lab, PACKAGE, ROOT, SERVER, write_json
 
 class AgyDenials(Denials, unittest.TestCase):
     agent, device, package = "agy", "workstation", PACKAGE
+    issues_later = True
 
     def setUp(self):
         self.lab = Lab()
         self.addCleanup(self.lab.close)
 
-    def prepare(self, mode="write"):
+    def prepare(self, mode="write", elsewhere=False):
         self.lab.oauth()
         self.lab.setup("personal", "--mode", mode)
+        if elsewhere:
+            self.away()
         self.lab.submit()
         self.lab.begin()
 

@@ -24,6 +24,7 @@ TEXT = {
 class Denials:
     """The host test supplies prepare, reason, call, reply, new_prompt, away and state."""
     agent = device = None
+    issues_later = False  # Whether a prompt can issue the start request ID, not only a session start.
 
     def expect(self, text, tool, args, **event):
         message = self.reason(tool, args, **event)
@@ -51,7 +52,7 @@ class Denials:
 
     def starting(self, **changes):
         return dict(project="alpha", agent=self.agent, device=self.device,
-                    request_id=self.state()["memory"]["request"]) | changes
+                    request_id=self.state()["memory"].get("request")) | changes
 
     def test_projects_then_context_before_writes(self):
         self.prepare()
@@ -106,6 +107,20 @@ class Denials:
         self.expect("session does not match", "memory_save", self.save(session_id="ses-" + "d" * 32))
         end = dict(project="alpha", agent=self.agent, session_id=SID, summary=PRIVATE)
         self.expect("fixed summary", "memory_session_end", end)
+
+    def test_conversation_started_outside_the_checkout(self):
+        """A later prompt in the checkout can recall. Only some hosts then issue a start request ID."""
+        self.prepare(elsewhere=True)
+        self.access()
+        self.context()
+        if self.issues_later:
+            self.call("memory_session_start", self.starting(), dict(session_id=SID))
+            return
+        self.assertNotIn("request", self.state()["memory"])
+        message = self.expect("start a new conversation in the checkout", "memory_session_start",
+                              self.starting(request_id="own-request"))
+        self.assertNotIn("status checkpoint", message)
+        self.expect("session does not match", "memory_save", self.save())
 
     def test_arguments_scope_project_and_candidates(self):
         self.prepare()

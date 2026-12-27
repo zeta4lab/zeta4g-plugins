@@ -45,6 +45,8 @@ REASONS = {
     "started": "This conversation already has a memory session. Reuse it from the status checkpoint.",
     "closed": "This memory session is closed. Do not write to it.",
     "start": "Use the exact start request_id from the status checkpoint. Do not create one.",
+    "unissued": "Pantry issued no start request_id, usually because this conversation started outside this checkout. "
+                "Do not create one. Keep the summary local. To save, start a new conversation in the checkout.",
     "request": "The request_id is missing, malformed or already used for different input. Reuse an ID only for "
                "identical input, and use a new one for a new record.",
     "duplicate": "This record was already sent under another request_id. Verify the original with memory_get.",
