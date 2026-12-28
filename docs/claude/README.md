@@ -42,7 +42,12 @@ python3 -I -B "$PANTRY/hooks/manage.py" setup-global
 Review each action and repeat only the requested command with `--apply`.
 Add `--auto-title` to the registration if wanted. The prompt hook proposes
 a title from a limited vocabulary on the first recognized development task
-with no custom title. Existing titles remain protected. A linked
+with no custom title. A request to check a plan, a release, an upgrade, a
+deployment, a backup or one PR also gets a title, without starting the
+development workflow. In a conversation that starts outside any checkout, the
+first line must name exactly one registered personal project. The title uses
+that project's label. It neither selects the project nor opens its memory.
+Existing titles remain protected. A linked
 worktree, including one that Claude Code creates, follows its main checkout's
 registration and [automatic approvals](../codex/connections.md#bind-a-checkout).
 Register it with `--worktree-of` only to give it different settings. After you

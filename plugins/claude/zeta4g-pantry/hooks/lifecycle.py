@@ -226,7 +226,7 @@ def prompt(ctx, d, event):
     candidate = titles.intent(event.get("prompt"))
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
     if not candidate and not automatic:
-        return {}
+        return titles.look_up(ctx, d, event.get("prompt"))
     d.update(active=True, outcome="pending")
     text = BEGIN + (scope_hint(ctx) + automatic if memory.connection_ready(ctx, d)
                     else " " + memory.CONNECTION_CHANGED)
@@ -635,6 +635,10 @@ def main(expected, base):
                 if expected == "PreToolUse":
                     print(json.dumps(deny(outside() if apart else denial.message("unregistered")),
                                      ensure_ascii=False))
+                elif apart and expected == "UserPromptSubmit":
+                    named = titles.outside(checkout.device_policy(), ev)
+                    if named:
+                        print(json.dumps(named, ensure_ascii=False))
                 return
             resolved, row, ev, activation = result
             ctx = Context(ev, base, resolved=resolved)
