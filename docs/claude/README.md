@@ -44,10 +44,13 @@ Add `--auto-title` to the registration if wanted. The prompt hook proposes
 a title from a limited vocabulary on the first recognized development task
 with no custom title. A request to check a plan, a release, an upgrade, a
 deployment, a backup or one PR also gets a title, without starting the
-development workflow. In a conversation that starts outside any checkout, the
-first line must name exactly one registered personal project. The title uses
-that project's label. It neither selects the project nor opens its memory.
-Existing titles remain protected. A linked
+development workflow or automatic saving. A request that fits both counts as
+development. Asking to review, verify or test a PR (`Review PR #23`,
+`PR #23 점검해 줘`) starts the workflow, while `Check PR #23` or
+`PR #23 확인해 줘` only gets a title. In a conversation that starts outside
+any checkout, the first line must name exactly one registered personal
+project. The title uses that project's label. It neither selects the project
+nor opens its memory. Existing titles remain protected. A linked
 worktree, including one that Claude Code creates, follows its main checkout's
 registration and [automatic approvals](../codex/connections.md#bind-a-checkout).
 Register it with `--worktree-of` only to give it different settings. After you

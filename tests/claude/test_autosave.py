@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import stat
 import unittest
+import uuid
 
 from tests.autosave import ACCESS, CONTEXT, FINISH, LINK, MID, RECORD, SESSION, setup_pair
 from .lab import CONSENT, OAUTH
@@ -51,6 +52,26 @@ class PersonalAutosave(unittest.TestCase):
         self.assertNotIn("session_start", message)
         self.assertEqual(c.save_args(other)["session_id"], SESSION)
         self.assertNotEqual(args["request_id"], c.save_args(other)["request_id"])
+
+    def test_pr_review_starts_development_but_a_pr_look_up_only_gets_a_title(self):
+        lab = self.c.lab
+        for text, name, develops in (("Review PR #23", "#23 코드 리뷰", True),
+                                     ("PR #23 점검해 줘", "#23 검증", True),
+                                     ("PR #23 확인해 줘", "#23 확인", False)):
+            with self.subTest(text):
+                lab.sid = str(uuid.uuid4())
+                lab.event("SessionStart", source="startup")
+                output = self.c.submit(text)["hookSpecificOutput"]
+                state = lab.state()
+                self.assertEqual(output["sessionTitle"], f"[Example] {name}")
+                self.assertEqual(state["active"], develops)
+                self.assertEqual("save_grant" in state, develops)
+                self.assertEqual("Check account autosave" in output.get("additionalContext", ""), develops)
+                # The next task keeps the title and may save in either case.
+                lab.prompt = str(uuid.uuid4())
+                output = lab.submit(session_title=output["sessionTitle"])["hookSpecificOutput"]
+                self.assertNotIn("sessionTitle", output)
+                self.assertIn("Check account autosave", output["additionalContext"])
 
     def test_failure_and_resume_reconcile_original_save_without_another_key(self):
         c, x = self.c, self.x
