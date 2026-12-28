@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.3`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Development preview `0.3.4`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.

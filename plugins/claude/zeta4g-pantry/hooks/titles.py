@@ -1,5 +1,9 @@
 """Use only a fixed vocabulary for optional first-prompt Claude Code titles."""
 
+import re
+
+import away
+from checkpoint import title
 from state import digest
 
 
@@ -16,6 +20,34 @@ def propose(ctx, d, candidate, output):
         wanted = f"[{ctx.label}] {candidate}"
         output["hookSpecificOutput"]["sessionTitle"] = wanted
         d["title"] = {"status": "managed", "owned": digest(wanted)}
+
+
+def look_up(ctx, d, text):
+    """A request to read something gets a title only. It starts no development workflow."""
+    output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit"}}
+    propose(ctx, d, survey(text), output)
+    return output if "sessionTitle" in output["hookSpecificOutput"] else {}
+
+
+def outside(policy, event):
+    """Title a prompt sent outside any checkout if it names one registered project.
+
+    This selects no project, grants nothing and keeps no record.
+    """
+    text = event.get("prompt")
+    candidate = intent(text) or survey(text)
+    if not candidate or event.get("session_title"):
+        return {}
+    line = opening(text)
+    named = [roots for project, roots in away.projects(policy).items()
+             if re.search(rf"(?<![\w.-]){re.escape(project)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])", line, re.I)]
+    if len(named) != 1 or len(named[0]) != 1:
+        return {}
+    entry = policy["repositories"][named[0][0]]
+    if entry.get("auto_title") is not True:
+        return {}
+    return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                   "sessionTitle": f"[{title(entry['label'])}] {candidate}"}}
 
 
 DOMAINS = (
@@ -44,12 +76,19 @@ VERBS = (
     (r"검증|점검|\bverify\b|\btest\b", "검증"),
     (r"분석|디버깅|\bdebug\b", "분석"),
 )
+TOPICS = (
+    (r"업그레이드|\bupgrades?\b", "업그레이드"),
+    (r"릴리스|\breleases?\b", "릴리스"),
+    (r"배포|\bdeploy(?:ment)?s?\b", "배포"),
+    (r"백업|\bbackups?\b", "백업"),
+)
+PLAN = r"계획|로드맵|\bplans?\b|\broadmap\b"
+LOOK = (r"(?:확인|검토|점검|파악|조사|정리|요약|보고)\s*(?:해|하|부탁|바랍)|"
+        r"^(?:please )?(?:check|review|summari[sz]e|report|investigate)\b")
 
 
-def intent(text):
-    """Conservative intent for UserPromptSubmit before a client chooses its own title."""
-    import re
-
+def opening(text):
+    """The opening request, or None for chat, questions and prompt writing."""
     if not isinstance(text, str):
         return None
     prefix = text[:480].strip()
@@ -77,7 +116,36 @@ def intent(text):
         re.I,
     ):
         return None
-    if not re.search(
+    return line
+
+
+def issue_number(line):
+    """An explicit issue or PR number may leave the prompt if there is exactly one."""
+    ids = set(
+        re.findall(
+            r"(?i)(?:\bPR|이슈|\bissue|pull request|풀 리퀘스트)\s*#?\s*([1-9]\d{0,6})(?!\d)|(?<!\w)#([1-9]\d{0,6})(?!\d)",
+            line,
+        )
+    )
+    numbers = {a or b for a, b in ids}
+    return ("#" + next(iter(numbers)) + " ") if len(numbers) == 1 else ""
+
+
+def survey(text):
+    """A fixed title for a request to check or report on a plan, a release or one PR."""
+    line = opening(text)
+    if not line or not re.search(LOOK, line, re.I):
+        return None
+    topic = next((v for pattern, v in TOPICS if re.search(pattern, line, re.I)), "")
+    subject = " ".join(filter(None, (topic, "계획" if re.search(PLAN, line, re.I) else "")))
+    issue = issue_number(line)
+    return f"{issue}{subject} 확인".replace("  ", " ") if issue or subject else None
+
+
+def intent(text):
+    """Conservative intent for UserPromptSubmit before a client chooses its own title."""
+    line = opening(text)
+    if not line or not re.search(
         r"(?:해|해주세요|바랍니다|진행|하라|한다|하자|합니다|하세요|줘|부탁|만들|고쳐|^\s*(?:please )?(?:add|fix|review|refactor|implement|test|verify|migrate|update|patch|debug|improve|optimi[sz]e|set up)\b|(?:구축|검증|수정|리뷰|전환|구현|개선|리팩터링|분석|추가)\s*$)",
         line,
         re.I,
@@ -86,14 +154,7 @@ def intent(text):
     action = next((v for pattern, v in VERBS if re.search(pattern, line, re.I)), None)
     if not action:
         return None
-    ids = set(
-        re.findall(
-            r"(?i)(?:\bPR|이슈|\bissue|pull request|풀 리퀘스트)\s*#?\s*([1-9]\d{0,6})(?!\d)|(?<!\w)#([1-9]\d{0,6})(?!\d)",
-            line,
-        )
-    )
-    numbers = {a or b for a, b in ids}
-    issue = ("#" + next(iter(numbers)) + " ") if len(numbers) == 1 else ""
+    issue = issue_number(line)
     domain = next((v for pattern, v in DOMAINS if re.search(pattern, line, re.I)), None)
     if not domain and not issue:
         # A refactor or explicit implementation request need not name a

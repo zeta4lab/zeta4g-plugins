@@ -172,6 +172,74 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn("Private custom title", str(lab.state()))
         self.assertEqual(lab.state()["title"]["status"], "protected")
 
+    def test_look_up_requests_get_a_title_without_starting_development(self):
+        lab = self.lab
+        lab.setup("local", "--auto-title")
+        lab.event("SessionStart", source="startup")
+        for text in ("연결 상태 확인해 줘", "릴리스 계획이 무엇인지 확인해 줘", "로드맵 확인했어?", "계획대로 진행해"):
+            lab.prompt = str(uuid.uuid4())
+            self.assertEqual(lab.submit(text), {}, text)
+        lab.prompt = str(uuid.uuid4())
+        text = "최근 업그레이드 계획 확인해서 어디서부터 진행해야 되는지 보고해. PRIVATE-EXAMPLE"
+        self.assertEqual(lab.submit(text), {"hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit", "sessionTitle": "[Example] 업그레이드 계획 확인"}})
+        self.assertFalse(lab.state()["active"])
+        self.assertFalse(lab.event("Stop", stop_hook_active=False))
+        self.assertNotIn("PRIVATE-EXAMPLE", str(lab.state()))
+        # The first title stays, and a later task still starts the workflow.
+        lab.prompt = str(uuid.uuid4())
+        self.assertEqual(lab.submit("릴리스 문서 정리해 줘", session_title="[Example] 업그레이드 계획 확인"), {})
+        lab.prompt = str(uuid.uuid4())
+        task = lab.submit(session_title="[Example] 업그레이드 계획 확인")["hookSpecificOutput"]
+        self.assertNotIn("sessionTitle", task)
+        self.assertIn("Let handoff alone clarify", task["additionalContext"])
+
+    def test_look_up_title_needs_the_owner_choice_and_an_empty_title(self):
+        lab = self.lab
+        lab.setup("local")
+        text = "Check the release plan"
+        lab.event("SessionStart", source="startup")
+        self.assertEqual(lab.submit(text), {})
+        lab.policy.unlink()
+        lab.setup("local", "--auto-title")
+        lab.prompt = str(uuid.uuid4())
+        self.assertEqual(lab.submit(text, session_title="User choice"), {})
+        self.assertEqual(lab.state()["title"], {"status": "protected"})
+
+    def test_first_prompt_outside_a_checkout_names_its_project(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--auto-title")
+        other = lab.home / "alpha-tools"
+        other.mkdir()
+        lab.run("/usr/bin/git", "init", "-q", cwd=other)
+        lab.manage("setup", "--label", "Tools", "--project", "alpha-tools", "--device", "workstation",
+                   "--memory-scope", "personal", "--apply", cwd=other)
+
+        def first(text, **kw):
+            lab.prompt = str(uuid.uuid4())
+            return lab.submit(text, cwd=lab.home, **kw)
+
+        def title(name):
+            return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "sessionTitle": name}}
+
+        lab.event("SessionStart", source="startup", cwd=lab.home)
+        self.assertEqual(first("alpha의 업그레이드 계획 확인해서 보고해"), title("[Example] 업그레이드 계획 확인"))
+        self.assertEqual(first("Fix the alpha search tests. PRIVATE-EXAMPLE"), title("[Example] Tests 오류 수정"))
+        for text in ("업그레이드 계획 확인해 줘",  # No project.
+                     "alpha와 alpha-tools 계획 확인해 줘",  # More than one.
+                     "alpha-tools 계획 확인해 줘",  # Automatic titles are off there.
+                     "alphabet 계획 확인해 줘",
+                     "alpha 안녕?"):
+            self.assertEqual(first(text), {}, text)
+        self.assertEqual(first("alpha 계획 확인해 줘", session_title="User choice"), {})
+        # A title selects no project, opens no memory and leaves no record.
+        self.assertFalse(list(lab.data.rglob("state.json")))
+        self.assertFalse((lab.policy.parent / "away").exists())
+        reply = lab.event("PreToolUse", cwd=lab.home, tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+                          tool_use_id="fixture", mcp_server=dict(name="my-zeta4g", source="user"))
+        self.assertEqual(reply["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_review_late_edit_interrupt_resume_and_end(self):
         lab = self.lab
         lab.setup()
