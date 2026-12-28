@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.3`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.3.4`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
