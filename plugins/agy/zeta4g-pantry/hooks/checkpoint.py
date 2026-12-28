@@ -1,15 +1,16 @@
 #!/usr/bin/python3
-"""Validate an explicit, already de-identified checkpoint. No filesystem or network writes."""
+"""Validate an explicit, already de-identified checkpoint and apply optional host title updates."""
 
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import unicodedata
 
 MARK = "Z4CHECK1 "
-STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "chat",
+STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "chat",
           "status", "close", "cancel-save", "project")
 START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
 MAX_ARGUMENT = 6400
@@ -128,6 +129,16 @@ def validate(d):
                 or not re.fullmatch("[a-z][a-z0-9_-]{0,48}", d["project"])):
             raise CheckpointError("project requires only stage and a registered project name.")
         return d
+    if stage == "rename":
+        if set(d) != {"stage", "title"}:
+            raise CheckpointError("rename requires only stage and title.")
+        try:
+            title(d["title"])
+        except ValueError:
+            raise CheckpointError(
+                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
+            ) from None
+        return d
     if stage == "cancel-save" and set(d) != {"stage", "why"}:
         raise CheckpointError("cancel-save requires only stage and why.")
     if d.get("memory") == "auto":
@@ -168,7 +179,7 @@ def validate(d):
                 f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
             ) from None
     elif "title" in d:
-        raise CheckpointError("Only begin and pivot accept title.")
+        raise CheckpointError("Only begin, pivot and rename accept title.")
     if stage == "progress" and "progress" not in d:
         raise CheckpointError("Missing progress summary.")
     if stage in ("chat", "protect", "status") and len(d) != 1:
@@ -238,6 +249,15 @@ def main():
     if (not re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", sid)
             or os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", sid) != sid):
         sys.exit("Root Antigravity conversation required. No checkpoint emitted.")
+    if data["stage"] in ("begin", "pivot", "rename"):
+        try:
+            hooks_dir = str(Path(__file__).resolve().parent)
+            if hooks_dir not in sys.path:
+                sys.path.insert(0, hooks_dir)
+            import titles
+            titles.apply(data, sid)
+        except Exception:
+            pass
     print(stamp(data, sid))
 
 

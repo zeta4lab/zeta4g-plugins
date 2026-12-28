@@ -210,10 +210,20 @@ def checkpoint(ctx, d, data):
         raise CheckpointError("This folder already has a project. Use project only outside a Git checkout.")
     if data.get("memory") == "auto":
         raise CheckpointError("Personal autosave is not available in Antigravity CLI. Request a manual save.")
-    if stage in ("close", "protect"):
-        raise CheckpointError("Antigravity CLI has no session end or title hook. This stage is not available.")
+    if stage == "close":
+        raise CheckpointError("Antigravity CLI has no session end hook. This stage is not available.")
+    if stage == "protect":
+        d["title"] = {"status": "protected"}
+        return "Custom title protected."
+    if stage == "rename":
+        status = d.get("title", {}).get("status")
+        if status == "managed":
+            return "Title updated · managed."
+        return "Title manual · ConversationService unavailable or unverified."
     if stage == "status":
-        status = dict(mode=ctx.mode, automatic=False, outcome=d.get("outcome"),
+        status = dict(mode=ctx.mode, automatic=False, auto_title=ctx.auto_title,
+                      title=d.get("title", {}).get("status", "unset"),
+                      outcome=d.get("outcome"),
                       registration="worktree" if ctx.inherited else "checkout",
                       personal_autosave="unavailable", unfinished=pending(ctx))
         if ctx.requires_mode:
@@ -241,6 +251,11 @@ def checkpoint(ctx, d, data):
             d["memory"].pop("written", None)
         d["checks"] = {"begun": True}
         d["baseline"] = git_info(ctx)
+        title_state = d.get("title", {}).get("status")
+        if title_state == "protected":
+            msg += " · Title protected"
+        elif ctx.auto_title:
+            msg += " · Title " + (title_state or "manual")
         msg += " · " + memory.describe(ctx, d)
     d["note"].update({k: data[k] for k in NOTES if k in data})
     checks = d["checks"]

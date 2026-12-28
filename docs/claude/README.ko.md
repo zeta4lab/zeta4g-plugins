@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**버전 `0.3.2`** · Claude Code 2.1.357, Git, Python 3.11 이상
+**버전 `0.3.3`** · Claude Code 2.1.357, Git, Python 3.11 이상
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하고

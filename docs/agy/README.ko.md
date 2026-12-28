@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.2`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.3.3`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -36,7 +36,12 @@ python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --
 python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
-확인한 뒤 `--apply`를 추가합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`,
+확인한 뒤 `--apply`를 추가합니다. `--auto-title`을 붙이거나 기존 등록 경로에서
+`manage.py titles --auto --apply`를 실행하면 제목이 없는 루트 대화에서 `begin`이
+로컬 루프백 `ConversationService`를 통해 `[<라벨>] <작업 제목>`을 지정하고,
+`pivot`은 Pantry가 만든 제목만 갱신합니다. 기존 제목이나 사용자가 직접 바꾼 제목은
+자동 보호되며(`stage="protect"`), 사용자가 명시적으로 Pantry 제목 변경을 요청한
+경우에만 `stage="rename"`을 사용합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`,
 진행 기록은 같은 폴더의 `agy-sessions`에 저장합니다. 연결된 작업 트리는
 주 저장소의 등록을 따릅니다. 설정을 다르게 할 때만 `--worktree-of`로 등록하세요.
 
@@ -74,8 +79,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
   경우는 막을 수 없습니다. 서버 권한을 좁게 유지하세요.
 - 메모리 호출 결과에 대한 안내는 다음 모델 단계에 전달됩니다.
 - 대화 종료 이벤트가 없습니다. 메모리 세션은 직접 종료하세요.
-- 개인 자동 저장, 계정 폴더·저장소 등록, 제목 자동 지정과 전역 `pantry` 연결은
-  제공하지 않습니다. 서버의 계정 기능은 Codex와 Claude Code만 인식합니다.
+- 개인 자동 저장, 계정 폴더·저장소 등록과 전역 `pantry` 연결은 제공하지
+  않습니다. 서버의 계정 기능은 Codex와 Claude Code만 인식합니다.
 
 ## 갱신과 제거
 

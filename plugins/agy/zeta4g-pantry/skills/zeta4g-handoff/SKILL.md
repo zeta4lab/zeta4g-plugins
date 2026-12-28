@@ -167,15 +167,26 @@ command with one JSON argument. Replace CHECKPOINT with the quoted path.
 Use reviewed, de-identified summaries. Omit secrets, personal information,
 prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
 
-Both `begin` and `pivot` require `title`, `goal` and `plan` every time. Supply
-a short, safe task title (1–54 characters including Korean or English letters;
-use only letters, digits, spaces and `+#_.()·-`).
-The plugin never renames a conversation. Limit `goal` to 220
-characters and `plan` to 250. Use `pivot` when the main objective changes.
-For work on the same goal, send `progress` with a `progress` summary. Omit
-`title` on every stage except `begin` and `pivot`.
+Both `begin` and `pivot` require `title`, `goal` and `plan` every time. First
+protect a user-set title with `{"stage":"protect"}` when the user wants to keep
+an existing conversation title. Still supply a short, safe task title (1–54
+characters including Korean or English letters; use only letters, digits,
+spaces and `+#_.()·-`). When the checkout enables `--auto-title`, `begin` sets
+`[<label>] <title>` over the local loopback `ConversationService` only if the
+conversation has no custom title yet, and `pivot` updates only a title that
+Pantry owns. Any pre-existing or user-renamed title is automatically protected.
+Limit `goal` to 220 characters and `plan` to 250. Use `pivot` when the main
+objective changes. For work on the same goal, send `progress` with a `progress`
+summary. Omit `title` on every stage except `begin`, `pivot` and `rename`.
+
+Only when the user explicitly asks to set or change the current conversation's
+title to a Pantry title, send `{"stage":"rename","title":"..."}` with a short,
+safe de-identified title. Never use `rename` automatically or to override a
+protected title without an explicit user request.
 
 ```sh
+python3 -I -B "CHECKPOINT" '{"stage":"protect"}'
+python3 -I -B "CHECKPOINT" '{"stage":"rename","title":"Repair recall"}'
 python3 -I -B "CHECKPOINT" '{"stage":"begin","title":"Repair recall","goal":"Recover prior decisions","plan":"Inspect scope and run regression tests"}'
 python3 -I -B "CHECKPOINT" '{"stage":"pivot","title":"Review resume","goal":"Verify resume behavior","plan":"Test an interrupted handoff"}'
 python3 -I -B "CHECKPOINT" '{"stage":"progress","decisions":"Keep separate project scopes","files":["src/search.py"],"progress":"Filtering complete","tests":"Unit checks passed","issues":"Integration pending","next":"Exercise resume"}'

@@ -12,7 +12,7 @@ installed `~/.gemini/config/plugins/zeta4g-pantry/hooks/manage.py`.
 python3 -I -B "HELPER" doctor --json
 ```
 
-Report project, mode, memory scope, transport and `installation`. For
+Report project, mode, memory scope, `auto_title`, transport and `installation`. For
 `writable-by-others`, other local users could change the hooks. Ask the user
 to reinstall with `umask 022`. `not-installed` means the wrong helper ran.
 Check `agy plugin list`, `/hooks` and `/mcp` separately. Do not change settings
