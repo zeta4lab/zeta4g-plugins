@@ -217,6 +217,8 @@ def prompt(ctx, d, event):
     d["recent_prompts"] = (recent + [turn])[-32:]
     resumed = d["status"] == "interrupted"
     clear_turn(ctx, d)
+    if d["memory"].get("closed"):
+        d["memory"] = {}
     if ctx.requires_mode:
         memory.reset_access(d["memory"])
     d.update(turn=turn, status="open")
@@ -610,7 +612,7 @@ def main(expected, base):
         if apart:
             # Outside any checkout, only a project named in this conversation can apply.
             data = parse_command(ctx, ev) if expected == "PostToolUse" and ev.get("tool_name") == "Bash" else None
-            chosen = bool(data and data["stage"] == "project" and ev.get("prompt_id"))
+            chosen = bool(data and data["stage"] == "project" and ID.fullmatch(ev.get("prompt_id", "")))
             if chosen:
                 try:
                     away.choose(checkout.device_policy(), ctx.sid, data["project"])
@@ -618,9 +620,9 @@ def main(expected, base):
                     print(json.dumps(extra(expected, str(exc))))
                     return
             root = away.enter(checkout.device_policy(), ctx.sid)
+            if expected == "SessionEnd":
+                away.leave(ctx.sid)
             if root:
-                if expected == "SessionEnd":
-                    away.leave(ctx.sid)
                 folder = ctx.cwd
                 ev = dict(ev, cwd=str(root))
                 ctx = Context(ev, base)

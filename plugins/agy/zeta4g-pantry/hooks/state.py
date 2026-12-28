@@ -324,9 +324,12 @@ class Binding:
         self.mode = entry["mode"]
         self.device = entry["device"]
         self.connection = entry.get("connection")
+        self.auto_title = entry.get("auto_title", False)
         self.memory_scope = entry["memory_scope"]
         self.requires_mode = self.memory_scope != "local"
-        if (set(entry) - {"project", "device", "label", "connection", "mode", "memory_scope", "worktree_of"}
+        if (set(entry) - {"project", "device", "label", "connection", "mode", "auto_title",
+                          "memory_scope", "worktree_of"}
+                or type(self.auto_title) is not bool
                 or not NAME.fullmatch(self.project) or not NAME.fullmatch(self.device)
                 or self.mode not in ("read", "write") or self.memory_scope not in MANUAL_SCOPES
                 or (not self.requires_mode and (self.mode != "read" or self.connection is not None))
@@ -350,14 +353,22 @@ def forget_turn(sid, keep=None):
     for path in STORE.glob(f"*/{sid}/state.json"):
         if path.parent == keep:
             continue
-        with lock(path.parent):
-            d = read_json(path)
-            if d.pop("turn", None):
-                d.pop("inflight", None)
-                for key in ("access", "project_write", "origins", "candidates", "revisable", "server_mode"):
-                    d["memory"].pop(key, None)
-                d["memory"]["health"] = "manual"
-                atomic(path, d)
+        try:
+            with lock(path.parent):
+                d = read_json(path)
+                if d.pop("turn", None):
+                    d.pop("inflight", None)
+                    mem = d["memory"]
+                    if mem.get("written") and mem.get("last_save"):
+                        d.setdefault("pending_save", dict(mem["last_save"]))
+                    mem.pop("verified", None)
+                    d.get("checks", {}).pop("memory", None)
+                    for key in ("access", "project_write", "origins", "candidates", "revisable", "server_mode"):
+                        mem.pop(key, None)
+                    mem["health"] = "manual"
+                    atomic(path, d)
+        except (OSError, ValueError, TypeError, KeyError, TimeoutError):
+            continue
 
 
 class Context(Binding):
@@ -379,6 +390,7 @@ class Context(Binding):
                 raise ValueError
             if d.get("memory_scope") != self.memory_scope:
                 raise PermissionError
+            d.setdefault("title", {})
             return d
         return {
             "version": 1,
@@ -386,6 +398,7 @@ class Context(Binding):
             "session": self.sid,
             "scope": self.scope,
             "status": "new",
+            "title": {},
             "memory": {},
             "note": {},
             "checks": {},

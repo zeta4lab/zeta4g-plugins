@@ -19,7 +19,8 @@ from checkpoint import SESSION, clean, file_name, title
 
 HOME = Path.home().resolve()
 CODEX = Path(os.environ.get("CODEX_HOME", HOME / ".codex")).resolve()
-POLICY = HOME / ".config" / "zeta4g-pantry" / "policy.json"
+SETTINGS = HOME / ".config" if CODEX == HOME / ".codex" else CODEX
+POLICY = SETTINGS / "zeta4g-pantry" / "policy.json"
 ID = re.compile("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 NAME = re.compile("[a-z][a-z0-9_-]{0,48}")
 MANUAL_SCOPES = ("personal", "shared", "local")

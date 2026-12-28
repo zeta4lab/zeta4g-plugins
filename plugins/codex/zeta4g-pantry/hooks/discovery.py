@@ -30,7 +30,7 @@ def intent(ev, continuing):
     head = text.strip().splitlines()[0][:480]
     if (autosave.inspection(head) or re.search(
             r"(?i)^(?:/|\$|안녕|고마워|감사|thanks\b|hello\b)|[?？]\s*$|"
-            r"(?:설명|질문|프롬프트.{0,12}(?:작성|다듬|최적화))|\b(?:explain|what|why|how)\b", head)
+            r"(?:설명해|설명\s*부탁|질문|프롬프트.{0,12}(?:작성|다듬|최적화))|^(?:please\s+)?(?:explain|what|why|how)\b", head)
             or re.search(r"(?i)\b(?:local[- ]only|no memory|without memory|do not (?:use|access) memory)\b"
                          r"|로컬(?:에)?서?만|메모리.{0,8}(?:사용|조회).{0,5}(?:금지|말고|하지\s*마)", text)):
         return None
@@ -84,19 +84,19 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy):
     tool = ev["tool_name"]
     first = op == workspaces.TOOL
     ready, sent = workspaces.PENDING if first else ("ready", "sent")
-    require(row["phase"] in (ready, sent))
     args = {} if first else {"repository": row["repository"]}
     if not first and row.get("automatic"):
         args["workspace"] = row["workspace"]
-    require(ev["tool_input"] == args)
     key = ev.get("tool_use_id")
     if name == "PermissionRequest":
-        if not row.get("eligible"):
+        if (not PRIMARY or not row.get("eligible") or row["phase"] != sent
+                or ev["tool_input"] != args or tool != row.get("tool")
+                or (key and row.get("call") != fingerprint(key))):
             return {}
-        require(PRIMARY and row["phase"] == sent and row.pop("eligible", False)
-                and tool == row["tool"] and (not key or row["call"] == fingerprint(key)))
+        row["eligible"] = False
         atomic(path, row)
         return {"hookSpecificOutput": {"hookEventName": name, "decision": {"behavior": "allow"}}}
+    require(row["phase"] in (ready, sent) and ev["tool_input"] == args)
     require(isinstance(key, str) and key)
     if name == "PreToolUse":
         require(row["phase"] == ready)
@@ -258,6 +258,15 @@ def route(ctx, ev, base):
         except (subprocess.SubprocessError, SystemExit, *memory.ERRORS) as exc:
             if name == "UserPromptSubmit":
                 return {} if automatic else {"systemMessage": BLOCKED}
+            if name in ("SessionEnd", "Interrupt"):
+                if os.path.lexists(path):
+                    try:
+                        block(path, read_json(path))
+                    except memory.ERRORS:
+                        pass
+                return None
+            if name == "PermissionRequest":
+                return {}
             raise (exc if isinstance(exc, Refused) else Refused("workspace")) from None
 
 

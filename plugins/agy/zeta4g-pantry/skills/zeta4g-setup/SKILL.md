@@ -21,6 +21,19 @@ user wants different settings there.
 python3 -I -B "HELPER" setup --project alpha --label Example --device agy-workstation --memory-scope local
 ```
 
+Add `--auto-title` to let `begin` set `[<label>] <title>` on an untitled root
+conversation and `pivot` update only a Pantry-owned title over the local
+loopback `ConversationService`. Existing or user-renamed titles stay protected.
+For an already registered checkout, preview or toggle automatic titles without
+re-registering:
+
+```sh
+python3 -I -B "HELPER" titles --auto
+python3 -I -B "HELPER" titles --off
+```
+
+Repeat with `--apply` after review.
+
 For remote memory verify the one user-level `my-zeta4g` connection in `/mcp`.
 Specify the approved `--memory-scope personal` or `--memory-scope shared`.
 Keep `--mode read` unless the user authorizes `--mode write`.
@@ -38,9 +51,8 @@ enabled, its hooks deny `my-zeta4g` memory calls from unregistered and
 local-only paths. After approval repeat the same command with `--apply`.
 Review the four hook events in `/hooks` and run doctor in a new conversation.
 
-Personal autosave, account-wide repository registration, managed titles and
-automatic sessions are not available in this client. Request individual
-approval for every save.
+Personal autosave, account-wide repository registration and automatic sessions
+are not available in this client. Request individual approval for every save.
 
 ## Automatic approval of record updates
 

@@ -215,3 +215,31 @@ class ContractTests(unittest.TestCase):
                 out = subprocess.run(cmd, capture_output=True, text=True)
                 self.assertEqual(out.returncode, 2, out.stdout + out.stderr)
                 self.assertEqual(out.stdout, "")
+
+    def test_project_underscore_and_personal_pr_anchors(self):
+        raw = completed()
+        raw["project"] = "my_project"
+        self.assertTrue(CONTRACT.validate_contract(raw)["completion_evidence_present"])
+        chain = example_chain()
+        scope = "@personal/oauth/" + "c" * 64 + "/my_project"
+        anchor = f"pr:{scope}:7"
+        commit = f"commit:{scope}:{TARGET}"
+        chain["project"] = "my_project"
+        chain["lookup"]["artifact_id"] = anchor
+        for row in chain["lookup"]["memories"]:
+            row["project"] = "my_project"
+        for rec in chain["records"].values():
+            rec["memory"]["project"] = "my_project"
+            rec["links"][0]["target"] = anchor
+            rec["links"][1]["target"] = commit
+        self.assertEqual(CONTRACT.validate_chain(chain)["readback_count"], 3)
+        # Mismatched commit anchor scope must fail.
+        broken = copy.deepcopy(chain)
+        broken["records"]["implementation"]["links"][1]["target"] = f"commit:my_project:{TARGET}"
+        with self.assertRaises(CONTRACT.Invalid):
+            CONTRACT.validate_chain(broken)
+        # Invalid project names are still rejected.
+        bad_plan = completed()
+        bad_plan["project"] = "My_Project"
+        with self.assertRaises(CONTRACT.Invalid):
+            CONTRACT.validate_contract(bad_plan)

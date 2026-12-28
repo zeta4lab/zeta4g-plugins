@@ -10,7 +10,7 @@ from state import HOME, CODEX, ENV, digest, trusted_executable
 from checkpoint import title
 from transport import Unix, Stdio, RPCError
 
-ERRORS = (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, RPCError)
+ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError, RPCError)
 
 
 REFUSED = ("The title_cli executable is missing, owned by another user or writable by group or others. "
@@ -46,7 +46,7 @@ def current(client, ctx):
         or thread.get("sessionId") != ctx.sid
         or thread.get("parentThreadId") is not None
         or thread.get("ephemeral") is not False
-        or Path(thread["cwd"]).resolve() != ctx.cwd
+        or Path(thread["cwd"]).resolve() != getattr(ctx, "outside", ctx.cwd)
         or "name" not in thread
     ):
         raise RPCError
@@ -120,7 +120,7 @@ def manage(ctx, d, requested, pivot=False):
 # Anything more specific is supplied as a reviewed, short title in the skill checkpoint.
 DOMAINS = (
     (r"메모리|memory", "Memory"),
-    (r"인증|authentication", "Auth"),
+    (r"인증|로그인|authentication|oauth", "Auth"),
     (r"문서|documentation", "Docs"),
     (r"테스트|tests?", "Tests"),
     (r"버그|오류|bug|error", "Bug"),
@@ -137,7 +137,7 @@ VERBS = (
     (r"오류\s*수정|버그\s*수정|고쳐|고치|\bfix\b", "오류 수정"),
     (r"전환|\bmigrate\b", "전환"),
     (r"구축|구성해|\bset up\b", "구축"),
-    (r"구현|\bimplement\b", "구현"),
+    (r"구현|개발해|\bimplement\b", "구현"),
     (r"추가|\badd\b", "추가"),
     (r"개선|최적화|\bimprove\b|\boptimi[sz]e\b", "개선"),
     (r"수정|패치|\bpatch\b|\bupdate\b", "수정"),
@@ -156,8 +156,10 @@ def intent(text):
     head = " ".join(prefix.split())
     if not head or re.search(
         r"^(?:/|안녕|고마워|감사|thanks|hello)|(?:직접|수동|기존|채팅|대화)\s*제목.{0,10}(?:지정|유지|바꾸|정해)|"
-        r"제목.{0,12}(?:로 해|라고 해|유지해)|/rename|설명|무엇|알려|뜻|어떻게|질문|하지\s*마|도와줄 수|"
-        r"\b(?:what|why|explain|how|don.t|do not|can I)\b|\?\s*$",
+        r"제목.{0,12}(?:로 해|라고 해|유지해)|/rename|(?:설명해|설명\s*부탁)|무엇|알려|뜻|어떻게|질문|"
+        r"(?:제목|수정|변경|구현|실행|작업)(?:\s*(?:은|는|을|를|도))?\s*하지\s*마|도와줄 수|"
+        r"^(?:please\s+)?(?:what|why|explain|how|can I|don['’]t|do not)\b|"
+        r"\b(?:don['’]t|do not)\s+rename\b|\?\s*$",
         head,
         re.I,
     ):
@@ -194,6 +196,10 @@ def intent(text):
     issue = ("#" + next(iter(numbers)) + " ") if len(numbers) == 1 else ""
     domain = next((v for pattern, v in DOMAINS if re.search(pattern, line, re.I)), None)
     if not domain and not issue:
+        # A refactor or explicit implementation request need not name a
+        # domain. Keep the title generic and never include the user's text.
+        if action in ("리팩터링", "구현"):
+            return action
         return None
     if not domain or action.startswith(domain + " ") or (issue and action == "코드 리뷰"):
         return issue + action

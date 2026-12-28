@@ -1,6 +1,7 @@
 """Exercise the real Antigravity CLI plugin commands in an isolated home without an account."""
 import json
 
+from tests import copy_tree
 from .lab import Lab, PACKAGE
 
 
@@ -8,10 +9,11 @@ def verify(lab):
     def plugin(*args):
         return lab.run("agy", "plugin", *args, timeout=30)
 
-    plugin("validate", str(PACKAGE), "--strict")
+    staged = copy_tree(PACKAGE, lab.home / "staged-plugin")
+    plugin("validate", str(staged), "--strict")
     print("Antigravity plugin passed strict validation")
     # The CLI keeps source modes. Install from a copy with the documented umask.
-    plugin("install", str(PACKAGE))
+    plugin("install", str(staged))
     if "zeta4g-pantry" not in plugin("list"):
         raise AssertionError("Plugin is not listed")
     files = [path for path in PACKAGE.rglob("*") if path.is_file()]
@@ -30,7 +32,7 @@ def verify(lab):
     lab.begin()
     if " · Check " in lab.finish() or lab.stop():
         raise AssertionError("Incomplete local handoff")
-    plugin("install", str(PACKAGE))
+    plugin("install", str(staged))
     if lab.state()["outcome"] != "complete" or not lab.policy.exists():
         raise AssertionError("Reinstall changed private state")
     plugin("uninstall", "zeta4g-pantry")

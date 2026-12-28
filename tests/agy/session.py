@@ -11,6 +11,7 @@ import shlex
 import sys
 from threading import Lock, Thread
 
+from tests import copy_tree
 from .lab import Lab, PACKAGE, SERVER, write_json
 from .peer import SESSION
 
@@ -55,8 +56,9 @@ class Model(BaseHTTPRequestHandler):
                 self.server.seen.append(payload)
                 if self.server.script:
                     step = self.server.script.pop(0)
-                    name, args = step(payload) if callable(step) else step
-                    part = dict(functionCall=dict(name=name, args=args))
+                    if step is not None:
+                        name, args = step(payload) if callable(step) else step
+                        part = dict(functionCall=dict(name=name, args=args))
         reply = json.dumps(dict(candidates=[dict(content=dict(role="model", parts=[part]), finishReason="STOP")],
                                 usageMetadata=dict(promptTokenCount=1, candidatesTokenCount=1, totalTokenCount=2)))
         stream = "alt=sse" in self.path
@@ -180,12 +182,64 @@ def revise(lab, service):
     print("One record was revised after a read and verified by its new ID")
 
 
+def stop_continuation(lab, service):
+    """Stop returns decision=continue when finish is missing, and the model completes the handoff."""
+    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
+                  tests="Continuation passed", issues="None", next="None", handoff="Verified")
+    before = set(lab.store.glob("*/*/state.json"))
+    # Script stops once after begin (triggers Stop -> continue), then calls finish after continuation.
+    seen = converse(lab, service, "Fix the parser tests", [
+        helper(lab, "begin", title="Repair parser", goal="Check stop", plan="Run tests"),
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
+        None,
+        helper(lab, "finish", memory="unchanged", why="No decision to save", **finish)])
+    path, = set(lab.store.glob("*/*/state.json")) - before
+    state = json.loads(path.read_text())
+    if state["outcome"] != "complete" or not state.get("continued"):
+        raise AssertionError(("Stop continuation did not complete", state.get("outcome"), state.get("continued")))
+    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+        raise AssertionError("Unexpected memory calls during stop continuation")
+    print("Stop continuation prompted the model once and completed the handoff")
+
+
+def managed_titles(lab, service):
+    """Verify real loopback ConversationService title management on begin, pivot and rename."""
+    import hashlib
+    lab.manage("titles", "--auto", "--apply")
+    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
+                  tests="Title checks passed", issues="None", next="None", handoff="Verified")
+    before = set(lab.store.glob("*/*/state.json"))
+    try:
+        seen = converse(lab, service, "Fix the title workflow", [
+            helper(lab, "begin", title="Repair search", goal="Manage title", plan="Check live API"),
+            helper(lab, "pivot", title="Review resume", goal="Pivot title", plan="Update owned title"),
+            helper(lab, "rename", title="Final handoff"),
+            lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
+            helper(lab, "finish", memory="unchanged", why="Title verification only", **finish)])
+    finally:
+        lab.manage("titles", "--off", "--apply")
+    expect(seen[1], "Checkpoint received · begin · Title managed")
+    expect(seen[2], "Checkpoint received · pivot · Title managed")
+    expect(seen[3], "Title updated · managed.")
+    path, = set(lab.store.glob("*/*/state.json")) - before
+    state = json.loads(path.read_text())
+    expected_owned = hashlib.sha256(b"[Example] Final handoff").hexdigest()
+    if state["outcome"] != "complete" or state.get("title") != {"status": "managed", "owned": expected_owned}:
+        raise AssertionError(("Unexpected managed title state", state.get("outcome"), state.get("title")))
+    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+        raise AssertionError("Unexpected memory calls during managed titles check")
+    print("Antigravity managed, pivoted and renamed the live conversation title via ConversationService")
+
+
 def verify(lab, service):
-    lab.run("agy", "plugin", "install", str(PACKAGE), timeout=30)
+    staged = copy_tree(PACKAGE, lab.home / "staged-plugin")
+    lab.run("agy", "plugin", "install", str(staged), timeout=30)
     connect(lab)
     lab.setup("personal", "--mode", "write")
     round_trip(lab, service)
     revise(lab, service)
+    stop_continuation(lab, service)
+    managed_titles(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
                     [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])

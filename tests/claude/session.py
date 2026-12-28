@@ -9,6 +9,7 @@ import ssl
 import sys
 from threading import Thread
 
+from tests import copy_tree
 from .lab import CONSENT, OAUTH, Lab, PLUGIN, ROOT, SERVER, write_json
 from .peer import response
 from tests.autosave import ACCESS, CONTEXT, LINK, MID, SESSION, native_step
@@ -187,7 +188,7 @@ def stdio_peer(lab, record):
 def install(lab, write):
     source = lab.home / "marketplace"
     for folder in (".claude-plugin", "plugins/claude"):
-        shutil.copytree(ROOT / folder, source / folder)
+        copy_tree(ROOT / folder, source / folder)
     lab.run("claude", "plugin", "marketplace", "add", str(source))
     lab.run("claude", "plugin", "install", PLUGIN, "--scope", "user")
     rows = json.loads(lab.run("claude", "plugin", "list", "--json"))

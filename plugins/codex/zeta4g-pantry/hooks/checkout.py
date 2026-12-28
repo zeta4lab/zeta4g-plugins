@@ -113,7 +113,8 @@ def origin(root, common, gitdir):
         if key == "remote.origin.url":
             urls.append(value)
         elif (key.startswith(("remote.", "include.", "includeif.", "url.", "filter."))
-              and key not in ("remote.origin.fetch", "remote.origin.tagopt")) or key in (
+              and key not in ("remote.origin.fetch", "remote.origin.tagopt",
+                              "remote.origin.gh-resolved", "remote.origin.prune")) or key in (
                 "core.worktree", "core.alternaterefscommand", "extensions.partialclone"):
             raise PermissionError
     url, = urls

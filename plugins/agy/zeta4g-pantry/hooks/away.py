@@ -19,6 +19,8 @@ def exists(path):
         path.lstat()
     except (FileNotFoundError, NotADirectoryError):
         return False
+    except PermissionError:
+        return True
     return True
 
 
@@ -53,8 +55,11 @@ def choose(policy, sid, project):
         raise CheckpointError(f"Choose one registered personal project: {names(policy) or 'none'}.")
     private_dir(POLICY.parent)
     for old in private_dir(STORE).glob("*.json"):
-        if old.lstat().st_mtime < time.time() - KEEP:
-            old.unlink(missing_ok=True)
+        try:
+            if old.lstat().st_mtime < time.time() - KEEP:
+                old.unlink(missing_ok=True)
+        except FileNotFoundError:
+            continue
     atomic(record(sid), dict(project=project))
 
 
@@ -66,8 +71,14 @@ def enter(policy, sid):
     roots = projects(policy).get(read_json(path).get("project"), [])
     if len(roots) != 1:
         return None
-    os.chdir(roots[0])
-    return Path(roots[0])
+    target = Path(roots[0])
+    try:
+        if not target.is_absolute() or target.resolve(strict=True) != target or not target.is_dir():
+            return None
+        os.chdir(target)
+    except OSError:
+        return None
+    return target
 
 
 def leave(sid):

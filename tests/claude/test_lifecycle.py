@@ -278,3 +278,17 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("Claude Code", lab.run(*cmd, '{"stage":"status"}', ok=False))
         self.assertIn("Invalid", lab.run(*cmd, '{"stage":"progress","progress":"token=abc"}',
                                          env=dict(lab.env, CLAUDE_CODE_SESSION_ID=lab.sid), ok=False))
+
+    def test_project_settings_mode_null_and_false_override(self):
+        lab = self.lab
+        lab.setup()
+        local = lab.repo / ".claude/settings.local.json"
+        write_json(local, {"enabledPlugins": None})
+        local.chmod(0o664)
+        self.assertFalse(json.loads(lab.manage("doctor", "--json"))["duplicate_plugins"])
+        write_json(lab.config / "settings.json",
+                   {"enabledPlugins": {PLUGIN: True, "zeta4g-pantry@other": True}})
+        write_json(local, {"enabledPlugins": {"zeta4g-pantry@other": False}})
+        local.chmod(0o664)
+        self.assertFalse(json.loads(lab.manage("doctor", "--json"))["duplicate_plugins"])
+        self.assertIn("Local checkpoints", str(lab.event("SessionStart", source="startup")))

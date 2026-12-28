@@ -71,7 +71,7 @@ def legacy_profile(p):
         return None
     settings = read_json(settings_path)
     native = settings["codex_pantry"]
-    cfg = tomllib.loads(trusted_file(CODEX / "config.toml").read_text())
+    cfg = tomllib.loads(trusted_file(CODEX / "config.toml", private=False).read_text())
     expected = {f"{PLUGIN}:hooks/hooks.json:{name}:0:0" for name in HOOKS if name != "permission_request"}
     require(settings["version"] == 2 and settings["server"] == SERVER
             and native["pin"] == p["connection"]["pin"] and p["device"] == settings["device"]
@@ -197,9 +197,9 @@ def status(legacy=False):
                 main = str(Path(entry["worktree_of"]).relative_to(HOME))
                 require(native["paths"][main] == entry["project"])
                 base = folder / native["plugin_data"]
-            elif PROFILE not in policy:
+            elif entry.get("memory_scope") == "local":
                 return LOCAL
-            else:
+            elif PROFILE in policy:
                 require(connection == checkout.profile(policy)["connection"])
             require(eligible(root, gitdir, entry) and entry.get("url") == connection["url"]
                     and entry.get("memory_scope") in ("personal", "shared")
@@ -214,9 +214,12 @@ def status(legacy=False):
         if binding:
             bucket = digest(bucket + binding)[:32]
         elif base is None:
-            # Explicit sessions must belong to exactly one enabled plugin data directory.
-            base, = [item for item in folder.iterdir() if HEX.fullmatch(item.name)
-                     and (item / "sessions" / bucket / sid / "state.json").is_file()]
+            # Explicit sessions must belong to at most one enabled plugin data directory.
+            found = ([item for item in folder.iterdir() if HEX.fullmatch(item.name)
+                      and (item / "sessions" / bucket / sid / "state.json").is_file()]
+                     if folder.is_dir() else [])
+            require(len(found) <= 1)
+            base = found[0] if found else None
         report = dict(scope="personal", memory_scope=entry["memory_scope"], project=project,
                       mode=entry["mode"], label=project, device=entry["device"], server=SERVER,
                       agent=AGENT, mcp_checked_live=False, mcp_config="matched", session_owner="plugin",
@@ -225,6 +228,8 @@ def status(legacy=False):
             report["repository_binding"] = binding
             if automatic:
                 report["workspace"] = row["workspace"]
+        if base is None:
+            return dict(report, session_status="awaiting_hook")
         return observe(report, base, bucket, sid, binding, turn)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError,
             subprocess.SubprocessError):

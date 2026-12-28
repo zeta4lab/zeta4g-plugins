@@ -198,7 +198,8 @@ prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
 
 Both `begin` and `pivot` require `title`, `goal` and `plan` every time. First
 protect a user-set title with `{"stage":"protect"}`. Still supply a short,
-safe task title (1–54 characters including Korean or English letters).
+safe task title (1–54 characters including Korean or English letters; use only
+letters, digits, spaces and `+#_.()·-`).
 Protection keeps the existing conversation title. Limit `goal` to 220
 characters and `plan` to 250. Use `pivot` when the main objective changes.
 For work on the same goal, send `progress` with a `progress` summary. Omit

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 
+from tests import copy_tree
 from .lab import Lab, PLUGIN
 
 INSTALL = """import sys; sys.path.insert(0, sys.argv[1]); import global_gate as g; g.OLD, g.OLD_STATE = sys.argv[2:4]
@@ -22,6 +23,7 @@ class CheckerUpdate(unittest.TestCase):
     def setUp(self):
         self.lab = Lab()
         self.addCleanup(self.lab.close)
+        self.plugin = copy_tree(PLUGIN, self.lab.home / "plugin-copy")
         self.scripts = self.lab.home / ".agents/skills/pantry/scripts"
         self.scripts.mkdir(parents=True, mode=0o700)
         self.put("checkpoint.py", "# Synthetic checkpoint helper\n")
@@ -36,7 +38,7 @@ class CheckerUpdate(unittest.TestCase):
         return {p.name: p.read_text() for p in self.scripts.iterdir() if p.is_file()}
 
     def install(self, *preview):
-        return subprocess.run([sys.executable, "-I", "-B", "-c", INSTALL, str(PLUGIN / "hooks"),
+        return subprocess.run([sys.executable, "-I", "-B", "-c", INSTALL, str(self.plugin / "hooks"),
                                sha("#!/usr/bin/python3\n" + BODY), sha(STATE), *preview],
                               cwd=self.lab.repo, env=self.lab.env, capture_output=True, text=True)
 
@@ -92,9 +94,52 @@ class CheckerUpdate(unittest.TestCase):
         self.install()
         self.put("state.py", self.files()["state.py"] + "# local edit\n")
         code = "import sys; sys.path.insert(0, sys.argv[1]); import global_gate as g; g.check_files({}, True)"
-        result = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(PLUGIN / "hooks")],
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.plugin / "hooks")],
                                 cwd=self.lab.repo, env=self.lab.env, capture_output=True, text=True)
         self.assertIn("PermissionError", result.stderr)
+
+    def test_global_gate_status_non_legacy_explicit_and_0644_config(self):
+        # Fresh launcher install (no legacy skills.json) with 0644 config.toml.
+        for path in self.scripts.iterdir():
+            path.unlink()
+        self.scripts.rmdir()
+        code = "import sys; sys.path.insert(0, sys.argv[1]); import global_gate as g; g.install(preview=False)"
+        install = subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.plugin / "hooks")],
+                                 cwd=self.lab.repo, env=self.lab.env, capture_output=True, text=True)
+        self.assertEqual(install.returncode, 0, install.stderr)
+        url = "https://memory.example.invalid/oauth/mcp"
+        hooks_toml = "\n".join(
+            f'[hooks.state."zeta4g-pantry@zeta4g:hooks/hooks.json:{h}:0:0"]\n'
+            f'enabled = true\ntrusted_hash = "a"\ntrusted_content_hash = "b"\n'
+            for h in ("session_start", "user_prompt_submit", "pre_tool_use", "permission_request",
+                      "post_tool_use", "pre_compact", "stop", "interrupt", "session_end")
+        )
+        self.lab.config.write_text(
+            '[plugins."zeta4g-pantry@zeta4g"]\nenabled = true\n\n'
+            f'[mcp_servers.my-zeta4g]\nurl = "{url}"\n\n'
+            '[marketplaces.zeta4g]\nsource = "https://github.com/zeta4lab/zeta4g-plugins.git"\n\n'
+            + hooks_toml
+        )
+        self.lab.config.chmod(0o644)
+        policy = json.loads(self.lab.policy.read_text())
+        policy["version"] = 2
+        policy["repositories"][str(self.lab.repo)].update(
+            url=url, memory_scope="personal", mode="read", automatic_sessions=False)
+        self.lab.policy.write_text(json.dumps(policy))
+        env = dict(self.lab.env, CODEX_THREAD_ID=self.lab.sid, CODEX_SESSION_ID=self.lab.sid)
+        # Before state.json exists: returns awaiting_hook (not unverified error).
+        out = subprocess.run([sys.executable, "-I", "-B", str(self.scripts / "pantry.py"), "status"],
+                             cwd=self.lab.repo, env=env, capture_output=True, text=True, check=True)
+        report = json.loads(out.stdout)
+        self.assertEqual((report["scope"], report["policy"], report["session_status"]),
+                         ("personal", "ok", "awaiting_hook"))
+        # Explicit local checkout returns LOCAL cleanly.
+        policy["repositories"][str(self.lab.repo)]["memory_scope"] = "local"
+        self.lab.policy.write_text(json.dumps(policy))
+        out = subprocess.run([sys.executable, "-I", "-B", str(self.scripts / "pantry.py"), "status"],
+                             cwd=self.lab.repo, env=env, capture_output=True, text=True, check=True)
+        report = json.loads(out.stdout)
+        self.assertEqual((report["scope"], report["reason"]), ("local", "unregistered"))
 
 
 if __name__ == "__main__":

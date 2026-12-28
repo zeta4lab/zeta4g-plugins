@@ -75,7 +75,8 @@ def configure_autosave(args):
 
 
 def configure_updates(args):
-    revision.configure(binding(read_json(POLICY)), args)
+    delegation.check_installation()
+    revision.configure(binding(enrollment.policy()), args)
 
 
 def doctor(args):

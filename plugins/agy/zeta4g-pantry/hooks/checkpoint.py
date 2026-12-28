@@ -1,15 +1,17 @@
 #!/usr/bin/python3
-"""Validate an explicit, already de-identified checkpoint. No filesystem or network writes."""
+"""Validate an explicit, already de-identified checkpoint and apply optional host title updates."""
 
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import sys
 import unicodedata
 
 MARK = "Z4CHECK1 "
-STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "chat",
+TITLE_MARK = "Z4TITLE1 "
+STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "chat",
           "status", "close", "cancel-save", "project")
 START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
 MAX_ARGUMENT = 6400
@@ -19,7 +21,8 @@ SESSION = re.compile(r"ses-[0-9a-f]{32}")
 # Named groups only tell the author which kind of rule matched.
 BAD = re.compile(
     r"(?i)(?:(?P<address>@|://)|(?P<path>~[/\\]|/home/|/Users/|[A-Z]:\\|\.\.[/\\])|"
-    r"(?P<label>\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:= ]|"
+    r"(?P<label>\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:=]|"
+    r"\bbearer\s+(?:(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{6,}|[A-Za-z0-9._~+/=-]{16,})|"
     r"(?:암호|비밀번호|비밀키|인증키|토큰|주민번호|연락처|이메일|전화번호|성명)\s*[:=]|\b(?:token|pwd|key|auth)\s*[:=])|"
     r"(?P<credential>(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[bpar]-|eyJ)[\w.-]{7,}|-----BEGIN)|"
     r"(?P<identifier>[a-z0-9_+=-]{32,})|(?P<network>\b(?:\d{1,3}\.){3}\d{1,3}\b)|(?P<number>(?:\d[ .()\-]?){9,})|"
@@ -58,7 +61,7 @@ def clean(value, limit):
         raise TextError("length")
     if value != value.strip():
         raise TextError("format")
-    if found := BAD.search(value):
+    if found := BAD.search(value) or BAD.search(unicodedata.normalize("NFKC", value)):
         raise TextError(found.lastgroup)
     if any(unicodedata.category(c)[0] == "C" for c in value):
         raise TextError("control")
@@ -127,6 +130,16 @@ def validate(d):
                 or not re.fullmatch("[a-z][a-z0-9_-]{0,48}", d["project"])):
             raise CheckpointError("project requires only stage and a registered project name.")
         return d
+    if stage == "rename":
+        if set(d) != {"stage", "title"}:
+            raise CheckpointError("rename requires only stage and title.")
+        try:
+            title(d["title"])
+        except ValueError:
+            raise CheckpointError(
+                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
+            ) from None
+        return d
     if stage == "cancel-save" and set(d) != {"stage", "why"}:
         raise CheckpointError("cancel-save requires only stage and why.")
     if d.get("memory") == "auto":
@@ -164,10 +177,10 @@ def validate(d):
             title(d["title"])
         except ValueError:
             raise CheckpointError(
-                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters."
+                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
             ) from None
     elif "title" in d:
-        raise CheckpointError("Only begin and pivot accept title.")
+        raise CheckpointError("Only begin, pivot and rename accept title.")
     if stage == "progress" and "progress" not in d:
         raise CheckpointError("Missing progress summary.")
     if stage in ("chat", "protect", "status") and len(d) != 1:
@@ -226,6 +239,11 @@ def stamp(data, sid):
     return MARK + hashlib.sha256((sid + "\n" + canonical).encode()).hexdigest()
 
 
+def title_stamp(data, sid, status):
+    canonical = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return TITLE_MARK + hashlib.sha256((sid + "\n" + canonical + "\n" + status).encode()).hexdigest()
+
+
 def main():
     try:
         if len(sys.argv) != 2:
@@ -237,7 +255,19 @@ def main():
     if (not re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", sid)
             or os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", sid) != sid):
         sys.exit("Root Antigravity conversation required. No checkpoint emitted.")
+    title_status = None
+    if data["stage"] in ("begin", "pivot", "rename"):
+        try:
+            hooks_dir = str(Path(__file__).resolve().parent)
+            if hooks_dir not in sys.path:
+                sys.path.insert(0, hooks_dir)
+            import titles
+            title_status = titles.apply(data, sid)
+        except Exception:
+            title_status = "manual"
     print(stamp(data, sid))
+    if title_status in ("managed", "protected", "manual"):
+        print(title_stamp(data, sid, title_status))
 
 
 if __name__ == "__main__":

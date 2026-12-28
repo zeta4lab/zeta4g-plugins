@@ -22,25 +22,49 @@ def read(path, limit=65536):
     return path.read_bytes().decode("utf-8")
 
 
+def read_project_settings(path, limit=1024 * 1024):
+    st = path.lstat()
+    if (not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid()
+            or st.st_mode & 0o002 or path.resolve() != path
+            or st.st_nlink != 1 or st.st_size > limit):
+        raise PermissionError
+    return path.read_bytes().decode("utf-8")
+
+
 def active_plugins():
     """Inspect settings. A cache directory by itself does not enable a plugin."""
     result = set()
     root, _ = repository(Path.cwd())
-    paths = [CLAUDE / "settings.json"]
+    paths = [(CLAUDE / "settings.json", True)]
     if root:
-        paths.extend((root / ".claude/settings.json", root / ".claude/settings.local.json"))
-    for path in paths:
+        paths.extend(((root / ".claude/settings.json", False), (root / ".claude/settings.local.json", False)))
+    for path, strict in paths:
         if not os.path.lexists(path):
             continue
-        settings = json.loads(read(path, 1024 * 1024))
-        for key, value in settings.get("enabledPlugins", {}).items():
-            if key.partition("@")[0] in (NAME, "zeta4g-workflow") and value is not False:
-                result.add(key)
+        raw = read(path, 1024 * 1024) if strict else read_project_settings(path)
+        settings = json.loads(raw)
+        if not isinstance(settings, dict):
+            raise ValueError
+        enabled = settings.get("enabledPlugins")
+        if enabled is None:
+            continue
+        if not isinstance(enabled, dict):
+            raise ValueError
+        for key, value in enabled.items():
+            if key.partition("@")[0] in (NAME, "zeta4g-workflow"):
+                if value is False:
+                    result.discard(key)
+                else:
+                    result.add(key)
     return result
 
 
 def duplicate_plugins():
-    enabled = active_plugins()
+    try:
+        enabled = active_plugins()
+    except (OSError, ValueError, AttributeError, TypeError):
+        # Keep existing offline/local checkpoint behavior on config errors.
+        return False
     return len(enabled) > 1 or any(key.startswith("zeta4g-workflow@") for key in enabled)
 
 
