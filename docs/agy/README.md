@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.1`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Development preview `0.3.2`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
@@ -45,7 +45,8 @@ For remote memory keep your existing user-level `my-zeta4g` entry in
 use `--memory-scope personal` or an approved `shared` scope. The default mode
 is read-only. Pantry accepts an HTTPS `/oauth/mcp` address or a private local
 `zeta4g-mcp` bridge whose policy names `agent=agy`. It refuses a `my-zeta4g`
-entry in a workspace `.agents/mcp_config.json`.
+entry in workspace `.agents`, `.agent`, `_agents` or `_agent` MCP files, or in
+plugin `mcp_config.json` files.
 
 ## Use it
 

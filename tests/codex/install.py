@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from tests import copy_tree
 from .lab import Lab
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,7 +75,7 @@ def verify(home):
 
     source = home / "marketplace"
     for package in (".agents/plugins", "plugins/codex/zeta4g-pantry"):
-        shutil.copytree(ROOT / package, source / package)
+        copy_tree(ROOT / package, source / package)
     manifest = source / "plugins/codex/zeta4g-pantry/plugin.json"
     metadata = json.loads(manifest.read_text())
     run("plugin", "marketplace", "add", str(source), "--json")

@@ -408,3 +408,23 @@ class AccountWorkspaces(unittest.TestCase):
         self.assertFalse(lab.policy.exists())
         c.resolve()
         self.assertFalse(c.lab.policy.exists())
+
+    def test_gh_origin_keys_clean_session_end_on_drift_and_permission_request(self):
+        x, c = automatic(self)
+        # gh CLI writes remote.origin.gh-resolved and users commonly set remote.origin.prune.
+        git(x.lab, "config", "remote.origin.gh-resolved", "base")
+        git(x.lab, "config", "remote.origin.prune", "true")
+        x.resolve()
+        c.resolve()
+        # Bad discovery PermissionRequest returns {} (defers to host) instead of crashing.
+        self.assertEqual(x.lab.event("PermissionRequest", **x.lookup(tool_input={"repository": "0" * 64})), {})
+        # Mid-turn remote drift followed by SessionEnd must exit cleanly and clear registration.json.
+        git(x.lab, "remote", "set-url", "origin", "git@github.com:other/fruit.git")
+        for client in (x, c):
+            self.assertEqual(client.lab.event("SessionEnd", reason="other"), {})
+        regs = list(x.lab.policy.parent.glob("repository-sessions/*/registration.json"))
+        self.assertEqual(len(regs), 2)
+        for reg in regs:
+            data = json.loads(reg.read_bytes())
+            self.assertEqual(data.get("phase"), "blocked")
+            self.assertEqual(set(data), {"phase", "recent"})

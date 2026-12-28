@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.1`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.3.2`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -44,7 +44,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 로그인을 그대로 씁니다. `/mcp`에서 확인한 뒤 `--memory-scope personal` 또는
 승인된 `shared`를 지정하세요. 기본 권한은 읽기입니다. HTTPS `/oauth/mcp` 주소나
 정책에 `agent=agy`를 지정한 로컬 `zeta4g-mcp` 브리지만 허용합니다. 작업 폴더의
-`.agents/mcp_config.json`에 있는 `my-zeta4g`는 거부합니다.
+`.agents`·`.agent`·`_agents`·`_agent` 또는 플러그인 `mcp_config.json`에 있는
+`my-zeta4g`는 거부합니다.
 
 ## 사용하기
 

@@ -99,7 +99,7 @@ verify one active Pantry plugin and check the global skill with doctor.
    follows its registered main checkout. Register the main checkout, not the
    worktree, unless the user wants different settings there.
 2. Use the existing user-level Codex connection named `my-zeta4g`. If missing,
-   explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/connections.md).
+   explain the [connection steps](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/codex/connections.md).
    For one owner on multiple devices, confirm the same approved endpoint,
    account and exact project. Keep device aliases, logins and work sessions
    separate. Distinct users need their own accounts and explicit project grants.
@@ -108,7 +108,7 @@ verify one active Pantry plugin and check the global skill with doctor.
    bearer settings.
    A local installation needs a registered Base database, TLS and a provisioned
    memory-only bridge. For a new installation, follow the
-   [Base guide](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/homebrew.md).
+   [Base guide](https://github.com/zeta4lab/zeta4g-plugins/blob/main/docs/codex/homebrew.md).
    Leave interactive registration and license acceptance to the user in their
    own terminal. Never initialize an existing data directory or enrol it again.
 3. Resolve `../../hooks/manage.py` relative to this installed skill. Run the

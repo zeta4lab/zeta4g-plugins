@@ -468,6 +468,21 @@ def access_refusal(mem):
     return None if mem.get("project_write") is True else "role"
 
 
+def connection_ready(ctx, d):
+    """A change after registration also invalidates any previous grant in this turn."""
+    if ctx.memory_scope == "local":
+        return True
+    try:
+        _, url = connection(ctx)
+        return url
+    except ERRORS:
+        reset_access(d["memory"])
+        d["memory"]["health"] = "unverified"
+        require_readback(d)
+        d.pop("save_calls", None)
+        return None
+
+
 def refusal(ctx, d, tool, args):
     """Return a fixed reason key, or None to permit the call. This is the only decision."""
     if not ctx.project or ctx.memory_scope == "local":
@@ -476,10 +491,9 @@ def refusal(ctx, d, tool, args):
         return "arguments"
     if tool not in READ_ARGS and tool not in WRITE:
         return "tool"
-    try:
-        _, url = connection(ctx)
-    except ERRORS:
-        raise denial.Refused("connection") from None
+    url = connection_ready(ctx, d)
+    if not url:
+        return "connection"
     if tool == "memory_projects":
         return "arguments" if args else None
     if "autosave_request_id" in args and (
@@ -655,7 +669,8 @@ def observe(ctx, d, tool, args, response):
                 account.accept(pending, args, obj)
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
-            mem["written"] = obj["id"]
+            if tool == "memory_save":
+                mem["written"] = obj["id"]
             mem.pop("revisable", None)
         elif tool == "memory_get":
             if ctx.requires_mode:
@@ -936,9 +951,12 @@ def matches(ctx, pending, obj, mid):
 def verified(d, mid):
     proof = d.pop("pending_save")
     mem = d["memory"]
-    mem.update(verified=mid, written=mid, last_save=dict(proof, id=mid), health="ready")
-    if "revises" in proof and not mem.get("id"):
-        mem["health"] = "read"
+    mem.update(verified=mid, last_save=dict(proof, id=mid), health="ready")
+    if "revises" in proof:
+        if not mem.get("id"):
+            mem["health"] = "read"
+    else:
+        mem["written"] = mid
     if "account" in proof:
         if proof["account"]["duplicate"]:
             mem.pop("written", None)

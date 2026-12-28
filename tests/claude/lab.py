@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import uuid
 
+from tests import copy_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "plugins/claude/zeta4g-pantry"
 PLUGIN = "zeta4g-pantry@zeta4g"
@@ -45,7 +47,7 @@ class Lab:
 
     def install(self, version=VERSION):
         location = self.config / "plugins/cache/zeta4g/zeta4g-pantry" / version
-        shutil.copytree(PACKAGE, location)
+        copy_tree(PACKAGE, location)
         manifest = location / ".claude-plugin/plugin.json"
         write_json(manifest, dict(json.loads(manifest.read_text()), version=version))
         write_json(self.config / "settings.json", {"enabledPlugins": {PLUGIN: True}})

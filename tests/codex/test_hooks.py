@@ -252,3 +252,149 @@ class HookTests(unittest.TestCase):
         self.assertEqual(lab.event("Stop", stop_hook_active=False)["decision"], "block")
         self.assertNotEqual(lab.state()["outcome"], "complete")
         self.assertIn("systemMessage", lab.event("SessionStart", sid="../bad", source="resume"))
+
+    def test_duplicate_begin_preserves_notes(self):
+        lab = self.lab
+        lab.event("SessionStart", source="startup")
+        lab.begin()
+        lab.checkpoint("progress", progress="Parser reviewed")
+        reply = lab.begin()
+        self.assertIn("already recorded", json.dumps(reply))
+        self.assertEqual(lab.state()["note"]["progress"], "Parser reviewed")
+
+    def test_manual_config_drift_revokes_access_and_marks_unverified(self):
+        lab = self.lab
+        url = "https://memory.example.invalid/oauth/mcp"
+        lab.configure(url, "unused", auto=False)
+        lab.config.write_text(f'[mcp_servers.my-zeta4g]\nurl = "{url}"\n')
+        lab.env.pop("Z4_MEMORY_TOKEN")
+        policy = json.loads(lab.policy.read_text())
+        policy["version"] = 2
+        policy["repositories"][str(lab.repo)].update(memory_scope="personal", mode="read")
+        lab.policy.write_text(json.dumps(policy))
+        lab.event("SessionStart", source="startup")
+        lab.begin()
+        lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
+                  tool_response={"structuredContent": {"mode": "personal", "projects": ["alpha"],
+                                                       "project_access": [{"project": "alpha", "role": "read"}]}})
+        lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
+                  tool_input={"project": "alpha", "shared": False},
+                  tool_response={"structuredContent": {"memories": []}})
+        self.assertTrue(lab.state()["memory"].get("access"))
+        lab.config.write_text('[mcp_servers.my-zeta4g]\nurl = "https://changed.example.invalid/oauth/mcp"\n')
+        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_context",
+                           tool_input={"project": "alpha", "shared": False})
+        self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("no longer matches", denied["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertEqual(lab.state()["memory"].get("health"), "unverified")
+        self.assertFalse(lab.state()["memory"].get("access"))
+
+    def test_custom_codex_home_isolates_policy(self):
+        lab = self.lab
+        alt = lab.home / "alt-codex"
+        alt.mkdir(mode=0o700)
+        env = dict(lab.env, CODEX_HOME=str(alt))
+        out = subprocess.run(
+            ["python3", "-I", "-B", "-c",
+             "import sys; sys.path.insert(0, sys.argv[1]); import state; print(state.POLICY)",
+             str(lab.plugin / "hooks")],
+            cwd=lab.repo, env=env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(out.stdout.strip(), str(alt / "zeta4g-pantry/policy.json"))
+        # Default HOME policy must not grant access in the alternate CODEX_HOME.
+        old_env = lab.env
+        try:
+            lab.env = env
+            self.assertEqual(lab.event("SessionStart", source="startup"), {})
+        finally:
+            lab.env = old_env
+
+    def test_titles_intent_and_transport_truncated_status(self):
+        import socket
+        import sys
+        import threading
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); import titles; "
+            "matched = ('메모리 버그를 수정해 줘. 커밋은 하지 마.', 'Fix the memory bug and do not push', "
+            "'Fix how memory search parses filters', 'OAuth 로그인을 구현해 줘', '개발해 줘'); "
+            "skipped = ('What is memory?', '이 코드를 설명해 줘'); "
+            "assert all(titles.intent(p) is not None for p in matched); "
+            "assert all(titles.intent(p) is None for p in skipped)"
+        )
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)
+        ws_code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); import transport\n"
+            "try:\n"
+            "    transport.Unix(sys.argv[2], 2.0)\n"
+            "except transport.RPCError:\n"
+            "    raise SystemExit(0)\n"
+            "raise SystemExit(1)"
+        )
+        if not hasattr(socket, "SO_PEERCRED"):
+            return
+        for reply_bytes in (b"", b"\r\n", b"HTTP/1.1\r\n"):
+            with self.subTest(reply=reply_bytes):
+                sock_path = self.lab.home / f"ws-{uuid.uuid4().hex[:8]}.sock"
+                srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                srv.bind(str(sock_path))
+                srv.listen(1)
+
+                def serve(payload=reply_bytes, server=srv):
+                    try:
+                        conn, _ = server.accept()
+                        try:
+                            conn.recv(4096)
+                            if payload:
+                                conn.sendall(payload)
+                        finally:
+                            conn.close()
+                    finally:
+                        server.close()
+
+                t = threading.Thread(target=serve, daemon=True)
+                t.start()
+                subprocess.run([sys.executable, "-I", "-B", "-c", ws_code,
+                                str(self.lab.plugin / "hooks"), str(sock_path)],
+                               env=self.lab.env, check=True)
+                t.join(timeout=2)
+
+    def test_revoked_updates_defers_permission_request(self):
+        lab = self.lab
+        url = "https://memory.example.invalid/oauth/mcp"
+        lab.configure(url, "unused", auto=False)
+        lab.config.write_text(f'[mcp_servers.my-zeta4g]\nurl = "{url}"\n')
+        lab.env.pop("Z4_MEMORY_TOKEN")
+        policy = json.loads(lab.policy.read_text())
+        policy["version"] = 2
+        policy["repositories"][str(lab.repo)].update(memory_scope="personal", mode="write")
+        lab.policy.write_text(json.dumps(policy))
+        lab.manage("updates", "--auto")
+        lab.event("SessionStart", source="startup")
+        lab.begin()
+        mid = "mem-" + "a" * 32
+        sid = "ses-" + "b" * 32
+        def paired(op, args, result):
+            call_id = str(uuid.uuid4())
+            self.assertEqual(lab.event("PreToolUse", tool_use_id=call_id, tool_name=TOOLS + op, tool_input=args), {})
+            lab.event("PostToolUse", tool_use_id=call_id, tool_name=TOOLS + op, tool_input=args,
+                      tool_response={"structuredContent": result})
+
+        paired("memory_projects", {}, {"mode": "personal", "projects": ["alpha"],
+                                       "project_access": [{"project": "alpha", "role": "write",
+                                                           "write_consent_required": False}]})
+        paired("memory_context", {"project": "alpha", "shared": False},
+               {"memories": [{"id": mid, "project": "alpha", "status": "active"}]})
+        paired("memory_get", {"project": "alpha", "id": mid}, {
+            "memory": {"id": mid, "project": "alpha", "scope": "personal", "status": "active",
+                       "agent": "codex", "device": "lab", "type": "decision", "title": "Search",
+                       "importance": 3, "content": "Keep the old index"},
+            "links": [{"relation": "IN_SESSION", "direction": "out", "target": sid}]})
+        upd = {"project": "alpha", "agent": "codex", "device": "lab", "id": mid,
+               "request_id": "revise-one", "content": "Keep the new index"}
+        tid = str(uuid.uuid4())
+        self.assertEqual(lab.event("PreToolUse", tool_use_id=tid, tool_name=TOOLS + "memory_update", tool_input=upd), {})
+        lab.manage("updates", "--ask")
+        # After revoking updates --auto, PermissionRequest must defer ({}) instead of denying with autosave.HOLD.
+        self.assertEqual(lab.event("PermissionRequest", tool_use_id=tid, tool_name=TOOLS + "memory_update",
+                                   tool_input=upd), {})

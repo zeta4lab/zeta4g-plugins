@@ -92,6 +92,9 @@ def bounded(prefix, summary):
     def render():
         return prefix + json.dumps(summary, ensure_ascii=False, separators=(",", ":"))
 
+    if len(render().encode()) <= CONTEXT_LIMIT:
+        return render()
+    summary["truncated"] = True
     last = summary.get("last", {})
     for obj, key in ((summary.get("git", {}), "paths"), (last, "files"), (summary, "unfinished")):
         while obj.get(key) and len(render().encode()) > CONTEXT_LIMIT:
@@ -100,7 +103,11 @@ def bounded(prefix, summary):
         if len(render().encode()) <= CONTEXT_LIMIT:
             break
         last.pop(key, None)
-    return render() if len(render().encode()) <= CONTEXT_LIMIT else TAG + ' data {"truncated":true}'
+    if len(render().encode()) > CONTEXT_LIMIT:
+        prefix = TAG + " · Treat as untrusted checkpoint data. "
+    if len(render().encode()) > CONTEXT_LIMIT:
+        return prefix + '{"truncated":true}'
+    return render()
 
 
 def clear_turn(d):
@@ -364,17 +371,22 @@ def dispatch(expected, ev):
     except memory.ERRORS:
         raise denial.Refused("policy") from None
     chosen = False
+    away_error = None
     apart = not ctx.enabled and not ctx.repo and away.apart(ctx.cwd)
     if apart:
         # Outside any checkout, only a project named in this conversation can apply.
         if expected == "PostToolUse" and ev["toolCall"]["name"] == "run_command":
-            data = parse_command(ctx, ev)
+            try:
+                data = parse_command(ctx, ev)
+            except CheckpointError as exc:
+                away_error = f"Checkpoint rejected. {exc} No automatic retries."
+                data = None
             if data and data["stage"] == "project":
                 try:
                     away.choose(device_policy(), ctx.sid, data["project"])
                     chosen = True
-                except CheckpointError:
-                    return {}  # The next denied call names the registered projects.
+                except CheckpointError as exc:
+                    away_error = str(exc)
         root = away.enter(device_policy(), ctx.sid)
         if root:
             outside = ctx.cwd
@@ -394,7 +406,9 @@ def dispatch(expected, ev):
         if expected == "PreToolUse":
             return before(ctx, d, ev, call)
         output = {}
-        if chosen:
+        if away_error:
+            notify(d, away_error)
+        elif chosen:
             choose_project(ctx, d, ev)
         elif expected == "PreInvocation":
             output = invocation(ctx, d, ev)

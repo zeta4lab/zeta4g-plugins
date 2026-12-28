@@ -5,6 +5,7 @@ import shlex
 import shutil
 import uuid
 
+from tests import copy_tree
 from tests.claude.lab import Lab as Claude, CONSENT, OAUTH, URL, write_json
 from tests.codex.lab import Lab as Codex, PLUGIN, TOOLS
 
@@ -102,7 +103,7 @@ def setup_pair(case):
                         '[plugins."zeta4g-pantry@zeta4g"]\nenabled = true\n')
     version = json.loads((PLUGIN / "plugin.json").read_text())["version"]
     x.plugin = x.config.parent / "plugins/cache/zeta4g/zeta4g-pantry" / version
-    shutil.copytree(PLUGIN, x.plugin)
+    copy_tree(PLUGIN, x.plugin)
     x.env.update(PLUGIN_ROOT=str(x.plugin), TMPDIR=str(x.home))
     cfg = json.loads(x.policy.read_bytes())
     cfg.update(version=2)

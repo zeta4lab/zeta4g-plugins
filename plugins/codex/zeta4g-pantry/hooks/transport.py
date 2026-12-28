@@ -155,7 +155,8 @@ class Unix(Client):
                 ).encode()
             )
             self.fp = self.sock.makefile("rb")
-            if self.fp.readline(256).split()[1] != b"101":
+            status = self.fp.readline(256).split()
+            if len(status) < 2 or status[1] != b"101":
                 raise RPCError
             headers = http.client.parse_headers(self.fp)
             expected = hashlib.sha1(

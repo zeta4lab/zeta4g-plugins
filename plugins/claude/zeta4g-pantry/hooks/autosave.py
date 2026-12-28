@@ -8,12 +8,11 @@ from pathlib import Path
 import re
 import time
 from types import SimpleNamespace
-import unicodedata
 from urllib.parse import urlsplit
 import uuid
 
 import account
-from account import fingerprint
+from account import fingerprint, normalized
 import delegation
 import memory
 from checkpoint import MEM_ID, SESSION, title
@@ -31,10 +30,6 @@ HINT = (" Personal autosave approved for verified work. Finish with memory=auto 
         "record per the handoff skill. Wait for the checkpoint before starting a session or saving. "
         "Use only its exact native calls. Never auto-close.")
 HOLD = "Personal autosave paused. Keep the checkpoint local and review status. Do not start another write."
-
-
-def normalized(text):
-    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
 
 
 def consent_file(ctx):

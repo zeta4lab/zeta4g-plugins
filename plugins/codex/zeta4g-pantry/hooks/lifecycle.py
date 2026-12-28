@@ -195,7 +195,9 @@ def prepare(ctx, d, source):
         summary,
     )
     issue = None
-    if d["memory"].get("health") in ("offline", "unverified"):
+    if not ctx.auto and ctx.memory_scope != "local" and not memory.connection_ready(ctx, d):
+        issue = OFFLINE
+    elif d["memory"].get("health") in ("offline", "unverified"):
         issue = memory.mode_warning(ctx, d["memory"]) or OFFLINE
     elif d["memory"].get("drain_failed"):
         issue = "A previous session closure is pending. Retry at next start."
@@ -206,6 +208,8 @@ def prompt(ctx, d, event):
     new_turn = event.get("turn_id") != d.get("turn")
     if new_turn:
         clear_turn(ctx, d)
+        if d["memory"].get("closed"):
+            d["memory"] = {}
         if ctx.requires_mode:
             memory.reset_access(d["memory"])
         d["turn"] = event.get("turn_id")
@@ -295,6 +299,8 @@ def checkpoint(ctx, d, data):
     if stage == "protect":
         d["title"] = {"status": "protected"}
         return extra("PostToolUse", "Custom title protected.")
+    if stage == "begin" and d["checks"].get("begun"):
+        return extra("PostToolUse", "Checkpoint received · begin already recorded. Reuse it or pivot for a new goal.")
     d["active"] = True
     d["outcome"] = "pending"
     msg = "Checkpoint received · " + stage
@@ -380,12 +386,16 @@ def post(ctx, d, ev):
     if not d.get("turn") or d.get("turn") != ev.get("turn_id"):
         return {}
     if tool.startswith(Z4):
+        op = tool[len(Z4[0]):]
         if (ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
-                or ev.get("tool_use_id") and call_key(ev) in d.get("save_calls", {})):
-            call = d.get("save_calls", {}).pop(call_key(ev), {})
+                or revision.approved(ctx, op)
+                or (ev.get("tool_use_id") and call_key(ev) in d.get("save_calls", {}))):
+            try:
+                call = d.get("save_calls", {}).pop(call_key(ev), {})
+            except ValueError:
+                call = {}
             if call.get("signature") != call_signature(ev):
                 return warning("Ignore the unpaired MCP result.")
-        op = tool[len(Z4[0]):]
         issue = memory.observe(ctx, d, op, ev.get("tool_input"), ev.get("tool_response"))
         if not issue and d["memory"].get("health") == "unverified":
             issue = OFFLINE
@@ -507,18 +517,21 @@ def permission(ctx, d, ev):
     # PermissionRequest carries the input and turn, but may omit the tool use ID.
     signature = call_signature(ev)
     expected = call_key(ev) if ev.get("tool_use_id") else None
+    source = None
     for key, call in d["save_calls"].items():
-        if (expected is None or key == expected) and call["signature"] == signature and call.pop("eligible", False):
+        if (expected is None or key == expected) and call["signature"] == signature and (source := call.pop("eligible", None)):
             break
     else:
         return {}
     op, args = tool[len(Z4[0]):], ev["tool_input"]
     try:
         valid = memory.allowed(ctx, d, op, args) and (
-            autosave.matches(ctx, d, op, args) or revision.approved(ctx, op))
+            autosave.matches(ctx, d, op, args) if source == "autosave" else revision.approved(ctx, op))
     except memory.ERRORS:
         valid = False
     if not valid:
+        if source == "revision":
+            return {}
         return {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
                                        "decision": {"behavior": "deny", "message": autosave.HOLD}}}
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
@@ -543,6 +556,8 @@ def handle(ctx, d, ev):
             d.get("turn") and d["turn"] == ev.get("turn_id"))
         reason = refusal(ctx, d, op, ev) if tool.startswith(Z4) else "tool"
         if reason:
+            if d["memory"].get("health") == "unverified":
+                ctx.save(d)
             if not current and reason not in ("local", "connection", "tool"):
                 reason = "turn"
             return deny((memory.mode_warning(ctx, d["memory"]) if reason == "mode" else None)
@@ -562,13 +577,14 @@ def handle(ctx, d, ev):
             # previous grants before any subsequent call.
             memory.reset_access(d["memory"])
         try:
-            approved = autosave.pre(ctx, d, op, ev["tool_input"]) or revision.approved(ctx, op)
+            auto_ok = autosave.pre(ctx, d, op, ev["tool_input"])
         except TimeoutError:
             raise
         except memory.ERRORS:
             raise denial.Refused("autosave") from None
-        if tracked and approved:
-            calls[key]["eligible"] = True
+        rev_ok = revision.approved(ctx, op)
+        if tracked and (auto_ok or rev_ok):
+            calls[key]["eligible"] = "autosave" if auto_ok else "revision"
         if op in memory.STORES:
             memory.before_save(d, ev["tool_input"])
         if tracked or (ctx.requires_mode and op == "memory_projects") or op in memory.STORES:
@@ -660,9 +676,9 @@ def main(expected):
                     print(json.dumps(extra(expected, str(exc))))
                     return
             root = away.enter(checkout.device_policy(), ctx.sid)
+            if expected == "SessionEnd":
+                away.leave(ctx.sid)
             if root:
-                if expected == "SessionEnd":
-                    away.leave(ctx.sid)
                 folder = ctx.cwd
                 ev = dict(ev, cwd=str(root))
                 ctx = Context(ev)
@@ -707,6 +723,8 @@ def main(expected):
         elif expected == "PostToolUse" and isinstance(exc, CheckpointError):
             # Do not persist the event or acknowledge a rejected checkpoint.
             output = warning(f"Checkpoint rejected. {exc} No automatic retries.")
+        elif expected == "PermissionRequest":
+            output = {}
         elif expected == "SessionEnd":
             sys.stderr.write(TAG + " · Could not record session end. Check on resume.\n")
             sys.exit(1)

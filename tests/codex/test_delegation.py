@@ -6,6 +6,7 @@ import stat
 import unittest
 import uuid
 
+from tests import copy_tree
 from .lab import Lab, PLUGIN, TOOLS
 
 
@@ -49,7 +50,7 @@ class DelegationTests(unittest.TestCase):
         self.addCleanup(lab.close)
         version = json.loads((PLUGIN / "plugin.json").read_text())["version"]
         lab.plugin = lab.config.parent / "plugins/cache/zeta4g/zeta4g-pantry" / version
-        shutil.copytree(PLUGIN, lab.plugin)
+        copy_tree(PLUGIN, lab.plugin)
         lab.env["PLUGIN_ROOT"] = str(lab.plugin)
         with lab.config.open("a") as config:
             config.write('\n[plugins."zeta4g-pantry@zeta4g"]\nenabled = true\n')
