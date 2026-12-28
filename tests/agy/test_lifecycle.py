@@ -103,8 +103,7 @@ class Lifecycle(unittest.TestCase):
         lab = self.lab
         lab.setup()
         lab.submit()
-        for stage in ("protect",):
-            self.assertIn("not available", lab.checkpoint(stage))
+        self.assertIn("not available", lab.checkpoint("close", session_id=SID))
         record = dict(type="decision", title="Retry handling", content="Reuse the original request.")
         self.assertIn("autosave is not available", lab.finish("auto", record=record))
         cmd = lab.helper("begin", title="Repair", goal="password: PRIVATE-EXAMPLE", plan="Test")
@@ -224,3 +223,185 @@ class Lifecycle(unittest.TestCase):
             str(lab.plugin / "hooks"),
         )
         self.assertEqual(out, "")
+
+    def test_managed_titles_protect_pivot_rename_and_security(self):
+        import fcntl
+        import hashlib
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import os
+        import shlex
+        import subprocess
+        from threading import Thread
+
+        lab = self.lab
+        lab.setup()
+        self.assertFalse(json.loads(lab.manage("doctor", "--json"))["auto_title"])
+        # Mock loopback ConversationService.
+        state = {"title": "", "parent": "", "csrf": "fixture-csrf-token", "updates": [], "get_titles": []}
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                if self.headers.get("x-antigravity-csrf-token") != state["csrf"]:
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode())
+                cid = body.get("conversationId", "")
+                if self.path.endswith("/GetConversation"):
+                    if state["get_titles"]:
+                        state["title"] = state["get_titles"].pop(0)
+                    reply = {
+                        "id": cid,
+                        "metadata": {"rootConversationId": cid, "parentConversationId": state["parent"]},
+                        "annotations": {"title": state["title"]} if state["title"] else {},
+                    }
+                elif self.path.endswith("/UpdateConversation"):
+                    new_title = body["annotations"]["title"]
+                    state["title"] = new_title
+                    state["updates"].append(new_title)
+                    reply = {
+                        "id": cid,
+                        "metadata": {"rootConversationId": cid, "parentConversationId": state["parent"]},
+                        "annotations": {"title": state["title"]},
+                    }
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                raw = json.dumps(reply).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (srv.shutdown(), srv.server_close(), thread.join(timeout=5)))
+        ls_env = dict(lab.env, ANTIGRAVITY_CONVERSATION_ID=lab.sid,
+                      ANTIGRAVITY_ROOT_CONVERSATION_ID=lab.sid,
+                      ANTIGRAVITY_LS_ADDRESS=f"127.0.0.1:{srv.server_port}",
+                      ANTIGRAVITY_CSRF_TOKEN=state["csrf"])
+
+        def run_cp(stage, env=None, **fields):
+            cmd = lab.helper(stage, **fields)
+            output = lab.run(*cmd, env=env or ls_env)
+            call = lab.tool("run_command", dict(CommandLine=shlex.join(cmd)))
+            lab.event("PostToolUse", **call, result="Command output:\n" + output, error="")
+            return lab.invoke(1)
+
+        # 1. auto_title defaults to False: begin makes no ConversationService updates.
+        lab.submit()
+        run_cp("begin", title="Repair search", goal="Find records", plan="Run tests")
+        self.assertEqual(state["updates"], [])
+        # 2. manage.py titles previews before --apply and preserves session scope bucket.
+        before_policy = lab.policy.read_bytes()
+        self.assertIn("Preview only", lab.manage("titles", "--auto"))
+        self.assertEqual(lab.policy.read_bytes(), before_policy)
+        self.assertIn("enabled", lab.manage("titles", "--auto", "--apply"))
+        self.assertTrue(json.loads(lab.manage("doctor", "--json"))["auto_title"])
+        # Linked worktree inherits auto_title and refuses direct titles toggle.
+        subprocess.run(["/usr/bin/git", "-c", "user.name=Test", "-c", "user.email=t@example.invalid",
+                        "commit", "--allow-empty", "-qm", "Init"], cwd=lab.repo, check=True, capture_output=True)
+        wt = lab.home / "wt"
+        subprocess.run(["/usr/bin/git", "worktree", "add", "-q", "--detach", str(wt)],
+                       cwd=lab.repo, check=True, capture_output=True)
+        self.assertTrue(json.loads(lab.manage("doctor", "--json", cwd=wt))["auto_title"])
+        self.assertIn("main checkout", lab.manage("titles", "--off", cwd=wt, ok=False))
+        # 3. Untitled root conversation: begin sets [Example] title, duplicate begin is idempotent, pivot updates it.
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        lab.submit("Fix the search index")
+        msg = run_cp("begin", title="Repair search", goal="Find records", plan="Run tests")
+        self.assertIn("Title managed", msg)
+        self.assertEqual(state["title"], "[Example] Repair search")
+        self.assertEqual(state["updates"], ["[Example] Repair search"])
+        self.assertNotIn("Repair search", json.dumps(lab.state()["title"]))
+        self.assertEqual(lab.state()["title"]["owned"],
+                         hashlib.sha256(b"[Example] Repair search").hexdigest())
+        self.assertIn("already recorded", run_cp("begin", title="Ignored", goal="Find", plan="Test"))
+        self.assertEqual(state["updates"], ["[Example] Repair search"])
+        pivot_msg = run_cp("pivot", title="Review resume", goal="Check resume", plan="Run tests")
+        self.assertIn("Title managed", pivot_msg)
+        self.assertEqual(state["title"], "[Example] Review resume")
+        # 4. External user rename is detected and protected before next pivot.
+        state["title"] = "User private title"
+        pivot_msg = run_cp("pivot", title="Another goal", goal="Other", plan="Test")
+        self.assertIn("Title protected", pivot_msg)
+        self.assertEqual(state["title"], "User private title")
+        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertNotIn("User private title", json.dumps(lab.state()))
+        # 5. Explicit protect before begin skips all ConversationService writes.
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state["title"] = ""
+        state["updates"].clear()
+        lab.submit("Fix parser")
+        self.assertIn("Custom title protected", run_cp("protect"))
+        self.assertIn("Title protected", run_cp("begin", title="Repair parser", goal="Fix", plan="Test"))
+        self.assertEqual(state["updates"], [])
+        # 6. Pre-existing non-empty title on a fresh conversation is automatically protected.
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state["title"] = "Existing custom title"
+        lab.submit("Fix parser")
+        self.assertIn("Title protected", run_cp("begin", title="Repair parser", goal="Fix", plan="Test"))
+        self.assertEqual(state["title"], "Existing custom title")
+        self.assertEqual(state["updates"], [])
+        # 7. Explicit rename updates even when auto_title is disabled or a prior title exists.
+        lab.manage("titles", "--off", "--apply")
+        self.assertFalse(json.loads(lab.manage("doctor", "--json"))["auto_title"])
+        self.assertIn("Title updated · managed", run_cp("rename", title="Pantry handoff"))
+        self.assertEqual(state["title"], "[Example] Pantry handoff")
+        self.assertIn('"title":"managed"', run_cp("status"))
+        # 8. Invalid rename payloads and non-loopback or child conversations are refused.
+        for bad in ({"stage": "rename"}, {"stage": "rename", "title": "Fix, test"},
+                    {"stage": "rename", "title": "token=secret"}, {"stage": "rename", "title": "Ok", "extra": 1}):
+            lab.run("python3", "-I", "-B", str(lab.plugin / "hooks/checkpoint.py"), json.dumps(bad),
+                    env=ls_env, ok=False)
+        for bad_addr in ("example.invalid:8080", "192.0.2.1:8080", "127.0.0.1:99999", "localhost:80/x"):
+            bad_env = dict(ls_env, ANTIGRAVITY_LS_ADDRESS=bad_addr)
+            self.assertIn("Title manual", run_cp("rename", env=bad_env, title="Blocked host"))
+        self.assertEqual(state["title"], "[Example] Pantry handoff")
+        state["parent"] = str(uuid.uuid4())
+        self.assertIn("Title manual", run_cp("rename", title="Subagent blocked"))
+        self.assertEqual(state["title"], "[Example] Pantry handoff")
+        state["parent"] = ""
+        # 9. Lock timeout during rename from a prior managed state must NOT report false success.
+        self.assertIn("Title updated · managed", run_cp("rename", title="Pantry handoff"))
+        state["updates"].clear()
+        state_dir, = lab.store.glob(f"*/{lab.sid}")
+        for requested in ("Different title", "Pantry handoff"):
+            cmd = lab.helper("rename", title=requested)
+            fd = os.open(state_dir, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                output = lab.run(*cmd, env=ls_env)
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+            call = lab.tool("run_command", dict(CommandLine=shlex.join(cmd)))
+            lab.event("PostToolUse", **call, result="Command output:\n" + output, error="")
+            notice = lab.invoke(1)
+            self.assertIn("Title manual", notice, requested)
+            self.assertNotIn("Title updated", notice, requested)
+        self.assertEqual(state["updates"], [])
+        self.assertEqual(state["title"], "[Example] Pantry handoff")
+        # 10. Second GetConversation detecting an external edit aborts UpdateConversation and protects title.
+        lab.manage("titles", "--auto", "--apply")
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state["title"] = ""
+        state["updates"].clear()
+        state["get_titles"] = ["", "Concurrent user edit"]
+        lab.submit("Fix race check")
+        race_msg = run_cp("begin", title="Repair race", goal="Check race", plan="Verify abort")
+        self.assertIn("Title protected", race_msg)
+        self.assertEqual(state["updates"], [])
+        self.assertEqual(state["title"], "Concurrent user edit")
+        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))

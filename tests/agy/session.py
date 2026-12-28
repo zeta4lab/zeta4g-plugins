@@ -202,6 +202,35 @@ def stop_continuation(lab, service):
     print("Stop continuation prompted the model once and completed the handoff")
 
 
+def managed_titles(lab, service):
+    """Verify real loopback ConversationService title management on begin, pivot and rename."""
+    import hashlib
+    lab.manage("titles", "--auto", "--apply")
+    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
+                  tests="Title checks passed", issues="None", next="None", handoff="Verified")
+    before = set(lab.store.glob("*/*/state.json"))
+    try:
+        seen = converse(lab, service, "Fix the title workflow", [
+            helper(lab, "begin", title="Repair search", goal="Manage title", plan="Check live API"),
+            helper(lab, "pivot", title="Review resume", goal="Pivot title", plan="Update owned title"),
+            helper(lab, "rename", title="Final handoff"),
+            lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
+            helper(lab, "finish", memory="unchanged", why="Title verification only", **finish)])
+    finally:
+        lab.manage("titles", "--off", "--apply")
+    expect(seen[1], "Checkpoint received · begin · Title managed")
+    expect(seen[2], "Checkpoint received · pivot · Title managed")
+    expect(seen[3], "Title updated · managed.")
+    path, = set(lab.store.glob("*/*/state.json")) - before
+    state = json.loads(path.read_text())
+    expected_owned = hashlib.sha256(b"[Example] Final handoff").hexdigest()
+    if state["outcome"] != "complete" or state.get("title") != {"status": "managed", "owned": expected_owned}:
+        raise AssertionError(("Unexpected managed title state", state.get("outcome"), state.get("title")))
+    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+        raise AssertionError("Unexpected memory calls during managed titles check")
+    print("Antigravity managed, pivoted and renamed the live conversation title via ConversationService")
+
+
 def verify(lab, service):
     staged = copy_tree(PACKAGE, lab.home / "staged-plugin")
     lab.run("agy", "plugin", "install", str(staged), timeout=30)
@@ -210,6 +239,7 @@ def verify(lab, service):
     round_trip(lab, service)
     revise(lab, service)
     stop_continuation(lab, service)
+    managed_titles(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
                     [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])

@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.2`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Development preview `0.3.3`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
@@ -35,7 +35,16 @@ python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --
 python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
-Repeat with `--apply` after review. The policy is
+Repeat with `--apply` after review. Add `--auto-title` (or run
+`manage.py titles --auto --apply` on an existing checkout) to let `begin` set
+`[<label>] <title>` on untitled root conversations and `pivot` update only a
+Pantry-owned title over the local loopback `ConversationService`. Existing or
+user-renamed titles stay protected (`stage="protect"`); because
+`ConversationService` has no compare-and-swap, Pantry re-checks the current
+title right before updating to narrow the race window and fails closed to
+protected if a concurrent edit is observed. When you explicitly
+ask to rename a session to a Pantry title, `/zeta4g-handoff` can use
+`stage="rename"`. The policy is
 `~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay in
 `agy-sessions` beside it. A linked worktree follows its main checkout's
 registration. Use `--worktree-of` only to register different settings for it.
@@ -78,9 +87,9 @@ its own permission setting.
   server permissions narrow.
 - Results of a memory call reach the model as a hook message on its next step.
 - The host reports no session end. Close memory sessions manually.
-- Personal autosave, account folders and repositories, managed titles and the
-  global `pantry` shortcut are not available. The server's account features
-  recognize Codex and Claude Code only.
+- Personal autosave, account folders and repositories and the global `pantry`
+  shortcut are not available. The server's account features recognize Codex and
+  Claude Code only.
 
 ## Update and remove
 

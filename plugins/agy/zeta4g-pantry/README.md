@@ -1,6 +1,6 @@
 # Zeta4G Pantry for Antigravity CLI
 
-Development preview `0.3.2`. Requires Git, Python 3.11+, a POSIX shell
+Development preview `0.3.3`. Requires Git, Python 3.11+, a POSIX shell
 and Antigravity CLI. Tested with `agy` 1.6.4 on Linux.
 
 Install this folder with `agy plugin install`. Review the four hook events in
@@ -19,7 +19,10 @@ explicit personal or shared policy. Each prompt requires a fresh account mode
 and project grant. A denied call names its cause and next step. Review the
 project, audience and exact content before approving a save.
 
-Personal autosave, account-wide repository registration, managed titles and
-automatic sessions are not available in this client. The host permits a call
-if a hook times out. Keep server permissions narrow. See [license](LICENSE)
-for permitted use.
+Optional automatic conversation titles (`--auto-title` or `manage.py titles --auto`)
+set `[<label>] <title>` on untitled root conversations via the local loopback
+`ConversationService` while protecting custom titles. Explicit user-requested
+renames use the `rename` checkpoint stage. Personal autosave, account-wide
+repository registration and automatic sessions are not available in this client.
+The host permits a call if a hook times out. Keep server permissions narrow.
+See [license](LICENSE) for permitted use.

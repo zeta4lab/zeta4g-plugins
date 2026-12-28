@@ -49,7 +49,7 @@ def setup(args):
     if not root:
         raise SystemExit("Start in the Git checkout to register.")
     entry = dict(label=args.label, project=args.project, device=args.device, mode=args.mode,
-                 memory_scope=args.memory_scope)
+                 auto_title=args.auto_title, memory_scope=args.memory_scope)
     if args.worktree_of:
         entry["worktree_of"] = str(Path(args.worktree_of).resolve(strict=True))
     if args.memory_scope != "local":
@@ -70,7 +70,8 @@ def setup(args):
         return policy
 
     proposed = proposal()
-    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | manual sessions")
+    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | "
+          f"manual sessions | automatic titles {args.auto_title}")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing this checkout.")
         return
@@ -87,11 +88,38 @@ def configure_updates(args):
     revision.configure(binding(device_policy()), args)
 
 
+def configure_titles(args):
+    desired = bool(args.auto)
+
+    def proposal():
+        policy = device_policy()
+        ctx = binding(policy)
+        if ctx.inherited:
+            raise SystemExit("This linked worktree follows its main checkout. Configure titles in the main "
+                             "checkout, or register this worktree separately with --worktree-of.")
+        policy["repositories"][str(ctx.root)]["auto_title"] = desired
+        binding(policy)
+        return ctx, policy
+
+    ctx, proposed = proposal()
+    print(f"Project {ctx.project} | automatic titles {desired}")
+    if not args.apply:
+        print("Preview only. Repeat with --apply after reviewing this checkout.")
+        return
+    check_installation()
+    with lock(private_dir(POLICY.parent)):
+        if proposal()[1] != proposed:
+            raise SystemExit("Policy changed. Preview again.")
+        atomic(POLICY, proposed)
+    print(f"Updated automatic titles to {'enabled' if desired else 'disabled'} for this checkout.")
+
+
 def doctor(args):
     ctx = binding(device_policy())
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave="unavailable", automatic_sessions=False,
+                  auto_title=ctx.auto_title,
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none",
                   live_mcp="not_checked", installation=installed())
@@ -113,9 +141,17 @@ def main():
     register.add_argument("--device", required=True)
     register.add_argument("--mode", choices=("read", "write"), default="read")
     register.add_argument("--memory-scope", choices=MANUAL_SCOPES, default="local")
+    register.add_argument("--auto-title", action="store_true")
     register.add_argument("--worktree-of")
     register.add_argument("--apply", action="store_true")
     register.set_defaults(run=setup)
+    title_cmd = commands.add_parser("titles", allow_abbrev=False,
+                                    help="Preview or apply optional automatic conversation titles.")
+    title_mode = title_cmd.add_mutually_exclusive_group(required=True)
+    title_mode.add_argument("--auto", action="store_true")
+    title_mode.add_argument("--off", action="store_true")
+    title_cmd.add_argument("--apply", action="store_true")
+    title_cmd.set_defaults(run=configure_titles)
     revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
