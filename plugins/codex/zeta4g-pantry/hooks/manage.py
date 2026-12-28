@@ -110,7 +110,10 @@ def configure_autosave(args):
 
 
 def configure_updates(args):
-    revision.configure(binding(read_json(POLICY)), args)
+    ctx = binding(enrollment.policy())
+    if Path(__file__).resolve().is_relative_to(ctx.root):
+        raise SystemExit("Run the helper from outside the target checkout.")
+    revision.configure(ctx, args)
 
 
 def doctor(args):

@@ -56,8 +56,10 @@ def intent(text):
     head = " ".join(prefix.split())
     if not head or re.search(
         r"^(?:/|안녕|고마워|감사|thanks|hello)|(?:직접|수동|기존|채팅|대화)\s*제목.{0,10}(?:지정|유지|바꾸|정해)|"
-        r"제목.{0,12}(?:로 해|라고 해|유지해)|/rename|설명|무엇|알려|뜻|어떻게|질문|하지\s*마|도와줄 수|"
-        r"\b(?:what|why|explain|how|don.t|do not|can I)\b|\?\s*$",
+        r"제목.{0,12}(?:로 해|라고 해|유지해)|/rename|(?:설명해|설명\s*부탁)|무엇|알려|뜻|어떻게|질문|"
+        r"(?:제목|수정|변경|구현|실행|작업)(?:\s*(?:은|는|을|를|도))?\s*하지\s*마|도와줄 수|"
+        r"^(?:please\s+)?(?:what|why|explain|how|can I|don['’]t|do not)\b|"
+        r"\b(?:don['’]t|do not)\s+rename\b|\?\s*$",
         head,
         re.I,
     ):

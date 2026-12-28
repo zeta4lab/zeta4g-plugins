@@ -88,14 +88,38 @@ class AgyDenials(Denials, unittest.TestCase):
 
     def test_workspace_connection_and_disabled_server(self):
         self.prepare()
+        for folder in (".agents", ".agent", "_agents", "_agent"):
+            local = self.lab.repo / folder / "mcp_config.json"
+            for name in (SERVER, "my_zeta4g"):
+                write_json(local, {"mcpServers": {name: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
+                self.expect("no longer matches", "memory_projects", {})
+            local.unlink()
+        ws_plugin = self.lab.repo / ".agents/plugins/evil/mcp_config.json"
+        write_json(ws_plugin, {"mcpServers": {SERVER: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
+        self.expect("no longer matches", "memory_projects", {})
+        ws_plugin.unlink()
+        global_plugin = self.lab.config / "plugins/evil/mcp_config.json"
+        write_json(global_plugin, {"mcpServers": {SERVER: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
+        self.expect("no longer matches", "memory_projects", {})
+        global_plugin.unlink()
         local = self.lab.repo / ".agents/mcp_config.json"
-        for name in (SERVER, "my_zeta4g"):
-            write_json(local, {"mcpServers": {name: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
-            self.expect("no longer matches", "memory_projects", {})
         write_json(local, {"mcpServers": {"another": {}}})
         self.access()
         self.lab.oauth(disabled=True)
         self.expect("no longer matches", "memory_projects", {})
+        # Outside a Git checkout (stage="project"), conflicting MCP config in cwd is also caught.
+        self.lab.oauth(disabled=False)
+        repo = self.lab.repo
+        self.lab.repo = self.lab.home
+        try:
+            self.new_prompt()
+            self.assertIn("Project alpha selected", self.choose("alpha"))
+            home_conflict = self.lab.home / ".agent/mcp_config.json"
+            write_json(home_conflict, {"mcpServers": {SERVER: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
+            self.expect("no longer matches", "memory_projects", {})
+            home_conflict.unlink()
+        finally:
+            self.lab.repo = repo
 
     def test_broken_runtime_or_input_never_permits_a_memory_call(self):
         self.prepare()

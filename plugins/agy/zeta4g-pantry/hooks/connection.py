@@ -104,22 +104,56 @@ def servers(path):
     return found
 
 
+WORKSPACES = (".agents", ".agent", "_agents", "_agent")
+
+
 def reserved(name):
     return name.strip().lower().replace("_", "-") == SERVER
+
+
+def reject_reserved(config_path):
+    if os.path.lexists(config_path) and any(reserved(name) for name in servers(config_path)):
+        raise PermissionError
+
+
+def scan_plugins(plugins_dir):
+    if not os.path.lexists(plugins_dir):
+        return
+    if plugins_dir.is_symlink() or not plugins_dir.is_dir():
+        raise PermissionError
+    for child in plugins_dir.iterdir():
+        if child.is_symlink():
+            raise PermissionError
+        if child.is_dir():
+            reject_reserved(child / "mcp_config.json")
+
+
+def scan_workspace_dir(directory):
+    for ws in WORKSPACES:
+        base = directory / ws
+        if not os.path.lexists(base):
+            continue
+        if base.is_symlink():
+            raise PermissionError
+        reject_reserved(base / "mcp_config.json")
+        scan_plugins(base / "plugins")
 
 
 def configured(root, project, mode, cwd=None):
     path = AGY / "mcp_config.json"
     if path.is_relative_to(root):
         raise PermissionError
-    # The host does not document which definition wins. Refuse any workspace copy.
+    # Refuse any workspace or plugin-bundled definition of the reserved server.
+    scan_plugins(AGY / "plugins")
     folder = cwd or root
-    for directory in (folder, *folder.parents):
-        local = directory / ".agents/mcp_config.json"
-        if os.path.lexists(local) and any(reserved(name) for name in servers(local)):
-            raise PermissionError
-        if directory == root:
-            break
+    if folder != root and not folder.is_relative_to(root):
+        scan_workspace_dir(folder)
+        scan_workspace_dir(root)
+    else:
+        for directory in (folder, *folder.parents):
+            scan_workspace_dir(directory)
+            if directory == root:
+                break
     found = servers(path)
     if [name for name in found if reserved(name)] != [SERVER]:
         raise PermissionError

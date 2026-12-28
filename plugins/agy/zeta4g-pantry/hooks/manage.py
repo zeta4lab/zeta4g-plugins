@@ -83,6 +83,7 @@ def setup(args):
 
 
 def configure_updates(args):
+    check_installation()
     revision.configure(binding(device_policy()), args)
 
 

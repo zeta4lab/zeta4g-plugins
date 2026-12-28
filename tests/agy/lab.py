@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import uuid
 
+from tests import copy_tree
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "plugins/agy/zeta4g-pantry"
 VERSION = json.loads((PACKAGE / "plugin.json").read_text())["version"]
@@ -37,7 +39,7 @@ class Lab:
         self.env = dict(HOME=str(self.home), PATH=os.environ["PATH"], LANG="C.UTF-8", TMPDIR=str(self.home))
         self.run("/usr/bin/git", "init", "-q", "-b", "main")
         if install:
-            shutil.copytree(PACKAGE, self.plugin)
+            copy_tree(PACKAGE, self.plugin)
 
     def run(self, *args, ok=True, env=None, data=None, cwd=None, timeout=12):
         r = subprocess.run(args, cwd=cwd or self.repo, env=env or self.env, input=data or "",

@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 CAP = 262_144
 SLUG = re.compile(r"[a-z][a-z0-9-]{0,49}")
+PROJECT = re.compile(r"[a-z][a-z0-9_-]{0,48}")
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 MEM = re.compile(r"mem-[0-9a-f]{32}")
 KINDS = {"source", "test", "ci", "emulator", "device", "operational", "review"}
@@ -68,7 +69,7 @@ def validate_contract(raw, current_revision=None):
     fields = "version project objective out_of_scope revision blockers acceptance tasks decisions next_step"
     root = record(raw, fields, "contract")
     need(type(root["version"]) is int and root["version"] == 1, "contract: unsupported version")
-    project = identifier(root["project"], "project")
+    project = identifier(root["project"], "project", PROJECT)
     wording(root["objective"], "objective")
     for line in items(root["out_of_scope"], "out_of_scope"):
         wording(line, "out_of_scope")
@@ -202,7 +203,7 @@ def validate_contract(raw, current_revision=None):
 
 def validate_chain(raw):
     chain = record(raw, "project repository pr_number pr_head pr_source lookup records", "chain")
-    project = identifier(chain["project"], "project")
+    project = identifier(chain["project"], "project", PROJECT)
     number = chain["pr_number"]
     need(type(number) is int and 0 < number <= 9_007_199_254_740_991, "invalid PR number")
     repo = identifier(chain["repository"], "repository", REPOSITORY)
@@ -211,9 +212,18 @@ def validate_chain(raw):
     need(observed["repository"] == repo and type(observed["number"]) is int
          and observed["number"] == number and observed["head"] == head,
          "PR repository, number or observed head differs from the requested PR")
-    target, source_commit = f"pr:{project}:{number}", f"commit:{project}:{head}"
     lookup = chain["lookup"]
-    need(isinstance(lookup, dict) and lookup.get("artifact_id") == target, "wrong PR anchor")
+    need(isinstance(lookup, dict), "wrong PR anchor")
+    anchor = lookup.get("artifact_id")
+    need(isinstance(anchor, str), "wrong PR anchor")
+    prefix = ""
+    if anchor.startswith("pr:@personal/"):
+        match = re.fullmatch(rf"pr:(@personal/[a-z0-9_-]+/[0-9a-f]{{64}}/){re.escape(project)}:{number}", anchor)
+        need(match is not None, "wrong PR anchor")
+        prefix = match.group(1)
+    else:
+        need(anchor == f"pr:{project}:{number}", "wrong PR anchor")
+    target, source_commit = f"pr:{prefix}{project}:{number}", f"commit:{prefix}{project}:{head}"
     need(lookup.get("has_more") is False, "incomplete result window; fetch details or narrow scope")
     listed = set()
     for m in items(lookup.get("memories"), "PR memories"):

@@ -398,7 +398,8 @@ def observe(ctx, d, tool, args, response):
                 raise ValueError
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
-            mem["written"] = obj["id"]
+            if tool == "memory_save":
+                mem["written"] = obj["id"]
             mem.pop("revisable", None)
         elif tool == "memory_get":
             record = obj["memory"]
@@ -496,9 +497,12 @@ def matches(ctx, pending, obj, mid):
 def verified(d, mid):
     proof = d.pop("pending_save")
     mem = d["memory"]
-    mem.update(verified=mid, written=mid, last_save=dict(proof, id=mid), health="ready")
-    if "revises" in proof and not mem.get("id"):
-        mem["health"] = "read"
+    mem.update(verified=mid, last_save=dict(proof, id=mid), health="ready")
+    if "revises" in proof:
+        if not mem.get("id"):
+            mem["health"] = "read"
+    else:
+        mem["written"] = mid
 
 
 def verify(d, mid):

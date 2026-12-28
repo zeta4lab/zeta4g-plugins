@@ -5,6 +5,7 @@ import shutil
 import stat
 import unittest
 
+from tests import copy_tree
 from tests.autosave import ACCESS, CONTEXT, MID, RECORD, SESSION, setup_pair
 
 
@@ -242,7 +243,7 @@ class PersonalAutosave(unittest.TestCase):
         version = "99.0.0-fixture.2"
         c.lab.install(version)
         updated = x.lab.plugin.with_name(version)
-        shutil.copytree(x.lab.plugin, updated)
+        copy_tree(x.lab.plugin, updated)
         manifest = updated / "plugin.json"
         manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()), version=version)))
         x.lab.plugin = updated
@@ -253,3 +254,42 @@ class PersonalAutosave(unittest.TestCase):
             client.access()
             self.assertIn("Already verified", client.finish())
         self.assertEqual(receipt.read_bytes(), original)
+
+    def test_verified_revision_allows_autosave_and_unicode_dedup_matches(self):
+        import subprocess
+        import sys
+        code = (
+            "import sys; sys.path.insert(0, sys.argv[1]); "
+            "import account, autosave; "
+            "samples = ('Straße', 'ΟΔΟΣ ς', 'Clean  Text!'); "
+            "assert all(autosave.normalized(s) == account.normalized(s) for s in samples)"
+        )
+        for host in (self.x, self.c):
+            subprocess.run([sys.executable, "-I", "-B", "-c", code, str(host.lab.plugin / "hooks")],
+                           env=host.lab.env, check=True)
+        # A verified memory_update in a turn must not block finish(memory="auto") or resurrect pending_save.
+        x = self.x
+        x.configure("--enable", "--apply")
+        x.begin()
+        old = "mem-" + "d" * 32
+        revised = "mem-" + "e" * 32
+        x.call("projects", {}, ACCESS)
+        x.call("context", CONTEXT, dict(memories=[dict(id=old, project="alpha", status="active")]))
+        stored = dict(id=old, project="alpha", scope="personal", status="active", agent="other",
+                      device="elsewhere", type="decision", title="Search", importance=3,
+                      content="Keep the old index")
+        links = [dict(relation="IN_SESSION", direction="out", target=SESSION)]
+        x.call("get", dict(project="alpha", id=old), dict(memory=stored, links=links))
+        upd = dict(project="alpha", agent="codex", device=x.identity["device"], id=old,
+                   request_id="revise-one", content="Keep the new index")
+        x.call("update", upd, dict(id=revised), automatic=False)
+        after = dict(stored, id=revised, agent="codex", device=x.identity["device"], content="Keep the new index")
+        x.call("get", dict(project="alpha", id=revised),
+               dict(memory=after, links=links + [dict(relation="SUPERSEDES", direction="out", target=old)]),
+               automatic=False)
+        self.assertEqual(x.lab.state()["memory"].get("verified"), revised)
+        self.assertNotIn("written", x.lab.state()["memory"])
+        # Late edit must NOT resurrect pending_save from the verified revision.
+        x.lab.event("PostToolUse", tool_name="apply_patch", tool_input={}, tool_response={})
+        self.assertNotIn("pending_save", x.lab.state())
+        self.assertIn("memory_session_start once", x.finish())

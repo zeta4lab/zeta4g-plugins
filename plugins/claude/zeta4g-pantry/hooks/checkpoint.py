@@ -19,7 +19,8 @@ SESSION = re.compile(r"ses-[0-9a-f]{32}")
 # Named groups only tell the author which kind of rule matched.
 BAD = re.compile(
     r"(?i)(?:(?P<address>@|://)|(?P<path>~[/\\]|/home/|/Users/|[A-Z]:\\|\.\.[/\\])|"
-    r"(?P<label>\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:= ]|"
+    r"(?P<label>\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:=]|"
+    r"\bbearer\s+(?:(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{6,}|[A-Za-z0-9._~+/=-]{16,})|"
     r"(?:암호|비밀번호|비밀키|인증키|토큰|주민번호|연락처|이메일|전화번호|성명)\s*[:=]|\b(?:token|pwd|key|auth)\s*[:=])|"
     r"(?P<credential>(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[bpar]-|eyJ)[\w.-]{7,}|-----BEGIN)|"
     r"(?P<identifier>[a-z0-9_+=-]{32,})|(?P<network>\b(?:\d{1,3}\.){3}\d{1,3}\b)|(?P<number>(?:\d[ .()\-]?){9,})|"
@@ -58,7 +59,7 @@ def clean(value, limit):
         raise TextError("length")
     if value != value.strip():
         raise TextError("format")
-    if found := BAD.search(value):
+    if found := BAD.search(value) or BAD.search(unicodedata.normalize("NFKC", value)):
         raise TextError(found.lastgroup)
     if any(unicodedata.category(c)[0] == "C" for c in value):
         raise TextError("control")
@@ -164,7 +165,7 @@ def validate(d):
             title(d["title"])
         except ValueError:
             raise CheckpointError(
-                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters."
+                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
             ) from None
     elif "title" in d:
         raise CheckpointError("Only begin and pivot accept title.")

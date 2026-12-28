@@ -227,6 +227,7 @@ class Denials:
         state = self.state()
         self.assertEqual(state["memory"]["verified"], OTHER)
         self.assertNotIn("pending_save", state)
+        self.assertNotIn("written", state["memory"])
         for text in ("Keep the new index", "Keep the old index"):
             self.assertNotIn(text, json.dumps(state))
         # The replaced ID is no longer current. The verified revision can be edited again.
@@ -449,6 +450,56 @@ class Denials:
             self.assertEqual(scope["message"](key), scope["UNKNOWN"])
         self.assertEqual(scope["explain"](ValueError(PRIVATE)), scope["UNKNOWN"])
         self.assertIn("retry the same call once", scope["explain"](TimeoutError(PRIVATE)))
+
+    def test_closed_session_resets_on_next_prompt(self):
+        self.prepare()
+        self.start()
+        self.call("memory_session_end",
+                  dict(project="alpha", agent=self.agent, session_id=SID, summary="Work complete."),
+                  dict(session_id=SID))
+        self.assertTrue(self.state()["memory"].get("closed"))
+        self.new_prompt()
+        self.assertFalse(self.state()["memory"].get("closed"))
+        self.access()
+        self.context()
+        reopened = "ses-" + "e" * 32
+        self.call("memory_session_start", self.starting(), dict(session_id=reopened))
+        self.call("memory_save", self.save(session_id=reopened), dict(id=MID))
+
+    def test_checkpoint_filter_blocks_homoglyphs_and_allows_benign_prose(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pantry_checkpoint_test",
+                                                      self.package / "hooks/checkpoint.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for benign in ("Fix cookie handling", "Prevent secret leakage", "Skip authorization check",
+                       "Update password reset flow", "Use bearer header"):
+            with self.subTest(benign=benign):
+                self.assertEqual(mod.clean(benign, 300), benign)
+        for bad in ("Contact user＠example.invalid", "Visit https：//example.invalid",
+                    "ｐａｓｓｗｏｒｄ： example", "token＝secret123",
+                    "Bearer tok12345", "Bearer abcdefghijklmnop"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    mod.clean(bad, 300)
+        with self.assertRaisesRegex(mod.CheckpointError, r"\+#_\.\(\)"):
+            mod.validate({"stage": "begin", "title": "Fix, test", "goal": "Repair", "plan": "Check"})
+
+    def test_deleted_away_checkout_does_not_crash(self):
+        self.prepare(elsewhere=True)
+        repo = self.lab.repo
+        moved = self.lab.home / "moved-away"
+        self.lab.repo = self.lab.home
+        try:
+            self.new_prompt()
+            self.assertIn("Project alpha selected", self.choose("alpha"))
+            repo.rename(moved)
+            self.new_prompt()
+            self.expect("outside a Git checkout", "memory_projects", {})
+        finally:
+            if moved.exists() and not repo.exists():
+                moved.rename(repo)
+            self.lab.repo = repo
 
 
 def decision(event):

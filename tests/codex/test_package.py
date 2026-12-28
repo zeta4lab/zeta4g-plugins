@@ -24,7 +24,7 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
-        self.assertEqual(manifest["version"], "0.3.1")
+        self.assertEqual(manifest["version"], "0.3.2")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
         self.assertEqual(interface["displayName"], "Zeta4G Pantry")
@@ -91,3 +91,10 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(command["type"], "command")
             self.assertEqual(command["command"], 'python3 -I -B "${PLUGIN_ROOT}/hooks/run.py" ' + event)
             self.assertIn(command["timeout"], range(1, 13))
+
+    def test_github_doc_links_exist(self):
+        import re
+        pattern = re.compile(r"https://github\.com/zeta4lab/zeta4g-plugins/blob/main/([A-Za-z0-9._/-]+)")
+        for path in (ROOT / "plugins").rglob("*.md"):
+            for target in pattern.findall(path.read_text(encoding="utf-8")):
+                self.assertTrue((ROOT / target).exists(), f"{path}: broken link {target}")

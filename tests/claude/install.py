@@ -4,13 +4,14 @@ from pathlib import Path
 import shutil
 import uuid
 
+from tests import copy_tree
 from .lab import Lab, PLUGIN, ROOT, VERSION
 
 
 def verify(lab):
     catalog = lab.home / "marketplace"
     for folder in (".claude-plugin", "plugins/claude"):
-        shutil.copytree(ROOT / folder, catalog / folder)
+        copy_tree(ROOT / folder, catalog / folder)
     source = catalog / "plugins/claude/zeta4g-pantry"
     for target in (catalog / ".claude-plugin/marketplace.json", source):
         checks = ["--profile", "directory"] if target == source else []

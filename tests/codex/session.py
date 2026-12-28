@@ -7,6 +7,7 @@ import subprocess
 import sys
 from threading import Thread
 
+from tests import copy_tree
 from .lab import Lab, PLUGIN
 from tests.autosave import native_step
 
@@ -18,7 +19,7 @@ def install(lab, endpoint=None):
     binary = shutil.which("codex")
     source = lab.home / "marketplace"
     for folder in (".agents/plugins", "plugins/codex/zeta4g-pantry"):
-        shutil.copytree(PLUGIN.parents[2] / folder, source / folder)
+        copy_tree(PLUGIN.parents[2] / folder, source / folder)
     if endpoint:
         lab.configure(endpoint, "unused", mode="write", auto=False, memory_scope="personal")
         lab.env.pop("Z4_MEMORY_TOKEN")
