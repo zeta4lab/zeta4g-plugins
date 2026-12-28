@@ -225,8 +225,10 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(out, "")
 
     def test_managed_titles_protect_pivot_rename_and_security(self):
+        import fcntl
         import hashlib
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import os
         import shlex
         import subprocess
         from threading import Thread
@@ -235,7 +237,7 @@ class Lifecycle(unittest.TestCase):
         lab.setup()
         self.assertFalse(json.loads(lab.manage("doctor", "--json"))["auto_title"])
         # Mock loopback ConversationService.
-        state = {"title": "", "parent": "", "csrf": "fixture-csrf-token", "updates": []}
+        state = {"title": "", "parent": "", "csrf": "fixture-csrf-token", "updates": [], "get_titles": []}
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -249,6 +251,8 @@ class Lifecycle(unittest.TestCase):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))).decode())
                 cid = body.get("conversationId", "")
                 if self.path.endswith("/GetConversation"):
+                    if state["get_titles"]:
+                        state["title"] = state["get_titles"].pop(0)
                     reply = {
                         "id": cid,
                         "metadata": {"rootConversationId": cid, "parentConversationId": state["parent"]},
@@ -366,3 +370,38 @@ class Lifecycle(unittest.TestCase):
         state["parent"] = str(uuid.uuid4())
         self.assertIn("Title manual", run_cp("rename", title="Subagent blocked"))
         self.assertEqual(state["title"], "[Example] Pantry handoff")
+        state["parent"] = ""
+        # 9. Lock timeout during rename from a prior managed state must NOT report false success.
+        self.assertIn("Title updated · managed", run_cp("rename", title="Pantry handoff"))
+        state["updates"].clear()
+        state_dir, = lab.store.glob(f"*/{lab.sid}")
+        for requested in ("Different title", "Pantry handoff"):
+            cmd = lab.helper("rename", title=requested)
+            fd = os.open(state_dir, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                output = lab.run(*cmd, env=ls_env)
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+                os.close(fd)
+            call = lab.tool("run_command", dict(CommandLine=shlex.join(cmd)))
+            lab.event("PostToolUse", **call, result="Command output:\n" + output, error="")
+            notice = lab.invoke(1)
+            self.assertIn("Title manual", notice, requested)
+            self.assertNotIn("Title updated", notice, requested)
+        self.assertEqual(state["updates"], [])
+        self.assertEqual(state["title"], "[Example] Pantry handoff")
+        # 10. Second GetConversation detecting an external edit aborts UpdateConversation and protects title.
+        lab.manage("titles", "--auto", "--apply")
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state["title"] = ""
+        state["updates"].clear()
+        state["get_titles"] = ["", "Concurrent user edit"]
+        lab.submit("Fix race check")
+        race_msg = run_cp("begin", title="Repair race", goal="Check race", plan="Verify abort")
+        self.assertIn("Title protected", race_msg)
+        self.assertEqual(state["updates"], [])
+        self.assertEqual(state["title"], "Concurrent user edit")
+        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))

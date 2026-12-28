@@ -39,7 +39,10 @@ Repeat with `--apply` after review. Add `--auto-title` (or run
 `manage.py titles --auto --apply` on an existing checkout) to let `begin` set
 `[<label>] <title>` on untitled root conversations and `pivot` update only a
 Pantry-owned title over the local loopback `ConversationService`. Existing or
-user-renamed titles stay protected (`stage="protect"`). When you explicitly
+user-renamed titles stay protected (`stage="protect"`); because
+`ConversationService` has no compare-and-swap, Pantry re-checks the current
+title right before updating to narrow the race window and fails closed to
+protected if a concurrent edit is observed. When you explicitly
 ask to rename a session to a Pantry title, `/zeta4g-handoff` can use
 `stage="rename"`. The policy is
 `~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay in

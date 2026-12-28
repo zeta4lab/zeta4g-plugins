@@ -40,7 +40,9 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 `manage.py titles --auto --apply`를 실행하면 제목이 없는 루트 대화에서 `begin`이
 로컬 루프백 `ConversationService`를 통해 `[<라벨>] <작업 제목>`을 지정하고,
 `pivot`은 Pantry가 만든 제목만 갱신합니다. 기존 제목이나 사용자가 직접 바꾼 제목은
-자동 보호되며(`stage="protect"`), 사용자가 명시적으로 Pantry 제목 변경을 요청한
+보호되며(`stage="protect"`), `ConversationService`에 원자적 CAS가 없어 갱신 직전
+재조회로 경쟁 구간(race)을 축소하고 동시 변경이 감지되면 `protected`로 중단합니다.
+사용자가 명시적으로 Pantry 제목 변경을 요청한
 경우에만 `stage="rename"`을 사용합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`,
 진행 기록은 같은 폴더의 `agy-sessions`에 저장합니다. 연결된 작업 트리는
 주 저장소의 등록을 따릅니다. 설정을 다르게 할 때만 `--worktree-of`로 등록하세요.

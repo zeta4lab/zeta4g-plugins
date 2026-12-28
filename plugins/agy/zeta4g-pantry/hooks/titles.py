@@ -1,6 +1,9 @@
 """Manage Antigravity conversation titles over the local loopback ConversationService.
 
 Never infer ownership of a pre-existing title or contact non-loopback hosts.
+ConversationService has no compare-and-swap, so automatic updates re-check the
+current title right before UpdateConversation to narrow the race window and fail
+closed to protected when a concurrent change is observed.
 """
 
 import http.client
@@ -140,9 +143,9 @@ def apply(data, sid):
     """Apply title management during a verified checkpoint command in the installed plugin."""
     stage = data.get("stage")
     if stage not in ("begin", "pivot", "rename"):
-        return
+        return None
     if Path(__file__).resolve().parents[1] != AGY / "plugins/zeta4g-pantry":
-        return
+        return "manual" if stage == "rename" else None
     cwd = Path.cwd().resolve()
     policy = device_policy()
     ctx = Context({"conversationId": sid, "cwd": str(cwd)})
@@ -151,12 +154,13 @@ def apply(data, sid):
         if root:
             ctx = Context({"conversationId": sid, "cwd": str(root)})
     if not ctx.enabled or not ctx.path.exists():
-        return
+        return "manual" if stage == "rename" else None
     with lock(ctx.directory):
         d = ctx.load()
         if stage == "begin" and d["checks"].get("begun"):
-            return
+            return None
         before = json.dumps(d.get("title"), sort_keys=True)
-        manage(ctx, d, data["title"], pivot=(stage == "pivot"), explicit=(stage == "rename"))
+        status = manage(ctx, d, data["title"], pivot=(stage == "pivot"), explicit=(stage == "rename"))
         if json.dumps(d.get("title"), sort_keys=True) != before:
             ctx.save(d)
+        return status

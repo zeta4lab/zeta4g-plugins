@@ -6,7 +6,7 @@ from pathlib import Path
 import shlex
 
 from state import Context, device_policy, digest, forget_turn, git_info, lock, pending, worktree_stamp
-from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
+from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp, title_stamp
 import away
 import connection
 import denial
@@ -204,7 +204,15 @@ def choose_project(ctx, d, ev):
     notify(d, f"Project {ctx.project} selected for this conversation.{scope_hint(ctx)} {details}")
 
 
-def checkpoint(ctx, d, data):
+def title_outcome(ctx, data, result_text):
+    """Read the verified per-invocation title status emitted by checkpoint.py."""
+    for status in ("managed", "protected", "manual"):
+        if title_stamp(data, ctx.sid, status) in result_text:
+            return status
+    return None
+
+
+def checkpoint(ctx, d, data, result_text=""):
     stage = data["stage"]
     if stage == "project":
         raise CheckpointError("This folder already has a project. Use project only outside a Git checkout.")
@@ -216,8 +224,10 @@ def checkpoint(ctx, d, data):
         d["title"] = {"status": "protected"}
         return "Custom title protected."
     if stage == "rename":
-        status = d.get("title", {}).get("status")
-        if status == "managed":
+        expected = digest(f"[{ctx.label}] {data['title']}")
+        outcome = title_outcome(ctx, data, result_text)
+        if (outcome == "managed" and d.get("title", {}).get("status") == "managed"
+                and d.get("title", {}).get("owned") == expected):
             return "Title updated · managed."
         return "Title manual · ConversationService unavailable or unverified."
     if stage == "status":
@@ -251,11 +261,12 @@ def checkpoint(ctx, d, data):
             d["memory"].pop("written", None)
         d["checks"] = {"begun": True}
         d["baseline"] = git_info(ctx)
+        outcome = title_outcome(ctx, data, result_text)
         title_state = d.get("title", {}).get("status")
-        if title_state == "protected":
+        if outcome == "protected" or (outcome is None and title_state == "protected"):
             msg += " · Title protected"
         elif ctx.auto_title:
-            msg += " · Title " + (title_state or "manual")
+            msg += " · Title " + (outcome if outcome in ("managed", "protected", "manual") else "manual")
         msg += " · " + memory.describe(ctx, d)
     d["note"].update({k: data[k] for k in NOTES if k in data})
     checks = d["checks"]
@@ -305,7 +316,7 @@ def after(ctx, d, ev, call):
         try:
             data = parse_command(ctx, ev)
             if data:
-                notify(d, checkpoint(ctx, d, data))
+                notify(d, checkpoint(ctx, d, data, str(ev.get("result"))))
         except CheckpointError as exc:
             notify(d, f"Checkpoint rejected. {exc} No automatic retries.")
 

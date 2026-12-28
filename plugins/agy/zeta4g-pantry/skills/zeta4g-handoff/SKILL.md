@@ -174,7 +174,9 @@ characters including Korean or English letters; use only letters, digits,
 spaces and `+#_.()·-`). When the checkout enables `--auto-title`, `begin` sets
 `[<label>] <title>` over the local loopback `ConversationService` only if the
 conversation has no custom title yet, and `pivot` updates only a title that
-Pantry owns. Any pre-existing or user-renamed title is automatically protected.
+Pantry owns. Any pre-existing or user-renamed title is protected (Pantry
+re-checks right before updating to narrow the race window when the host API has
+no compare-and-swap).
 Limit `goal` to 220 characters and `plan` to 250. Use `pivot` when the main
 objective changes. For work on the same goal, send `progress` with a `progress`
 summary. Omit `title` on every stage except `begin`, `pivot` and `rename`.
