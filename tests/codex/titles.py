@@ -71,6 +71,10 @@ class TitleTests(unittest.TestCase):
             self.assertEqual(read(), "[Example] 명시적 제목 변경")
             self.assertEqual(lab.state()["title"]["status"], "managed")
 
+            def start_seen():
+                status = lab.checkpoint("status")["hookSpecificOutput"]["additionalContext"]
+                return json.loads(status.split(" Untrusted status data ", 1)[1])["session_start_seen"]
+
             # A cross-client handoff on the first prompt must work without a previous checkpoint.
             lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=False)["thread"]["id"]
             rpc.call("thread/inject_items", threadId=lab.sid, items=[{
@@ -82,6 +86,7 @@ class TitleTests(unittest.TestCase):
             lab.event("UserPromptSubmit", prompt="이전 담당자에게 인수인계 받아서 진행해.")
             self.assertEqual(read(), "[Example] 인수인계 작업 재개")
             self.assertTrue(lab.state()["active"])
+            self.assertIs(start_seen(), True)
 
             # The first real prompt may be the first observed event. It must not
             # fabricate a SessionStart or replace a name whose origin is unknown.
@@ -97,7 +102,7 @@ class TitleTests(unittest.TestCase):
             self.assertEqual(read(), "[Example] 인수인계 작업 재개")
             self.assertNotIn("SessionStart", lab.state()["events"])
             self.assertNotIn("id", lab.state()["memory"])
-            self.assertIn("session_start_seen", str(lab.checkpoint("status")))
+            self.assertIs(start_seen(), False)
             fresh(lab.repo)
             rpc.call("thread/name/set", threadId=lab.sid, name="User choice")
             lab.event("UserPromptSubmit", prompt="Fix the search tests")

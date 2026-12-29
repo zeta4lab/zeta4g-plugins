@@ -152,13 +152,17 @@ wire_api = "responses"
 
 def verify(lab, server):
     receipt, approvals = native(lab, server)
+    # A prompt-only fallback must not conceal a missing native startup hook.
+    events = receipt["events"]
+    if events.get("SessionStart") != 1 or events.get("UserPromptSubmit") != 1:
+        raise AssertionError(("Unexpected native hook delivery", events))
     calls = [json.loads(line) for line in (lab.home / "requests").read_text().splitlines()]
     expected = ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_get"]
     if (not server.completed or [name for name, _ in calls] != expected or approvals != len(expected)
             or receipt["outcome"] != "complete" or receipt["checks"]["memory"] != calls[-1][1]["id"]
             or "pending_save" in receipt or "automatic_save" in receipt):
         raise AssertionError(("Unexpected native save or readback", approvals, receipt["outcome"]))
-    print("Codex verified one personal save through five scoped native permissions")
+    print("Codex delivered one startup and one prompt, then verified one personal save through five scoped native permissions")
 
 
 if __name__ == "__main__":
