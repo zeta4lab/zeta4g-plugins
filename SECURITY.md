@@ -98,7 +98,21 @@ record read in this turn. `manage.py updates --auto` skips the host's question
 for one checkout and its linked worktrees, never a check. It covers only the
 project and server registered at that time, and never other work outside the checkout. A different
 login on the same OAuth server is not detected. The server keeps the replaced
-record.
+record. Account-linked revisions require the current binding and manual approval.
+
+A personal topic save replaces the reviewed head. The server does not offer a
+conditional topic write, so a concurrent change can only be detected on readback.
+A personal reference stays inside the owner's project. A shared reference is
+visible to project readers. Never change scope to work around an old server. Links require
+active records in the current project and scope. A missing link response blocks
+further writes pending readback. Both history previews and totals are read-only.
+Personal autosave can attach PRs, branches, commits and file labels. Relative
+file names can expand to absolute paths, including credential file names.
+The resulting labels can reveal a username or the layout of your machine.
+Reference handling does not read file contents. Never send key or token values.
+Use `autosave --disable --apply` before working in a checkout whose paths
+should stay local. See [reference checks](docs/memory.md) and the
+[autosave guide](docs/personal-autosave.md).
 
 ## Scoped personal autosave
 

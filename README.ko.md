@@ -15,7 +15,8 @@ Antigravity CLI는 패키지 폴더를 직접 설치합니다.
 | Claude Code | [Claude Code 안내](docs/claude/README.ko.md) | [plugins/claude](plugins/claude/zeta4g-pantry/) | [.claude-plugin](.claude-plugin/marketplace.json) | [tests/claude](tests/claude/) |
 | Antigravity CLI | [Antigravity 안내](docs/agy/README.ko.md) | [plugins/agy](plugins/agy/zeta4g-pantry/) | 폴더 설치 | [tests/agy](tests/agy/) |
 
-[등록 경로 관리와 훅 진단](docs/registrations.ko.md)
+[등록 경로 관리와 훅 진단](docs/registrations.ko.md) · [메모리 수정·연결·이전 버전 확인](docs/memory.ko.md)
+· [개인 자동 저장과 파일 경로](docs/personal-autosave.ko.md)
 
 ## 임시 프로필로 시험하기
 

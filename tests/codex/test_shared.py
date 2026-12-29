@@ -248,7 +248,7 @@ class SharedTests(ScopedCase):
         self.deny("memory_save", {k: v for k, v in SAVE.items() if k != "scope"})
         for change in (dict(scope="personal"), dict(scope="project"), dict(project="beta"),
                        dict(agent="other"), dict(device="other"), dict(session_id="ses-" + "b"*32),
-                       dict(topic="overwrite"), dict(refs=["pr:5"]), dict(content="token: private")):
+                       dict(topic="overwrite"), dict(refs=["pr:0"]), dict(content="token: private")):
             self.deny("memory_save", SAVE | change)
         self.call("memory_save", SAVE, id=MID)
         self.assertIn("pending_save", self.lab.state())
@@ -263,6 +263,27 @@ class SharedTests(ScopedCase):
         self.lab.finish(memory=MID)
         self.assertEqual(self.lab.event("Stop", stop_hook_active=False), {})
         self.assertEqual(self.lab.state()["outcome"], "complete")
+
+    def test_shared_artifacts_need_valid_formats_and_exact_outgoing_project_links(self):
+        self.start()
+        refs = ["pr:5", "file:src/main.rs", "commit:" + "b" * 40, "branch:feat/test"]
+        for bad in ([], [7], "pr:2", ["pr:5"] * 2, ["file:../project"], ["file:/etc/hosts"], ["file:.env"],
+                    ["branch:feat//fix"], ["branch:feat/x.lock"], ["branch:secret/key.pem"],
+                    ["commit:abc"], ["pr:-1"], ["pr:42x"], [f"pr:{i}" for i in range(1, 18)]):
+            self.deny("memory_save", dict(SAVE, refs=bad))
+        self.call("memory_save", dict(SAVE, refs=refs), id=MID)
+        links = [LINK] + [dict(relation="REFERENCES", direction="out", target=ref.replace(":", ":alpha:"))
+                          for ref in refs]
+        self.readback(links=links[0:-1])
+        self.assertIn("pending_save", self.lab.state())
+        self.readback(links=links)
+        self.assertNotIn("pending_save", self.lab.state())
+        self.assertNotIn("src/main.rs", json.dumps(self.lab.state()))
+        self.call("memory_link", dict(project=PROJECT, id=MID, refs=["pr:6"]), id=MID)
+        self.readback(links=links + [dict(relation="REFERENCES", direction="out", target="pr:beta:6")])
+        self.assertIn("pending_save", self.lab.state())
+        self.readback(links=links + [dict(relation="REFERENCES", direction="out", target="pr:alpha:6")])
+        self.assertNotIn("pending_save", self.lab.state())
 
     def test_lost_save_reply_requires_same_input_or_matching_shared_readback(self):
         self.start()

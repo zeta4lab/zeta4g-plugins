@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B scripts/sync_shared.py --check
-      - run: python3 -B -m unittest tests.test_sync_shared tests.test_registrations
+      - run: python3 -B -m unittest tests.test_sync_shared tests.test_registrations tests.test_references
 
   preview:
     name: Codex on ${{ matrix.os }} with Python ${{ matrix.python }}

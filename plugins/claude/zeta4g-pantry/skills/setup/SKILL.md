@@ -138,6 +138,10 @@ follows compatible upgrades without copying a version, hooks or credentials.
 
 ## Account-wide personal autosave
 
+Explain that a personal autosave may include PRs, commits, branches and
+absolute paths to task files, including credential file names. Labels may
+reveal a device username. File contents and secrets stay out of references.
+
 On the owner's request, use the installed helper in a registered version 2
 personal write checkout or an approved personal workspace with native OAuth. Display the settings link locally.
 

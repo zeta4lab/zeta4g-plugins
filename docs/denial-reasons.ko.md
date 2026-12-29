@@ -18,7 +18,7 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 | Scope, project, arguments, agent, device | 등록 정보나 호출 형식과 다름 | 표시된 부분 고치기 |
 | An earlier save is unverified | 앞선 저장을 다시 읽어 확인하지 못함 | 먼저 `memory_get`으로 확인 |
 | Read the current record first | 수정하려면 이번 요청에서 그 기록을 먼저 읽어 확인해야 하며, 이미 대체된 기록은 고칠 수 없음 | 해당 ID를 `memory_get`으로 읽고 재시도 |
-| Pantry updates only personal records | 공유 메모리를 쓰거나 계정으로 연결한 저장소임 | 정정 내용을 로컬에 남기거나 새 기록 저장을 승인받기 |
+| Pantry updates only personal records | 공유 메모리를 쓰는 저장소임 | 정정 내용을 로컬에 남기거나 새 기록 저장을 승인받기 |
 | Read-only, no confirmed write access | 작업 경로나 계정에 쓰기 권한이 없음 | 요약을 로컬에 남기기 |
 | Connection, policy, account mode, account lookup | 로컬 설정이나 계정 연결이 등록과 다름 | 로컬에서 작업하고 doctor 실행 |
 | Already sent, another hook | 같은 호출이 반복되었거나 동시에 처리 중임 | 결과 기다리기 |

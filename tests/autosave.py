@@ -252,6 +252,11 @@ def result(agent="codex", device="lab", record=RECORD, duplicate=False, sid=SESS
     return dict(duplicate=duplicate, agent=agent, device=device, session_id=sid, id=mid, record_hash=proof)
 
 
+def reference_links(refs):
+    return [dict(relation="REFERENCES", direction="out", target=item.replace(":", ":alpha:", 1))
+            for item in refs]
+
+
 def readback(proof, record=RECORD):
     item = dict(record, scope="personal", project="alpha", agent=proof["agent"], device=proof["device"],
                 id=proof["id"], status="active")

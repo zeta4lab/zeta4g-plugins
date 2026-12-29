@@ -29,7 +29,7 @@ class Package(unittest.TestCase):
                  "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
                  "skills/setup/global-pantry.md", "README.md"}
         files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
-        files.update(f"hooks/{name}.py" for name in ("account", "away", "denial", "prompts", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "checkpoint", "connection", "delegation",
+        files.update(f"hooks/{name}.py" for name in ("account", "artifacts", "away", "denial", "prompts", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "checkpoint", "connection", "delegation",
                                                      "lifecycle", "manage", "memory", "run", "state", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):

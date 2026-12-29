@@ -26,18 +26,25 @@ def targets(obj, relation):
                    and isinstance(link.get("target"), str)})
 
 
-def facts(obj):
+def facts(obj, *, links=True):
     """Fields that a revision keeps unless the caller changes them."""
     record = obj["memory"]
-    return dict({key: seal(record.get(key)) for key in ("type", *CHANGES)},
-                sessions=seal(targets(obj, "IN_SESSION")))
+    result = dict({key: seal(record.get(key)) for key in ("type", *CHANGES)},
+                  sessions=seal(targets(obj, "IN_SESSION")))
+    if "topic_key" in record:
+        result["topic_key"] = seal(record["topic_key"])
+    if links:
+        result["links"] = seal([targets(obj, key) for key in ("REFERENCES", "RELATED_TO")])
+    return result
 
 
 def remember(mem, obj):
-    """A verified read permits a revision of that record until the grant is reset."""
+    """Keep verified facts for linking and, in personal mode, revising a record."""
     rows = mem.get("revisable", [])
     key = digest(obj["memory"]["id"])
-    mem["revisable"] = [row for row in rows if row["key"] != key][1 - LIMIT:] + [dict(key=key, facts=facts(obj))]
+    writer = seal([obj["memory"].get(k) for k in ("agent", "device", "subject")])
+    row = dict(key=key, facts=facts(obj), writer=writer)
+    mem["revisable"] = [r for r in rows if r["key"] != key][1 - LIMIT:] + [row]
 
 
 def original(mem, mid):
@@ -70,11 +77,16 @@ def receipt(d, args):
 def matches(pending, obj, mid, agent, device):
     """Compare the new record, its writer and its link to the replaced ID with the receipt."""
     record = obj["memory"]
+    expected = pending["expected"]
+    # Receipts created before link verification contain only the original fields.
+    current = facts(obj, links="links" in expected)
+    if "links" not in expected:
+        current.pop("topic_key", None)
     return bool(MEM_ID.fullmatch(mid) and digest(mid) != pending["revises"]
                 and record.get("id") == mid == pending.get("id", mid)
                 and record.get("agent") == agent and record.get("device") == device
                 and pending["revises"] in map(digest, targets(obj, "SUPERSEDES"))
-                and facts(obj) == pending["expected"])
+                and current == expected)
 
 
 def approvals():
@@ -113,9 +125,9 @@ def automatic(ctx):
         return False
 
 
-def approved(ctx, op):
+def approved(ctx, op, args):
     """Skip only the host's question. The caller has already applied every check to this call."""
-    return op in (TOOL, "memory_get") and automatic(ctx)
+    return (op == TOOL or op == "memory_get" and "history" not in (args or {})) and automatic(ctx)
 
 
 def configure(ctx, args):

@@ -5,6 +5,7 @@ import re
 
 import connection
 from state import AGENT, digest, start_key
+import artifacts
 import denial
 import revision
 from checkpoint import MEM_ID, SESSION, clean
@@ -32,8 +33,9 @@ WRITE = {
     "memory_save",
     "memory_session_end",
     revision.TOOL,
+    artifacts.LINK,
 }
-STORES = {"memory_save", revision.TOOL}
+STORES = {"memory_save", revision.TOOL, artifacts.LINK}
 TYPES = {
     "decision",
     "discovery",
@@ -89,15 +91,23 @@ def receipt(args):
         "key": digest(args["request_id"]),
         "input": digest(json.dumps(args, ensure_ascii=False, sort_keys=True)),
         "fingerprint": save_fingerprint(args),
+        **artifacts.metadata(args),
     }
 
 
-def before_save(d, args):
+def before_save(d, tool, args):
     """Invalidate the old proof before dispatch, even when the reply is lost."""
     mem = d["memory"]
     if not d.get("pending_save"):
-        # Only a revision names an existing record.
-        attempt = revision.receipt(d, args) if "id" in args else receipt(args)
+        if tool == artifacts.LINK:
+            attempt = artifacts.link_receipt(mem, args)
+        elif tool == revision.TOOL:
+            attempt = revision.receipt(d, args)
+        else:
+            attempt = receipt(args)
+            if "topic" in args and (head := mem["topic_check"].get("head")):
+                attempt["heads"] = [head]
+        mem.pop("topic_check", None)
         previous = mem.get("last_save", {})
         if previous.get("input") == attempt["input"]:
             attempt["id"] = previous["id"]
@@ -150,7 +160,7 @@ def read_refusal(tool, args, shared=False):
 
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
-    for key in ("access", "project_write", "origins", "candidates", "revisable", "server_mode"):
+    for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check", "server_mode"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -207,19 +217,24 @@ def scoped_refusal(ctx, d, tool, args):
         return reason
     if tool == "memory_get":
         project, mid = args.get("project"), args["id"]
-        if "history" in args:
+        if "history" in args and not artifacts.history_allowed(ctx, d, args):
             return "arguments"
         if (not isinstance(project, str) or (not shared and project != ctx.project)
                 or digest(project) not in mem.get("origins", [])
                 or not connection.origins(ctx, {project})):
             return "project"
         pending = d.get("pending_save", {})
-        if ((project == ctx.project and pending.get("id") == mid)
+        if (project == ctx.project and (pending.get("id") == mid or pending.get("link") == digest(mid)
+                                        or revision.original(mem, mid))
                 or candidate_key(project, mid) in mem.get("candidates", [])):
             return None
         return "candidate"
     if args.get("project") != ctx.project:
         return "project"
+    if tool == "memory_stats":
+        if shared:
+            return "tool"
+        return None if mem.get("health") in ("read", "ready") else "context"
     if tool == "memory_by_pr":
         return None  # read_refusal requires the matching explicit shared_only flag.
     if tool not in ("memory_context", "memory_search"):
@@ -276,6 +291,11 @@ def refusal(ctx, d, tool, args):
         return "project"
     if ctx.mode != "write":
         return "readonly"
+    if tool == artifacts.LINK:
+        return access_refusal(mem) or artifacts.link_refusal(ctx, d, args)
+    if d.get("pending_save") and (d["pending_save"].get("link")
+                                  or ctx.requires_mode and tool not in STORES):
+        return "pending"
     if args.get("agent") != AGENT:
         return "identity"
     if reason := access_refusal(mem):
@@ -310,7 +330,9 @@ def refusal(ctx, d, tool, args):
         if "importance" in args and (type(args["importance"]) is not int
                                      or not 1 <= args["importance"] <= 5):
             return "arguments"
-        if (set(args) - {"agent", "device", "request_id", "type", "project", "scope",
+        if reason := artifacts.save_refusal(ctx, d, args):
+            return reason
+        if (set(args) - {"agent", "device", "request_id", "type", "project", "scope", "topic", "refs",
                          "session_id", "title", "content", "importance"}
                 or not args.get("content") or not args.get("title")):
             return "arguments"
@@ -370,11 +392,17 @@ def observe_projects(ctx, d, obj):
 
 
 def observe(ctx, d, tool, args, response):
-    if not allowed(ctx, d, tool, args):
+    if tool == artifacts.LINK:
+        # This operation has no request key. A second dispatch is never authorized.
+        pending = d.get("pending_save", {})
+        if (not pending.get("link") or pending["input"] != revision.seal(args)
+                or not connection_ready(ctx, d)):
+            return
+    elif not allowed(ctx, d, tool, args):
         return
     mem = d["memory"]
     if tool in STORES:
-        before_save(d, args)
+        before_save(d, tool, args)
     elif tool == "memory_get" and mem.get("written") == args.get("id"):
         require_readback(d)
     obj = None
@@ -382,10 +410,18 @@ def observe(ctx, d, tool, args, response):
         obj = result(response)
         if tool == "memory_projects":
             return observe_projects(ctx, d, obj)
+        elif tool == artifacts.LINK:
+            if obj.get("id") != args["id"]:
+                raise ValueError
+            pending["id"] = obj["id"]
+        elif tool == "memory_stats":
+            if not artifacts.valid_stats(ctx, obj, TYPES):
+                return "Discard these statistics. The project or counts could not be verified."
         elif tool == "memory_context":
             if not mem.get("access") or not isinstance(obj.get("memories"), list):
                 raise PermissionError
             remember_candidates(ctx, mem, obj)
+            artifacts.remember_topic(mem, args, obj)
             mem.update(health="ready" if mem.get("id") else "read")
         elif tool in ("memory_search", "memory_by_pr"):
             remember_candidates(ctx, mem, obj)
@@ -409,6 +445,8 @@ def observe(ctx, d, tool, args, response):
                     or record.get("scope") != ctx.memory_scope or record.get("status") != "active"
                     or (ctx.memory_scope == "personal" and not connection.same_subject(ctx, record))):
                 return f"Discard this result. Its ID, origin or active {ctx.memory_scope} scope was not verified."
+            if "history" in args and ctx.requires_mode and not artifacts.valid_history(args, obj):
+                return "Discard this result. The prior revisions could not be verified."
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
@@ -418,7 +456,7 @@ def observe(ctx, d, tool, args, response):
                     return "This candidate does not verify the outstanding save."
                 else:
                     raise ValueError
-            if ctx.requires_mode and ctx.memory_scope == "personal":
+            if ctx.requires_mode and args["project"] == ctx.project:
                 revision.remember(mem, obj)
         elif tool == "memory_session_end":
             if obj["session_id"] != args["session_id"]:
@@ -470,7 +508,9 @@ def describe(ctx, d):
         if pending.get("id"):
             details += f" Verify pending memory {pending['id']} with memory_get before another save."
         else:
-            details += " Save result unknown. Check existing records before retrying identical input."
+            details += (" Link result unknown. Recheck the original ID with memory_get. Do not resend."
+                        if pending.get("link") else
+                        " Save result unknown. Check existing records before retrying identical input.")
         if pending.get("session_id"):
             details += f" Original session {pending['session_id']}."
     return details
@@ -480,6 +520,10 @@ def matches(ctx, pending, obj, mid):
     m = obj["memory"]
     valid = (m.get("project") == ctx.project and m.get("scope") == ctx.memory_scope
              and m.get("status") == "active" and connection.same_subject(ctx, m))
+    if not artifacts.matches(pending, obj):
+        return False
+    if "link" in pending:
+        return valid and m.get("id") == mid == pending.get("id", mid)
     if "revises" in pending:
         return valid and revision.matches(pending, obj, mid, AGENT, ctx.device)
     return (
@@ -500,7 +544,7 @@ def verified(d, mid):
     proof = d.pop("pending_save")
     mem = d["memory"]
     mem.update(verified=mid, last_save=dict(proof, id=mid), health="ready")
-    if "revises" in proof:
+    if "revises" in proof or "link" in proof:
         if not mem.get("id"):
             mem["health"] = "read"
     else:

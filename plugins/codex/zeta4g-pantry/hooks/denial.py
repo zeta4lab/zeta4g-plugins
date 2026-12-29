@@ -50,7 +50,10 @@ REASONS = {
     "duplicate": "This record was already sent under another request_id. Verify the original with memory_get.",
     "unread": "Read the current record first. Call memory_get for its exact ID in this turn, then retry the update. "
               "A replaced record cannot be updated.",
-    "revision": "Pantry updates only personal records from a checkout registered on this device. "
+    "link": "Read both active records with memory_get in the current project before linking them.",
+    "topic": "Check this topic with memory_context using only project, shared=false and topic. "
+             "Read any current record and confirm replacement with the user.",
+    "revision": "Pantry updates only personal records from a verified checkout. "
                 "Keep the correction local, or ask the user to approve a new record.",
     "pending": "An earlier save is unverified. Check the status checkpoint and verify that save with memory_get "
                "before sending another.",

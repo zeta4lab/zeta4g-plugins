@@ -204,7 +204,7 @@ class PersonalTests(ScopedCase):
         self.deny("memory_save", {k: v for k, v in PERSONAL.items() if k != "device"})
         for change in (dict(scope="shared"), dict(scope="project"), dict(project="beta"),
                        dict(agent="other"), dict(device="other"), dict(session_id="ses-"+"b"*32),
-                       dict(refs=["pr:12"]), dict(topic="replace"), dict(content="token: private")):
+                       dict(refs=["pr:0"]), dict(topic="replace"), dict(content="token: private")):
             self.deny("memory_save", PERSONAL | change)
         self.projects("read", True)
         self.call("memory_context", CONTEXT, memories=[])

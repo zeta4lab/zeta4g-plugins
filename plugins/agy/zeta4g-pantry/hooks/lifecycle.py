@@ -191,7 +191,7 @@ def before(ctx, d, ev, call):
         calls.pop(key, None)
         raise denial.Refused("autosave") from None
     if op in memory.STORES:
-        memory.before_save(d, args)
+        memory.before_save(d, op, args)
     ctx.save(d)
     # Continue to the host's normal permission check. Never approve on its behalf.
     return {"decision": "allow"}

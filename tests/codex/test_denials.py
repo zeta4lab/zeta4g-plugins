@@ -124,13 +124,37 @@ class AccountDenials(unittest.TestCase):
                     event = dict(client.envelope("projects", {}), tool_input=binding)
                     self.expect(client, "Include the current repository_binding", event)
 
-    def test_account_link_cannot_revise(self):
+    def test_account_revision_requires_the_current_binding_and_manual_approval(self):
         for client in prepare(self):
             with self.subTest(client=client.identity["agent"]):
                 client.work()
                 args = dict(client.identity, project="alpha", id="mem-" + "a" * 32, request_id="revise-one",
                             title="Changed")
-                self.expect(client, "updates only personal records", client.envelope("update", args))
+                self.expect(client, "Read the current record first", client.envelope("update", args))
+                get = dict(project="alpha", id=args["id"])
+                client.call("context", dict(project="alpha", shared=False), dict(memories=[get]))
+                original = dict(get, scope="personal", status="active", type="procedure", importance=3,
+                                title="Previous", content="Use one index")
+                client.call("get", get, dict(memory=original, links=[]))
+                self.expect(client, "Include the current repository_binding",
+                            dict(client.envelope("update", args), tool_input=args))
+                client.denied("update", dict(args, repository_binding="0" * 64))
+                client.denied("stats", dict(project="alpha", repository_binding="1" * 64))
+                client.call("stats", dict(project="alpha"), dict(project="alpha", memories=1, active=1,
+                            sessions=0, active_by_type={"procedure": 1}), automatic=False)
+                client.denied("link", dict(get, refs=["pr:9"], repository_binding="0" * 64))
+                client.call("link", dict(get, refs=["pr:9"]), dict(id=get["id"]), automatic=False)
+                reference = dict(relation="REFERENCES", direction="out", target="pr:alpha:9")
+                client.call("get", get, dict(memory=original, links=[reference]), automatic=False)
+                self.assertNotIn("pending_save", client.lab.state())
+                new = "mem-" + "d" * 32
+                client.call("update", args, dict(id=new), automatic=False)
+                self.assertEqual(client.lab.state()["pending_save"]["id"], new)
+                reply = dict(memory=dict(original | client.identity, id=new, title="Changed"),
+                             links=[reference, dict(relation="SUPERSEDES", direction="out", target=args["id"])])
+                client.call("get", dict(get, id=new), reply, automatic=False)
+                self.assertEqual(client.lab.state()["memory"]["verified"], new)
+                self.assertNotIn("pending_save", client.lab.state())
 
     def test_changed_repository(self):
         for client in prepare(self):
