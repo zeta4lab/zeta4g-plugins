@@ -206,6 +206,16 @@ step numbers and hashes of outstanding tool calls. The hook reads the
 opens a transcript or the sign-in store. Removing the plugin leaves both
 places intact. See the [guide](docs/agy/README.md).
 
+With automatic titles enabled, the first hook can save the project label
+and a short task title in the CLI's local conversation list. If the hook
+has no local title service details, it checks the conversation ID,
+artifact directory and local file metadata. It can read and write the
+matching title annotation under `~/.gemini/antigravity-cli/annotations/`.
+The CLI does not identify the author. In `replace` mode, a title-only file
+created and observed in the first two seconds can be replaced once. Use
+`--preserve` to keep all existing titles. The hook keeps an ownership hash
+in the checkpoint. Titling does not open a memory session.
+
 ## Server records
 
 The selected Zeta4G service receives project-scoped queries and approved

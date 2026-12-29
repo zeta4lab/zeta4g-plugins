@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code · Codex · Antigravity CLI `0.5.0`**
+[한국어](README.ko.md) · **Claude Code and Codex `0.5.0` · Antigravity CLI `0.5.1`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.

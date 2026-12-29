@@ -100,7 +100,8 @@ def converse(lab, service, prompt, script, *flags):
     service.seen, service.script = [], list(script)
     env = dict(lab.env, GEMINI_API_KEY="synthetic-local-only",
                GOOGLE_GEMINI_BASE_URL=f"http://127.0.0.1:{service.server_port}")
-    lab.run("agy", "--no-server", "--dangerously-skip-permissions", *flags, "-p", prompt, env=env, timeout=50)
+    permissions = ["--dangerously-skip-permissions"] if script else []
+    lab.run("agy", "--no-server", *permissions, *flags, "-p", prompt, env=env, timeout=50)
     if service.script:
         raise AssertionError("The host did not reach the end of the script")
     return service.seen
@@ -202,6 +203,31 @@ def stop_continuation(lab, service):
     print("Stop continuation prompted the model once and completed the handoff")
 
 
+def first_prompt_title(lab, service):
+    """A text-only model never runs a command. Inspect the title agy actually lists."""
+    before = set(lab.store.glob("*/*/state.json"))
+    lab.manage("titles", "--auto", "--apply")
+    try:
+        seen = converse(lab, service, "인수인계받은 배포 계획을 확인해 줘. 코드 수정 없이 로컬에서만 확인해 줘.", [])
+        if len(seen) != 1 or "stage=title" in seen[0]:
+            raise AssertionError("The first request needed another step for its title")
+        path, = set(lab.store.glob("*/*/state.json")) - before
+        sid = path.parent.name
+        for resume in (False, True):
+            if resume:
+                converse(lab, service, "hello", [], "--conversation", sid)
+            listing = lab.run("agy", "conversations", "list", "--limit", "0")
+            row, = (line for line in listing.splitlines() if sid in line)
+            if not row.rstrip().endswith("[Example] 배포 계획 확인"):
+                raise AssertionError(("Unexpected native conversation title", resume, row))
+            state = json.loads(path.read_text())
+            if state["title"]["status"] != "managed" or state["active"] or calls(lab):
+                raise AssertionError("Titling a question must leave development and memory inactive")
+    finally:
+        lab.manage("titles", "--off", "--apply")
+    print("Antigravity listed the first Korean prompt title without a tool call and kept it on resume")
+
+
 def managed_titles(lab, service):
     """Verify real loopback ConversationService title management on title, begin, pivot and rename."""
     import hashlib
@@ -275,6 +301,7 @@ def verify(lab, service):
     round_trip(lab, service)
     revise(lab, service)
     stop_continuation(lab, service)
+    first_prompt_title(lab, service)
     managed_titles(lab, service)
     personal_autosave(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")

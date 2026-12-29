@@ -1,6 +1,8 @@
-"""Manage Antigravity conversation titles over the local loopback ConversationService.
+"""Manage Antigravity conversation titles from the first prompt.
 
-Default title_mode="replace" claims an unowned (e.g. host-generated) title once
+The CLI can omit ConversationService details from PreInvocation. In that case
+only a new root conversation can receive a local title annotation.
+Default title_mode="replace" claims an unowned host-generated title once
 while protecting explicit stage="protect" choices and any later user rename after
 Pantry owns the title. title_mode="preserve" keeps any pre-existing title
 untouched. ConversationService has no compare-and-swap, so automatic updates
@@ -13,14 +15,16 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import time
 from types import SimpleNamespace
 import urllib.error
 import urllib.request
 
 import away
+import prompts
 from checkpoint import title
-from state import AGY, Context, device_policy, digest, lock
+from state import AGY, Context, atomic_bytes, device_policy, digest, lock, trusted_file
 
 LOOPBACK = re.compile(r"^(?:localhost|127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})$")
 METHODS = frozenset(("GetConversation", "UpdateConversation"))
@@ -152,18 +156,121 @@ def installed():
     return Path(__file__).resolve().parents[1] == AGY / "plugins/zeta4g-pantry"
 
 
+def _check_cli_directory(path):
+    st = path.lstat()
+    if (not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid()
+            or st.st_mode & 0o022 or path.resolve() != path):
+        raise PermissionError
+
+
+def _first_annotation(ctx, path):
+    """Recognize the interactive CLI's title-only write during conversation creation."""
+    if ctx.title_mode != "replace":
+        return None
+    presence = path.parent.parent / "presence"
+    _check_cli_directory(presence)
+    started = trusted_file(presence / (ctx.sid + ".lock"), private=False).stat().st_mtime_ns
+    # The interactive CLI creates 0644 annotations under the usual 022 umask.
+    existing = trusted_file(path, private=False).stat()
+    # The CLI does not tag the author. Limit takeover to the first two seconds
+    # of a new conversation and never discard pins or any other metadata.
+    now = time.time_ns()
+    if (not started <= existing.st_mtime_ns <= now <= started + 2_000_000_000
+            or existing.st_mode & 0o111 or existing.st_size > 2048):
+        return None
+    raw = path.read_bytes()
+    if not raw.startswith(b'title:"') or not raw.endswith(b'"'):
+        return None
+    try:
+        # The CLI's single quoted string is also valid JSON. Reject extra fields.
+        if not json.loads(raw[len(b"title:"):]).strip():
+            return None
+    except ValueError:
+        return None
+    return existing
+
+
+def _cli_title(ctx, d, requested, event):
+    # agy 1.6.5 supplies the CLI workspace and current conversation to hooks,
+    # but reserves the loopback service credentials for commands. Match both
+    # identities and the first user step. A resumed chat can also have number 0.
+    root = AGY.parent / "antigravity-cli"
+    brain = root / "brain" / ctx.sid
+    if ("ANTIGRAVITY_LS_ADDRESS" in os.environ or "ANTIGRAVITY_CSRF_TOKEN" in os.environ
+            or type(event.get("initialNumSteps")) is not int or event["initialNumSteps"] != 1
+            or event.get("artifactDirectoryPath") != str(brain)
+            or os.environ.get("ANTIGRAVITY_CONVERSATION_ID") != ctx.sid
+            or os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", ctx.sid) != ctx.sid
+            or os.environ.get("PLUGIN_ROOT") != str(AGY / "plugins/zeta4g-pantry")):
+        return
+    directory = root / "annotations"
+    path = directory / (ctx.sid + ".pbtxt")
+    try:
+        wanted = f"[{ctx.label}] {title(requested)}"
+        raw = ("title:" + json.dumps(wanted, ensure_ascii=False)).encode("utf-8")
+        for folder in (AGY.parent, root, brain.parent, brain):
+            _check_cli_directory(folder)
+        directory.mkdir(mode=0o700, exist_ok=True)
+        _check_cli_directory(directory)
+        if os.path.lexists(path):
+            try:
+                before = _first_annotation(ctx, path)
+            except (OSError, RuntimeError):
+                before = None
+            if before is None:
+                d["title"] = dict(status="protected", reason="existing")
+                return
+        else:
+            before = None
+        try:
+            atomic_bytes(path, raw, replace=before is not None, expected=before)
+        except (FileExistsError, FileNotFoundError):
+            d["title"] = dict(status="protected", reason="race")
+            return
+        if trusted_file(path).stat().st_size != len(raw) or path.read_bytes() != raw:
+            d["title"] = dict(status="protected", reason="race")
+            return
+        d["title"] = dict(status="managed", owned=digest(wanted), initial=True)
+    except (OSError, ValueError, RuntimeError):
+        # A different CLI layout or inaccessible profile must not block the turn.
+        return
+
+
+def _title_wording(text):
+    # Treat the indirect Korean request "바뀌게 해 줘" like "바꿔 줘"
+    # for the fixed-vocabulary title only. Never change the autosave intent.
+    return re.sub(r"바뀌(?:게|도록)\s*(?:해|만들어)(?=\s*(?:줘|주세|주실))", "바꿔", text)
+
+
+def initial(ctx, d, requested, event):
+    """Set a first title without a model action."""
+    t = d.get("title", {})
+    if (not ctx.auto_title or t.get("owned") or t.get("status") == "protected"
+            or not installed() or type(event.get("invocationNum")) is not int or event["invocationNum"] != 0):
+        return
+    if not requested:
+        text = event["lastUserInput"]
+        wording = _title_wording(text)
+        if wording == text or not (requested := prompts.classify(wording).title):
+            return
+    if endpoint():
+        manage(ctx, d, requested, initial=True)
+    else:
+        _cli_title(ctx, d, requested, event)
+
+
 def outside(ctx, policy, event):
     """An unambiguous prompt may fill an empty title without opening memory."""
-    if not installed() or not endpoint():
+    if not installed() or not isinstance(event.get("lastUserInput"), str):
         return
-    match = away.named_title(policy, event.get("lastUserInput"))
+    match = away.named_title(policy, _title_wording(event["lastUserInput"]))
     if not match:
         return
     _, entry, candidate = match
     if entry.get("auto_title") is True:
         target = SimpleNamespace(sid=ctx.sid, auto_title=True, label=title(entry["label"]),
                                  title_mode="preserve")
-        manage(target, {}, candidate, initial=True)
+        initial(target, {}, candidate, event)
 
 
 def apply(data, sid):
