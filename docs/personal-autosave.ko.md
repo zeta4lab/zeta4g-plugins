@@ -2,7 +2,7 @@
 
 [English](personal-autosave.md) · [Codex](codex/README.ko.md) · [Claude Code](claude/README.ko.md)
 
-Pantry 0.4.0에서는 **Codex**, **Claude Code**, **Antigravity CLI** 모두
+Pantry 0.5.0에서는 **Codex**, **Claude Code**, **Antigravity CLI** 모두
 등록된 개인 쓰기(`personal` + `write`) 체크아웃에서 검증된 개인 메모리 자동 저장이
 **기본으로 활성화**됩니다(`manage.py autosave --disable --apply`로 경로별 해제 가능).
 계정 승인을 지원하는 Zeta4G 서버에서는 Codex와 Claude Code가 브라우저의 계정 단위
@@ -59,6 +59,12 @@ Pantry 0.4.0에서는 **Codex**, **Claude Code**, **Antigravity CLI** 모두
   참조를 만들 때 파일을 열거나 심볼릭 링크를 따라가지 않습니다. 파일 내용이나
   키 값은 넣지 마세요. 훅이 돌려준 순서 그대로 `memory_save`에 넣습니다.
   [수동 저장과 공개 범위](memory.ko.md)도 확인하세요.
+- 이번 요청의 개인 `memory_projects` 응답에 `personal_references: true`가
+  있는지 확인합니다. MCP 1.7.1처럼 참조 지원이 확인되지 않는 서버에서는
+  기존 개인 권한으로 승인된 요약만 한 번 자동 저장합니다. 생략한 참조가
+  있으면 원래 기록과 세션을 확인한 뒤 **References omitted** 안내를
+  표시합니다. 실패 후 참조를 빼고 다시 전송하지 않습니다. MCP를 업그레이드하면
+  다음 저장부터 참조가 포함됩니다.
 - 한 기기에서는 두 도구가 로컬 예약을 공유합니다. 여러 기기에서는 서버가
   인증된 개인 계정과 프로젝트별로 본문을 정규화해 같은 결과를 한 번만
   기록합니다. 유니코드 호환 문자, 대소문자, 단어 사이의 공백과 문장부호
@@ -66,8 +72,10 @@ Pantry 0.4.0에서는 **Codex**, **Claude Code**, **Antigravity CLI** 모두
 - 서버는 이미 열린 본인 세션을 사용하고 새 기록에 필요한 경우에만 세션을
   만듭니다. 중복 요청은 원본 ID를 돌려받습니다. 두 도구 모두 `memory_get`으로
   활성 개인 기록, 작성자, 기기, 제목, 유형, 본문과 원래 세션 연결을 확인합니다.
-  같은 요약으로 전송한 참조는 원래 기록에 한 번씩 연결됩니다. 두 도구 모두
-  각자 보낸 `REFERENCES`를 확인합니다. 누락 시 미확인 상태를 유지합니다.
+  같은 요약으로 전송한 참조는 원래 기록에 한 번씩 연결됩니다. 중복 저장이나
+  응답 복구를 포함해 각 도구는 자신이 보낸 `refs`를 `memory_get`에 그대로 넣고
+  `matched_refs`에서 모든 대상을 확인합니다. 기본 목록의 100개가 이미 채워졌어도
+  이번 요청의 최대 16개를 확인합니다. 누락 시 미확인 상태를 유지합니다.
   중복 요청은 `unchanged`로 남고 다른 도구의 세션을 가져오지 않습니다.
 - 서버가 응답하지 않거나 승인 버전이 바뀌면 자동 저장을 멈춥니다. 응답이
   불확실하면 원래 스레드의 `status`에서 `autosave_request_id`를 확인하고

@@ -30,6 +30,31 @@ def reference_keys(args):
                   (item.split(":", 1) for item in args.get("refs", [])))
 
 
+def reference_read_allowed(ctx, d, args):
+    """A targeted read can only check the pending write's exact set of labels."""
+    pending = d.get("pending_save", {})
+    mid = args.get("id")
+    if (not ctx.requires_mode or ctx.memory_scope != "personal"
+            or d["memory"].get("personal_references") is not True
+            or args.get("project") != ctx.project or not isinstance(mid, str) or not MEM_ID.fullmatch(mid)
+            or not references.valid(args.get("refs")) or pending.get("references") != reference_keys(args)):
+        return False
+    # Ordinary candidate, lost-reply and project checks still run in memory.
+    return pending.get("id", mid) == mid and ("link" not in pending or pending["link"] == digest(mid))
+
+
+def references_match(proof, obj, selected):
+    if selected:
+        # The ordinary link page can omit the most recent references. Never
+        # trust this extra field on an unsolicited or unpaired result.
+        matches = obj.get("matched_refs")
+        return (isinstance(matches, list) and len(matches) == len(proof["references"])
+                and all(isinstance(value, str) for value in matches)
+                and sorted(map(digest, matches)) == proof["references"])
+    actual = {digest(target) for target in revision.targets(obj, "REFERENCES")}
+    return actual.issuperset(proof["references"])
+
+
 def remember_topic(mem, args, obj):
     """A save by topic replaces the current head. Only accept an unfiltered exact preview."""
     if set(args) != {"project", "topic", "shared"} or args["shared"] is not False:
@@ -93,7 +118,7 @@ def metadata(args):
     return proof
 
 
-def matches(proof, obj):
+def matches(proof, obj, *, selected=False):
     record = obj["memory"]
     if "importance" in proof and (type(record.get("importance")) is not int
                                   or record["importance"] != proof["importance"]):
@@ -102,10 +127,8 @@ def matches(proof, obj):
         if (revision.seal(record.get("topic_key")) != proof["topic"]
                 or list(map(digest, revision.targets(obj, "SUPERSEDES"))) != proof.get("heads", [])):
             return False
-    if "references" in proof:
-        actual = {digest(target) for target in revision.targets(obj, "REFERENCES")}
-        if not actual.issuperset(proof["references"]):
-            return False
+    if "references" in proof and not references_match(proof, obj, selected):
+        return False
     if "related" in proof and proof["related"] not in map(digest, revision.targets(obj, "RELATED_TO")):
         return False
     if "link" in proof:

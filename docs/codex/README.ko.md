@@ -6,7 +6,7 @@
 작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
 확인할 수 있습니다.
 
-**버전 `0.4.1`** · Codex CLI · Git · Python 3.11 이상
+**버전 `0.5.0`** · Codex CLI · Git · Python 3.11 이상
 
 Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 [검증 범위](testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
@@ -16,6 +16,8 @@ Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 개인 OAuth 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하고
 저장소를 기존 프로젝트에 연결하세요. 새 기기에서도 같은 규칙을 적용합니다.
 기존 전역 검사기 갱신 방법도 안내합니다. 로컬·읽기·공유 경로는 아래에서 직접 등록하세요.
+
+[다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [자동 저장과 파일 경로](../personal-autosave.ko.md)
 
 ## 한 세션에서 다음 세션까지
 

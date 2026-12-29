@@ -19,8 +19,12 @@ in the [autosave guide](personal-autosave.md#saving-and-verification).
 
 Account-linked checkouts require the current `repository_binding` on every call.
 Updates there always require approval. Include the binding on stats and links.
+Look for `personal_references: true` in the personal `memory_projects` reply.
+The flag describes server support only. It never grants write access.
 Older servers may reject private references or bound stats and links. Keep the
-scope and binding unchanged. A local `updates --auto` choice does not approve
+scope and binding unchanged. Keep requested manual references intact and
+pause if the server cannot accept them. Only [autosave](personal-autosave.md)
+can select a summary alone before dispatch. A local `updates --auto` choice does not approve
 history reads, metadata writes or links.
 
 For a topic such as `index-refresh`, a new save supersedes the active record.
@@ -41,6 +45,17 @@ Use `memory_by_pr` with `pr_number=42` and `shared_only=false` in personal mode
 or `shared_only=true` in shared mode. Check the active record and project with
 `memory_get`. Edits retain existing references. A replacement by topic starts
 with only the references approved for that save.
+
+For a pending personal save or link on a supporting server, call `memory_get`
+with the original project, ID and the **same `refs` from that write**. In
+project `alpha`, `["pr:42","file:.env"]` should yield `matched_refs` of
+`["pr:alpha:42","file:alpha:.env"]`. Only outgoing references attached to
+that ID count. This check works even after hundreds of links. The default
+page returns at most 100 links per direction. If a reference is absent
+there, repeat the read with the original list. Verify the record and
+original session as usual. If any requested target is missing from
+`matched_refs`, leave the write pending. For shared records, check the
+outgoing links in the ordinary response.
 
 Always verify the result with `memory_get`. For an uncertain save or update,
 check the original request first and reuse only identical input and its key.

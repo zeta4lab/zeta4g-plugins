@@ -18,6 +18,8 @@ fixed text. They never repeat the rejected value, an ID, a path or a server repl
 | Scope, project, arguments, agent or device | The call differs from the registration or the operation's fields | Correct the named part |
 | An earlier save is unverified | A previous save has no confirmed readback | Verify it with `memory_get` first |
 | Read the current record first | An update needs a verified read of that exact record in this turn, and a replaced record cannot be updated | `memory_get` for the ID, then retry |
+| Check this topic | A save can replace the active record for a topic | Check the exact topic and read its current record before approving replacement |
+| Read both active records | A link needs verified endpoints | Read both IDs in the current project and scope |
 | Pantry updates only personal records | The checkout uses shared memory | Keep the correction local, or approve a new record |
 | Read-only, or no confirmed write access | The checkout or account does not permit writing | Keep the summary local |
 | Connection, policy, account mode or account lookup | The local configuration or account link no longer matches | Keep work local and run doctor |
@@ -26,7 +28,10 @@ fixed text. They never repeat the rejected value, an ID, a path or a server repl
 Content rules cover formatting, length, line breaks, addresses, paths,
 credential labels and shapes, IP addresses, long numbers, credential
 filenames and unbroken runs of 32 or more characters. A long hyphenated
-file name also matches the last rule. Describe the file in ordinary words.
+file name also matches the last rule. Describe the file in ordinary words
+in the summary. Personal [reference labels](memory.md) can include absolute
+paths and names of authentication files in `refs` or checkpoint `files`.
+Keep secrets and file contents out of these fields.
 
 A conversation can work on a registered personal project from a folder outside
 any checkout. The agent names the project once and Pantry applies that

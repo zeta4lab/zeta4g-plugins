@@ -6,6 +6,8 @@ import re
 import connection
 from state import AGENT, digest, start_key
 import artifacts
+import closures
+from closures import PUBLIC_SUMMARY
 import denial
 import revision
 from checkpoint import MEM_ID, SESSION, clean
@@ -24,7 +26,7 @@ READ_ARGS = {
     "memory_projects": set(),
     "memory_context": FILTERS,
     "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "history"},
+    "memory_get": {"project", "id", "refs", "history"},
     "memory_stats": {"project"},
     "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
@@ -45,13 +47,6 @@ TYPES = {
     "procedure",
     "task",
     "episode",
-}
-PUBLIC_SUMMARY = {
-    "complete": "Work complete.",
-    "blocked": "Work blocked.",
-    "interrupted": "Work interrupted.",
-    "idle": "Session ended.",
-    "pending": "Work pending.",
 }
 
 
@@ -160,7 +155,8 @@ def read_refusal(tool, args, shared=False):
 
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
-    for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check", "server_mode"):
+    for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check",
+                "personal_references", "server_mode"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -282,6 +278,8 @@ def refusal(ctx, d, tool, args):
         return "connection"
     if tool == "memory_projects":
         return "arguments" if args else None
+    if tool == "memory_get" and "refs" in args and not artifacts.reference_read_allowed(ctx, d, args):
+        return "arguments"
     mem = d["memory"]
     if mem.get("server_mode") != ctx.memory_scope:
         return "mode" if mem.get("server_mode") else "projects"
@@ -302,6 +300,8 @@ def refusal(ctx, d, tool, args):
         return reason
     if tool == "memory_session_end":
         fields = {"project", "agent", "session_id", "summary"}
+        if d.get("selected_close"):
+            return None if set(args) == fields and closures.matches(ctx, d, args) else "close"
         if not mem.get("id") or args.get("session_id") != mem.get("id"):
             return "session"
         if args.get("summary") not in PUBLIC_SUMMARY.values():
@@ -387,6 +387,8 @@ def observe_projects(ctx, d, obj):
         origins = connection.origins(ctx, {p for p in projects if isinstance(p, str) and p})
         if len(origins) > 512:
             raise RPCError
+    if mode == "personal" and obj.get("personal_references") is True:
+        mem["personal_references"] = True
     mem.update(access=True, server_mode=mode, origins=sorted(digest(p) for p in origins),
                project_write=rows[0]["role"] == "write" and rows[0].get("write_consent_required") is False)
 
@@ -450,8 +452,12 @@ def observe(ctx, d, tool, args, response):
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
-                if matches(ctx, pending, obj, args["id"]):
+                if matches(ctx, pending, obj, args["id"], selected="refs" in args):
                     verified(d, args["id"])
+                elif (pending.get("references") and mem.get("personal_references") is True
+                      and "refs" not in args and not artifacts.references_match(pending, obj, False)):
+                    return ("References unverified. Read the same ID with memory_get and the exact refs "
+                            "from the original write. Do not repeat the write.")
                 elif not pending.get("id"):
                     return "This candidate does not verify the outstanding save."
                 else:
@@ -461,13 +467,18 @@ def observe(ctx, d, tool, args, response):
         elif tool == "memory_session_end":
             if obj["session_id"] != args["session_id"]:
                 raise ValueError
-            mem.update(closed=True, health="closed")
+            if obj["session_id"] == d.get("selected_close", {}).get("session_id"):
+                closures.check(ctx, d, confirm=True)
+            elif obj["session_id"] == mem.get("id"):
+                mem.update(closed=True, health="closed")
     except ERRORS:
         # Revoke failed calls, but allow another lookup of a mismatched
         # receipt under an intact grant. Never discard a pending write.
         if tool == "memory_projects" or (ctx.requires_mode and (
                 obj is None or tool != "memory_get" or not isinstance(obj.get("memory"), dict))):
             reset_access(mem)
+        if tool == "memory_session_end" and d.get("selected_close"):
+            return "Previous session closure unconfirmed. Check status before retrying."
         mem["health"] = "unverified"
         require_readback(d)
         if ctx.requires_mode and tool == "memory_projects" and obj is not None:
@@ -505,6 +516,8 @@ def describe(ctx, d):
         details += " Personal record updates approved for this checkout."
     pending = d.get("pending_save")
     if pending:
+        if pending.get("references") and mem.get("personal_references") is True:
+            details += " Include the original refs in memory_get and verify every matched_refs target."
         if pending.get("id"):
             details += f" Verify pending memory {pending['id']} with memory_get before another save."
         else:
@@ -516,11 +529,11 @@ def describe(ctx, d):
     return details
 
 
-def matches(ctx, pending, obj, mid):
+def matches(ctx, pending, obj, mid, *, selected=False):
     m = obj["memory"]
     valid = (m.get("project") == ctx.project and m.get("scope") == ctx.memory_scope
              and m.get("status") == "active" and connection.same_subject(ctx, m))
-    if not artifacts.matches(pending, obj):
+    if not artifacts.matches(pending, obj, selected=selected):
         return False
     if "link" in pending:
         return valid and m.get("id") == mid == pending.get("id", mid)

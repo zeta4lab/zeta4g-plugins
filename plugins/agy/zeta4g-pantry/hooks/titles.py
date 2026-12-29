@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import time
+from types import SimpleNamespace
 import urllib.error
 import urllib.request
 
@@ -147,12 +148,30 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False, initial=False):
         return "manual"
 
 
+def installed():
+    return Path(__file__).resolve().parents[1] == AGY / "plugins/zeta4g-pantry"
+
+
+def outside(ctx, policy, event):
+    """An unambiguous prompt may fill an empty title without opening memory."""
+    if not installed() or not endpoint():
+        return
+    match = away.named_title(policy, event.get("lastUserInput"))
+    if not match:
+        return
+    _, entry, candidate = match
+    if entry.get("auto_title") is True:
+        target = SimpleNamespace(sid=ctx.sid, auto_title=True, label=title(entry["label"]),
+                                 title_mode="preserve")
+        manage(target, {}, candidate, initial=True)
+
+
 def apply(data, sid):
     """Apply title management during a verified checkpoint command in the installed plugin."""
     stage = data.get("stage")
     if stage not in ("title", "begin", "pivot", "rename"):
         return None
-    if Path(__file__).resolve().parents[1] != AGY / "plugins/zeta4g-pantry":
+    if not installed():
         return "manual" if stage == "rename" else None
     cwd = Path.cwd().resolve()
     policy = device_policy()

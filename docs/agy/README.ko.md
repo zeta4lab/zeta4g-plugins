@@ -2,11 +2,13 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.4.1`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.5.0`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
 여기서 동작하지 않습니다. `agy plugin import`로 Claude용 패키지를 변환하지 마세요.
+
+[다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [자동 저장과 파일 경로](../personal-autosave.ko.md)
 
 ## 설치하기
 
@@ -56,6 +58,10 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 `.agents`·`.agent`·`_agents`·`_agent` 또는 플러그인 `mcp_config.json`에 있는
 `my-zeta4g`는 거부합니다.
 
+자동 제목을 켜면 로컬 제목 서비스를 사용할 수 있을 때 첫 요청으로도 제목을
+지정합니다. Git 저장소 밖에서 등록한 개인 프로젝트 하나를 지목하면 빈 제목만
+채웁니다. 기존 제목을 유지하며 프로젝트를 선택하거나 메모리에 연결하지 않습니다.
+
 ## 사용하기
 
 | 스킬 | 용도 |
@@ -75,7 +81,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 트리에도 적용됩니다. 그 밖의 곳이나 서버가 바뀐 뒤에는 적용되지 않습니다. 이 CLI의 자체
 권한 설정도 함께 적용됩니다.
 
-[개인 참조](../memory.ko.md)는 자동 저장에도 포함됩니다. `record.refs`에 PR을,
+지원하는 서버에서는 [개인 참조](../memory.ko.md)도 자동 저장합니다. 구버전에서는
+요약만 저장하고 생략한 참조가 있으면 알려 줍니다. `record.refs`에 PR을,
 `files`에 관련 파일을 넣으면 절대 경로도 추가합니다. 인증 파일 이름에
 계정명이 드러날 수 있습니다. 파일 내용과 비밀값은 넣지 마세요.
 
@@ -88,7 +95,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
   7초 뒤 스스로 멈추고 실패를 거절로 바꿉니다. CLI가 훅을 아예 실행하지 않는
   경우는 막을 수 없습니다. 서버 권한을 좁게 유지하세요.
 - 메모리 호출 결과에 대한 안내는 다음 모델 단계에 전달됩니다.
-- 대화 종료 이벤트가 없습니다. 메모리 세션은 직접 종료하세요.
+- 대화 종료 이벤트가 없습니다. 7일 이상 멈춰 있는 세션은 상태 화면에서 ID를
+  확인하고 개별 요청으로 종료할 수 있습니다.
 - 계정 폴더·저장소 자동 탐색, 브라우저 계정 자동 저장 설정, 전역 `pantry` 연결은
   제공하지 않습니다. 개인 자동 저장은 체크아웃 기본 활성화와 로컬 중복 예약 원장으로
   동작합니다.

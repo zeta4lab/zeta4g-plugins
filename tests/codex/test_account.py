@@ -30,6 +30,37 @@ class AccountAutosave(unittest.TestCase):
             self.assertEqual(client.lab.state()["outcome"], "complete")
             self.assertNotIn("client.key", str(client.lab.state()))
 
+    def test_exact_batch_proof_checks_the_original_session_for_an_account_duplicate(self):
+        from tests.autosave import reference_links
+        for client in (self.x, self.c):
+            approved(client)
+            refs = [f"pr:{i}" for i in range(1, 16)] + ["file:/etc/example/.env"]
+            record = dict(RECORD, refs=refs)
+            client.finish(record)
+            proof = result(duplicate=not client.x)
+            msg = client.call("save", account_save(client, record), proof)
+            self.assertIn("matched_refs", msg)
+            get = dict(project="alpha", id=MID, refs=refs)
+            client.denied("get", dict(get, refs=refs[:-1]))
+            client.denied("get", dict(get, id="mem-" + "c" * 32))
+            item = readback(proof)
+            item["links"] += reference_links([f"pr:{i}" for i in range(100, 199)])
+            targets = [row["target"] for row in reference_links(refs)]
+            hint = client.call("get", dict(project="alpha", id=MID), item)
+            self.assertIn("exact refs", hint)
+            client.call("get", get, dict(item, matched_refs=targets[:-1]))
+            self.assertIn("pending_save", client.lab.state())
+            # A malformed targeted response suspends automatic permission.
+            # Only read back the original with explicit approval.
+            wrong = dict(item, links=item["links"][1:], matched_refs=targets)
+            self.assertNotIn("autosave verified", client.call("get", get, wrong, automatic=False))
+            self.assertIn("pending_save", client.lab.state())
+            msg = client.call("get", get, dict(item, matched_refs=targets), automatic=False)
+            self.assertIn("autosave verified" if client.x else "Existing record verified", msg)
+            self.assertEqual(client.lab.state()["outcome"], "complete")
+            self.assertNotIn("pending_save", client.lab.state())
+            self.assertNotIn("/etc/example/.env", str(client.lab.state()))
+
     def test_missing_reference_on_get_does_not_confirm(self):
         client = self.x
         approved(client)
@@ -41,6 +72,28 @@ class AccountAutosave(unittest.TestCase):
         self.assertNotIn("autosave verified", reply)
         self.assertIn("pending_save", client.lab.state())
         self.assertNotEqual(client.lab.state()["outcome"], "complete")
+
+    def test_account_summary_only_is_decided_before_save_and_bound_to_the_same_request(self):
+        for client, flag in ((self.x, None), (self.c, "true")):
+            approved(client, references=flag)
+            full = dict(RECORD, refs=["pr:42", "file:/etc/example/auth.json"])
+            hint = client.finish(full)
+            self.assertIn("without refs", hint)
+            self.assertIn("References omitted", hint)
+            self.assertNotIn("auth.json", hint)
+            original = account_save(client)
+            self.assertNotIn("refs", original)
+            self.assertNotIn("refs=", client.finish(full))
+            self.assertEqual(original, account_save(client))
+            client.denied("save", account_save(client, full))
+            client.denied("save", dict(original, content="Unreviewed change"))
+            proof = result(duplicate=not client.x)
+            self.assertIn("memory_get", client.call("save", original, proof))
+            client.denied("save", original)
+            msg = client.call("get", dict(project="alpha", id=MID), readback(proof))
+            self.assertIn("References omitted", msg)
+            self.assertIn("References omitted", client.last_notice)
+            self.assertEqual(client.lab.state()["outcome"], "complete")
 
     def test_show_account_link_is_read_only(self):
         for client in (self.x, self.c):
@@ -152,6 +205,37 @@ class AccountAutosave(unittest.TestCase):
             self.assertNotIn("pending_save", client.lab.state())
             self.assertEqual(client.lab.state()["memory"].get("id"), SESSION if client.x else None)
             client.denied("get", query)
+            client.denied("save", original)
+
+    def test_lost_reply_can_check_only_the_original_references_for_a_recalled_id(self):
+        for client in (self.x, self.c):
+            approved(client)
+            refs = ["pr:42", "file:/workspace/.env"]
+            record = dict(RECORD, refs=refs)
+            client.finish(record)
+            original = account_save(client, record)
+            client.pre(client.envelope("save", original))
+            client.lab.event("Interrupt")
+            client.lab.event("SessionStart", source="resume")
+            client.submit()
+            grant = approval(client, state="disabled", eligible=False)
+            client.access(automatic=False, grant=grant)
+            row = dict(project="alpha", id=MID)
+            query = dict(row, refs=refs, autosave_request_id=original["request_id"])
+            client.denied("get", query)
+            client.access(automatic=False, grant=dict(grant, personal_references=True))
+            client.denied("get", query)
+            client.call("search", dict(CONTEXT, query="retries"), dict(memories=[row]), automatic=False)
+            client.denied("get", dict(query, refs=refs[:1]))
+            client.denied("get", dict(query, autosave_request_id="pa-" + "e" * 32))
+            proof = result(duplicate=not client.x)
+            detail = dict(readback(proof), matched_refs=["pr:alpha:42", "file:alpha:/workspace/.env"])
+            client.call("get", query, detail, automatic=False)
+            self.assertIn("pending_save", client.lab.state())
+            msg = client.call("get", query, dict(detail, autosave_receipt=proof), automatic=False)
+            self.assertIn("verified", msg)
+            self.assertNotIn("pending_save", client.lab.state())
+            self.assertNotIn("/workspace/.env", str(client.lab.state()))
             client.denied("save", original)
 
     def test_mismatched_duplicate_and_link_cannot_complete(self):

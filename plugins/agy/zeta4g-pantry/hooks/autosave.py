@@ -15,6 +15,7 @@ import unicodedata
 import uuid
 
 from checkpoint import MEM_ID, SESSION, title
+import artifacts
 import memory
 import prompts
 import references
@@ -270,16 +271,16 @@ def instruction(ctx, d):
     if intent.get("sent"):
         pending = d.get("pending_save", {})
         if pending.get("id"):
-            return f"Now call memory_get for project={ctx.project} id={pending['id']}. Verify the original session."
+            refs = (" Include the same refs as memory_save and check matched_refs."
+                    if intent.get("has_refs") and m.get("personal_references") is True else "")
+            return f"Now call memory_get for project={ctx.project} id={pending['id']}.{refs} Verify the original session."
         return HOLD
     if intent.get("starting"):
         return HOLD
     if not m.get("id"):
         return (f"Call native memory_session_start once for project={ctx.project} agent={AGENT} "
                 f"device={ctx.device} request_id={m['request']}. Wait for its receipt.")
-    fields = "exact finish record fields"
-    if intent.get("has_refs"):
-        fields += " including the refs list from the finish acknowledgement"
+    fields = references.save_fields(intent)
     return (f"Now call native memory_save once with the {fields} and "
             f"project={ctx.project} scope=personal agent={AGENT} device={ctx.device} "
             f"session_id={m['id']} request_id={intent['request']}. No other fields.")
@@ -290,7 +291,7 @@ def replay(ctx, d, record):
     intent = d.get("automatic_save")
     if intent:
         if intent["record"] == fingerprint(record) and reviewed(ctx, d):
-            return references.instructions(instruction(ctx, d), record)
+            return references.instructions(instruction(ctx, d), record, intent)
         return HOLD
     if (d.get("save_complete") == fingerprint(record) and d.get("review_stamp")
             and d["review_stamp"] == worktree_stamp(ctx) and d["checks"].get("stage") == "finish"):
@@ -326,10 +327,9 @@ def prepare(ctx, d, record):
                 "Verification is still pending there. Do not save separately.")
     if result == "unconfirmed":
         raise PermissionError
-    if "refs" in record:
-        intent["has_refs"] = True
+    references.plan(intent, record, m, fingerprint)
     d["automatic_save"] = intent
-    return references.instructions(instruction(ctx, d), record)
+    return references.instructions(instruction(ctx, d), record, intent)
 
 
 def reviewed(ctx, d):
@@ -349,7 +349,9 @@ def matches(ctx, d, op, args):
         return False
     if op == "memory_get":
         mid = d.get("pending_save", {}).get("id")
-        return bool(intent.get("sent") and mid and args == dict(project=ctx.project, id=mid))
+        return bool(intent.get("sent") and mid and args.get("id") == mid and args.get("project") == ctx.project
+                    and not set(args) - {"project", "id", "refs"}
+                    and ("refs" not in args or artifacts.reference_read_allowed(ctx, d, args)))
     author = dict(project=ctx.project, agent=AGENT, device=ctx.device)
     if op == "memory_session_start":
         return args == dict(author, request_id=d["memory"].get("request"))
@@ -357,7 +359,7 @@ def matches(ctx, d, op, args):
         record = {key: args[key] for key in ("type", "title", "content", "refs") if key in args}
         return (args == dict(author, **record, session_id=d["memory"].get("id"),
                              request_id=intent["request"], scope="personal")
-                and fingerprint(record) == intent["record"])
+                and references.matches(intent, record, d["memory"], fingerprint))
     return False
 
 
@@ -406,9 +408,10 @@ def observe(ctx, d, op, args, reply):
         transition(ctx, intent, "sent", "verified")
         d.pop("automatic_save")
         d["save_complete"] = intent["record"]
+        notice = references.confirmation(d, intent)
         if (d["checks"].get("stage") == "finish" and d["checks"].get("memory") == "auto"
                 and intent["stamp"] == d.get("review_stamp") == worktree_stamp(ctx)):
             d["checks"]["memory"] = m["verified"]
-            return "Personal autosave verified with memory_get. Finish recorded. Do not save again."
-        return "Original personal write verified. Review the current work separately."
+            return "Personal autosave verified with memory_get. Finish recorded. Do not save again." + notice
+        return "Original personal write verified. Review the current work separately." + notice
     return None

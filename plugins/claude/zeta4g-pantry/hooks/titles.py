@@ -1,7 +1,5 @@
 """Manage Claude Code session titles using fixed bilingual vocabulary."""
 
-import re
-
 import away
 from checkpoint import title
 import prompts
@@ -45,16 +43,10 @@ def outside(policy, event):
 
     This selects no project, grants nothing and keeps no record.
     """
-    text = event.get("prompt")
-    info = prompts.classify(text)
-    if not info.title:
+    match = away.named_title(policy, event.get("prompt"))
+    if not match:
         return {}
-    line = text.strip().splitlines()[0][:200]
-    named = [roots for project, roots in away.projects(policy).items()
-             if re.search(rf"(?<![\w.-]){re.escape(project)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])", line, re.I)]
-    if len(named) != 1 or len(named[0]) != 1:
-        return {}
-    entry = policy["repositories"][named[0][0]]
+    _, entry, candidate = match
     if entry.get("auto_title") is not True:
         return {}
     label = title(entry["label"])
@@ -63,7 +55,7 @@ def outside(policy, event):
         if entry.get("title_mode", "replace") == "preserve" or existing.startswith(f"[{label}] "):
             return {}
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                   "sessionTitle": f"[{label}] {info.title}"}}
+                                   "sessionTitle": f"[{label}] {candidate}"}}
 
 
 def intent(text):

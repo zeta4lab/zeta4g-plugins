@@ -12,6 +12,27 @@ spec.loader.exec_module(references)
 
 
 class ReferenceLabels(unittest.TestCase):
+    def test_no_payload_change_after_a_refresh_or_failed_save(self):
+        summary = dict(title="Parser", type="bugfix", content="Keep the current parser.")
+        record = dict(summary, refs=["file:/etc/example/client.pem"])
+        memory = {"personal_references": True}
+        intent = dict(record=record)
+        references.plan(intent, record, memory, dict)
+        self.assertTrue(references.matches(intent, record, memory, dict))
+        self.assertFalse(references.matches(intent, summary, memory, dict))
+        for disabled in ({}, {"personal_references": False}, {"personal_references": 1}):
+            self.assertFalse(references.matches(intent, record, disabled, dict))
+            self.assertFalse(references.matches(intent, summary, disabled, dict))
+            legacy = dict(record=record)
+            references.plan(legacy, record, disabled, dict)
+            self.assertTrue(references.matches(legacy, summary, disabled, dict))
+            self.assertFalse(references.matches(legacy, record, memory, dict))
+            self.assertFalse(references.matches(legacy, dict(summary, title="Different"), memory, dict))
+        no_refs = dict(record=summary)
+        references.plan(no_refs, summary, {}, dict)
+        self.assertNotIn("summary_only", no_refs)
+        self.assertFalse(references.confirmation({}, no_refs))
+
     def test_reference_kinds_and_limits(self):
         labels = ["pr:42", "branch:feat/task-management", "commit:ca0ffee", "file:.env",
                   "file:/home/example/work/.aws/credentials", "file:/private/config/credentials.json",

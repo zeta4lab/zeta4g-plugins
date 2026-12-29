@@ -23,7 +23,7 @@ class PersonalAutosave(unittest.TestCase):
                 lab.event("SessionStart", source="startup")
                 client.submit("Fix the credential parser")
                 lab.checkpoint("begin", title="Repair parser", goal="Check labels", plan="Run tests")
-            client.access()
+            client.access(grant=dict(ACCESS, personal_references=True))
             lab = client.lab
             relative = "config/credentials.json"
             outside = "/etc/example/client.pem"
@@ -43,10 +43,37 @@ class PersonalAutosave(unittest.TestCase):
             client.save(dict(record, refs=refs))
             item = dict(client.identity, **record, id=MID, scope="personal", status="active")
             item.pop("refs")
-            reply = client.call("get", dict(project="alpha", id=MID),
-                                dict(memory=item, links=[LINK] + reference_links(refs)))
+            client.denied("get", dict(project="alpha", id=MID, refs=["pr:99"]))
+            matched = [row["target"] for row in reference_links(refs)]
+            reply = client.call("get", dict(project="alpha", id=MID, refs=refs),
+                                dict(memory=item, links=[LINK], matched_refs=matched))
             self.assertIn("autosave verified", reply)
+            self.assertNotIn("References omitted", client.last_notice)
             self.assertEqual(lab.state()["outcome"], "complete")
+
+    def test_old_server_gets_one_summary_even_with_checkpoint_files(self):
+        from tests.autosave import FINISH
+        for client, flag in ((self.x, {}), (self.c, {"personal_references": False})):
+            client.lab.event("SessionStart", source="startup")
+            agent = client.identity["agent"]
+            client.submit("Fix the " + agent + " fixture")
+            client.lab.checkpoint("begin", title="Check labels", goal="Review a change", plan="Test it")
+            client.access(grant=dict(ACCESS, personal_references=True))
+            # A new project check must invalidate the earlier capability.
+            client.access(grant=dict(ACCESS, **flag))
+            record = dict(RECORD, title="Check " + agent, content="Verify the fixture for " + agent)
+            files = [".env", "/etc/example/client.pem"]
+            msg = str(client.lab.checkpoint("finish", files=files, record=record, **FINISH))
+            self.assertIn("References omitted", msg)
+            self.assertNotIn("refs=", msg)
+            self.assertNotIn("client.pem", msg)
+            client.start()
+            client.denied("save", client.save_args(dict(record, refs=["file:.env"])))
+            client.save(record)
+            client.denied("save", client.save_args(record))
+            self.assertIn("References omitted", client.verify(record))
+            self.assertIn("References omitted", client.last_notice)
+            self.assertNotIn("client.pem", client.last_notice)
 
     def test_single_approval_and_selective_revocation_without_profile_writes(self):
         x, c = self.x, self.c

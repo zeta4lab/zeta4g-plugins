@@ -22,8 +22,8 @@ class Lifecycle(unittest.TestCase):
         self.lab.event("PostToolUse", **event, result=value if isinstance(value, str) else json.dumps(value), error=error)
         return self.lab.invoke(1)
 
-    def access(self, scope="personal"):
-        self.call("memory_projects", {}, dict(mode=scope, projects=["alpha", "beta"], project_access=[
+    def access(self, scope="personal", **features):
+        self.call("memory_projects", {}, dict(features, mode=scope, projects=["alpha", "beta"], project_access=[
             dict(project="alpha", role="write", write_consent_required=False)]))
         self.call("memory_context", dict(project="alpha", shared=scope == "shared"), dict(memories=[]))
 
@@ -427,13 +427,44 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "race"})
         self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))
 
+        # Outside Git, one personal project name can label an empty title but
+        # cannot select the project, start a session or bypass the memory gate.
+        lab.oauth()
+        lab.manage("edit", "--memory-scope", "personal", "--apply")
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state.update(title="", updates=[], get_titles=[])
+        text = "alpha의 업그레이드 계획 확인해서 보고해"
+        for skipped in ("alphabet 계획 확인해 줘", "Check the release plan", "alpha 계획 확인해 줘. 제목은 유지해"):
+            self.assertFalse(lab.submit(skipped, cwd=lab.home, env=ls_env))
+        self.assertFalse(lab.submit(text, cwd=lab.home, env=ls_env, rootConversationId=str(uuid.uuid4())))
+        self.assertFalse(state["updates"])
+        self.assertFalse(lab.submit(text, cwd=lab.home, env=ls_env))
+        self.assertEqual(state["updates"], ["[Example] 업그레이드 계획 확인"])
+        self.assertFalse(list(lab.store.glob(f"*/{lab.sid}/state.json")))
+        self.assertFalse((lab.policy.parent / "away").exists())
+        access = lab.event("PreToolUse", cwd=lab.home, **lab.memory("memory_projects", {}))
+        self.assertEqual(access["decision"], "deny")
+        state["title"] = "My existing title"
+        lab.submit(text, cwd=lab.home, env=ls_env)
+        self.assertEqual(state["title"], "My existing title")
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state.update(title="", updates=[])
+        lab.submit("이전 작업 인수인계 받아서 진행해.", env=ls_env)
+        self.assertEqual(state["updates"], ["[Example] 인수인계 작업 재개"])
+        self.assertTrue(lab.state()["title"]["initial"])
+        state["title"] = "Edited by user"
+        run_cp("begin", title="새 제목", goal="Verify", plan="Check")
+        self.assertEqual(state["title"], "Edited by user")
+
     def test_personal_automatic_file_and_pr_references(self):
         lab = self.lab
         lab.oauth()
         lab.setup("personal", "--mode", "write")
         lab.submit("Fix the parser and verify references")
         lab.begin()
-        self.access()
+        self.access(personal_references=True)
         record = dict(type="decision", title="Parser", content="Store reference labels.", refs=["pr:28"])
         refs = ["pr:28", "file:.env", "file:" + str(lab.repo / ".env"), "file:/etc/example/auth.json"]
         hint = lab.finish("auto", record=record, files=[".env", "/etc/example/auth.json"])
@@ -444,13 +475,43 @@ class Lifecycle(unittest.TestCase):
         send = dict(args, scope="personal", session_id=SID, request_id=lab.state()["automatic_save"]["request"],
                     **record)
         self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", send))["decision"], "deny")
-        self.call("memory_save", dict(send, refs=refs), dict(id=MID))
+        self.assertIn("matched_refs", self.call("memory_save", dict(send, refs=refs), dict(id=MID)))
         links = [dict(relation="IN_SESSION", direction="out", target=SID)]
-        links += [dict(relation="REFERENCES", direction="out", target=r.replace(":", ":alpha:", 1))
-                  for r in refs]
+        matched = [r.replace(":", ":alpha:", 1) for r in refs]
         item = dict(send, id=MID, status="active")
+        get = dict(project="alpha", id=MID, refs=refs)
+        bad = lab.memory("memory_get", dict(get, refs=refs[1:]))
+        self.assertEqual(lab.event("PreToolUse", **bad)["decision"], "deny")
         self.assertIn("Personal autosave verified",
-                      self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=links)))
+                      self.call("memory_get", get, dict(memory=item, links=links, matched_refs=matched)))
+        self.assertEqual(lab.state()["outcome"], "complete")
+
+    def test_legacy_autosave_reports_omission_and_verifies_one_summary(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write")
+        lab.submit("Fix missing local details")
+        lab.begin()
+        self.access()
+        record = dict(type="decision", title="Check work", content="Keep original receipt.")
+        full = dict(record, refs=["pr:42"])
+        hint = lab.finish("auto", record=full, files=["/etc/example/auth.json"])
+        self.assertIn("References omitted", hint)
+        self.assertNotIn("auth.json", hint)
+        self.assertNotIn("refs=", hint)
+        author = dict(project="alpha", agent="agy", device="workstation")
+        start = dict(author, request_id=lab.state()["memory"]["request"])
+        self.assertIn("without refs", self.call("memory_session_start", start, dict(session_id=SID)))
+        send = dict(author, scope="personal", session_id=SID, request_id=lab.state()["automatic_save"]["request"],
+                    **record)
+        self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", dict(send, **full)))["decision"], "deny")
+        self.call("memory_save", send, dict(id=MID))
+        self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", send))["decision"], "deny")
+        item = dict(send, id=MID, status="active")
+        links = [dict(relation="IN_SESSION", direction="out", target=SID)]
+        msg = self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=links))
+        self.assertIn("References omitted", msg)
+        self.assertIn("Personal autosave verified", msg)
         self.assertEqual(lab.state()["outcome"], "complete")
 
     def test_personal_autosave_default_on_dedup_and_opt_out(self):

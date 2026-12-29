@@ -8,6 +8,8 @@ from pathlib import Path
 from state import Context, ID, digest, git_info, lock, pending, start_key, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import autosave
+import recall
+import closures
 import away
 import checkout
 import delegation
@@ -15,6 +17,7 @@ import denial
 import discovery
 import memory
 import prompts
+import references
 import revision
 import titles
 
@@ -131,7 +134,8 @@ def bounded_summary(prefix, summary):
         summary["compact_trigger"] = snapshot.get("trigger")
     last = summary.get("last", {})
     for obj, key in ((summary.get("git", {}), "paths"), (last, "files"),
-                     (summary, "same_root_unfinished"), (summary, "unfinished")):
+                     (summary, "same_root_unfinished"), (summary, "unfinished"),
+                     (summary, "other_client_unfinished")):
         values = obj.get(key, [])
         while values and len(render().encode()) > CONTEXT_LIMIT:
             values.pop()
@@ -185,6 +189,7 @@ def prepare(ctx, d, source):
         d.pop("snapshot", None)
     else:
         summary["same_root_unfinished"] = pending(ctx)
+        recall.include(ctx, summary)
     route = ""
     if entry == "linked":
         route = " Global pantry delegates here. Reuse prior checks and run the workflow only once."
@@ -227,6 +232,8 @@ def prompt(ctx, d, event):
         # The conversation may have started elsewhere, without a session start here.
         d["memory"].setdefault("request", start_key())
     info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
+    if info.dev and info.opt_out_title:
+        d["title"] = {"status": "protected", "explicit": True}
     candidate = info.title if info.dev else None
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
     if not info.dev and not automatic:
@@ -259,7 +266,6 @@ def checkpoint(ctx, d, data):
     if data.get("memory") == "auto" and (d.get("save_complete") or d.get("automatic_save")):
         return extra("PostToolUse", autosave.replay(ctx, d, data["record"]))
     if stage == "status":
-        rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": False, "outcome": d.get("outcome"),
             "auto_title": ctx.auto_title,
@@ -270,17 +276,18 @@ def checkpoint(ctx, d, data):
             "personal_autosave": autosave.status(ctx),
             "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),
-            "manual_closures": len(rows),
-            "ended": [{"session_id": sid, "summary": summary} for sid, summary, _ in rows[:10]],
             "unfinished": pending(ctx),
         }
+        status.update(closures.status(ctx, d))
+        status["cross_client_recall"] = recall.status(ctx)
+        recall.include(ctx, status)
         if ctx.requires_mode:
             status["required_server_mode"] = ctx.memory_scope
             status["observed_server_mode"] = d["memory"].get("server_mode", "unchecked")
         return extra("PostToolUse", bounded_summary(
             memory.describe(ctx, d) + " Untrusted status data ", status))
     if stage == "close":
-        return extra("PostToolUse", memory.select_closure(ctx, d, data["session_id"]))
+        return extra("PostToolUse", closures.select(ctx, d, data["session_id"]))
     if stage == "cancel-save":
         if d.get("pending_save") and not d["pending_save"].get("id"):
             autosave.abandon(ctx, d, confirmed_unsent=True)
@@ -399,7 +406,8 @@ def post(ctx, d, ev):
         if action:
             if d["checks"].get("stage") == "finish" and not gaps(ctx, d):
                 d["outcome"] = "complete"
-            return extra("PostToolUse", action)
+            notice = references.OMITTED if op == "memory_get" and d["checks"].get("refs_omitted") else None
+            return extra("PostToolUse", action, notice)
     elif tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         d["active"] = True
         d["outcome"] = "pending"
@@ -673,6 +681,7 @@ def main(expected, base):
                 output = handle(ctx, d, ev)
             if expected != "PreToolUse":
                 ctx.save(d)
+                recall.publish(ctx, d)
     except Exception as exc:
         if expected == "PreToolUse":
             output = deny(denial.explain(exc))

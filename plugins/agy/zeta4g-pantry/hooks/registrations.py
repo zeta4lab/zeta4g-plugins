@@ -88,6 +88,19 @@ def listing(args):
     display(dict(version=data["version"], count=len(rows), registrations=rows), args.json)
 
 
+def entry_at(data, root, primary):
+    """Inspect explicit and inherited peer registrations without importing peer code."""
+    entry = data["repositories"].get(str(root))
+    if entry is not None or not primary:
+        return entry
+    excluded = any(root.is_relative_to(x) for profile in ("account_repositories", "paused_account_repositories")
+                   for x in data.get(profile, {}).get("exclude", []))
+    parent = data["repositories"].get(str(primary))
+    if not excluded and parent and "worktree_of" not in parent:
+        return dict(parent, worktree_of=str(primary))
+    return None
+
+
 def diagnose(args):
     """Compare registrations in this private profile. Peer settings are data, never executable."""
     if getattr(args, "server", False):
@@ -104,16 +117,8 @@ def diagnose(args):
                 clients[name] = dict(registration="absent")
                 continue
             data = load(path)
-            entry = data["repositories"].get(str(root))
-            inherited = False
-            if entry is None and primary:
-                excluded = any(root.is_relative_to(x) for profile in (
-                    "account_repositories", "paused_account_repositories")
-                    for x in data.get(profile, {}).get("exclude", []))
-                parent = data["repositories"].get(str(primary))
-                if not excluded and parent and "worktree_of" not in parent:
-                    entry = dict(parent, worktree_of=str(primary))
-                    inherited = True
+            entry = entry_at(data, root, primary)
+            inherited = str(root) not in data["repositories"]
             if entry is None:
                 clients[name] = dict(registration="unregistered")
                 continue

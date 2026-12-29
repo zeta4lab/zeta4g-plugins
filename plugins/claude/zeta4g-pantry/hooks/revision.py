@@ -127,7 +127,7 @@ def automatic(ctx):
 
 def approved(ctx, op, args):
     """Skip only the host's question. The caller has already applied every check to this call."""
-    return (op == TOOL or op == "memory_get" and "history" not in (args or {})) and automatic(ctx)
+    return (op == TOOL or op == "memory_get" and not {"history", "refs"}.intersection(args or {})) and automatic(ctx)
 
 
 def configure(ctx, args):

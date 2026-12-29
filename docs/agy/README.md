@@ -2,10 +2,12 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.4.1`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Development preview `0.5.0`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
+
+[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)
 
 ## Install from this checkout
 
@@ -59,6 +61,11 @@ is read-only. Pantry accepts an HTTPS `/oauth/mcp` address or a private local
 entry in workspace `.agents`, `.agent`, `_agents` or `_agent` MCP files, or in
 plugin `mcp_config.json` files.
 
+If automatic titles are enabled, the first recognized prompt can name a
+conversation when the local title service is available. Outside Git, mention
+one registered personal project to fill an empty title. This leaves the
+project unselected and memory closed. An existing name is preserved.
+
 ## Use it
 
 | Skill | Use |
@@ -80,6 +87,7 @@ also covers linked worktrees that follow the checkout. It does not apply
 elsewhere or after the server changes. This CLI also applies its own permission
 setting.
 
+Older servers receive only the summary and the hook reports omitted references.
 For [personal references](../memory.md) include PR numbers in `record.refs`
 and relevant files in `files`. Autosave adds absolute paths too. A credential
 file name may identify a local account. Keep file contents and secrets out.
@@ -95,7 +103,8 @@ file name may identify a local account. Keep file contents and secrets out.
   denial. A host that skips hooks entirely is outside this protection. Keep
   server permissions narrow.
 - Results of a memory call reach the model as a hook message on its next step.
-- The host reports no session end. Close memory sessions manually.
+- The host reports no session end. After seven idle days, status can show
+  a previous session for explicit manual closure. Check the exact ID first.
 - Account-wide repository discovery, browser account autosave settings, and the
   global `pantry` shortcut are not available in this host; personal autosave
   uses checkout-level default-on policy and the shared local ledger.

@@ -11,6 +11,9 @@ from pathlib import Path
 import socket
 import subprocess
 import time
+from types import SimpleNamespace
+
+import away
 
 from checkpoint import title
 import prompts
@@ -74,7 +77,19 @@ def current(client, ctx):
     return name
 
 
-def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False):
+def outside(ctx, policy, event):
+    """Only name an empty root thread. Do not create a project binding or session."""
+    match = away.named_title(policy, event.get("prompt"))
+    if not match:
+        return
+    root, entry, candidate = match
+    if entry.get("title_cli"):
+        target = SimpleNamespace(root=root, outside=ctx.cwd, sid=ctx.sid, codex=entry["title_cli"],
+                                 label=title(entry["label"]), title_mode="preserve")
+        manage(target, {"title": {}}, candidate, initial=True)
+
+
+def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False, keep_existing=False):
     t = d["title"]
     if not explicit and t.get("status") == "protected":
         return "protected"
@@ -111,7 +126,7 @@ def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False):
                         t.clear()
                         t.update(status="protected", reason="user_edit")
                         return "protected"
-                    if not t.get("owned") and old and ctx.title_mode == "preserve":
+                    if not t.get("owned") and old and (keep_existing or ctx.title_mode == "preserve"):
                         t.clear()
                         t.update(status="protected", reason="existing")
                         return "protected"

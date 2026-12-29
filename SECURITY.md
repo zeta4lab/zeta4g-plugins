@@ -91,6 +91,16 @@ A worktree can hold untrusted code, such as a branch from someone else. Before
 you open one, turn off its approvals or register it with
 `--memory-scope local`. The worktree's own entry and device exclusions win.
 
+## Local cross-client handoff
+
+The optional preview stores a goal and next step with local matching metadata
+under the owner's private configuration directory. Only include de-identified
+summaries. Check that the same personal account is in use before enabling it.
+Two OAuth logins to the same endpoint cannot be distinguished offline. See
+[local handoff](docs/registrations.md#pick-up-work-in-another-client) for
+the matching rules and removal command. Session access stays with each client.
+The age of a session alone never authorizes closure.
+
 ## Personal record updates
 
 `memory_update` passes the same checks as a save and works only on a personal
@@ -110,6 +120,13 @@ Personal autosave can attach PRs, branches, commits and file labels. Relative
 file names can expand to absolute paths, including credential file names.
 The resulting labels can reveal a username or the layout of your machine.
 Reference handling does not read file contents. Never send key or token values.
+Only a current personal `memory_projects` result with `personal_references: true`
+enables automatic references. An older service receives the summary alone
+under the same approval. A failed write never triggers a reduced retry.
+A targeted personal `memory_get` must use the pending write's exact references.
+The hook checks the original ID or a permitted recovery candidate and compares
+all `matched_refs` targets with the saved digests. The ordinary link page is
+bounded. An unsolicited `matched_refs` list cannot confirm a write.
 Use `autosave --disable --apply` before working in a checkout whose paths
 should stay local. See [reference checks](docs/memory.md) and the
 [autosave guide](docs/personal-autosave.md).

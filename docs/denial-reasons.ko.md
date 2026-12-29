@@ -19,6 +19,8 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 | An earlier save is unverified | 앞선 저장을 다시 읽어 확인하지 못함 | 먼저 `memory_get`으로 확인 |
 | Read the current record first | 수정하려면 이번 요청에서 그 기록을 먼저 읽어 확인해야 하며, 이미 대체된 기록은 고칠 수 없음 | 해당 ID를 `memory_get`으로 읽고 재시도 |
 | Pantry updates only personal records | 공유 메모리를 쓰는 저장소임 | 정정 내용을 로컬에 남기거나 새 기록 저장을 승인받기 |
+| Check this topic | 같은 주제의 기존 기록이 교체될 수 있음 | 해당 주제를 조회하고 활성 기록을 읽은 뒤 교체 승인받기 |
+| Read both active records | 기록 간 연결을 위해 양쪽의 확인이 필요함 | 현재 프로젝트와 범위에서 두 ID를 각각 읽기 |
 | Read-only, no confirmed write access | 작업 경로나 계정에 쓰기 권한이 없음 | 요약을 로컬에 남기기 |
 | Connection, policy, account mode, account lookup | 로컬 설정이나 계정 연결이 등록과 다름 | 로컬에서 작업하고 doctor 실행 |
 | Already sent, another hook | 같은 호출이 반복되었거나 동시에 처리 중임 | 결과 기다리기 |
@@ -26,7 +28,8 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 내용 검사는 형식, 길이, 줄바꿈, 주소, 경로, 인증 정보의 이름과 형태, IP 주소,
 긴 숫자, 인증 파일 이름, 끊김 없이 이어진 32자 이상의 문자열을 확인합니다.
 하이픈으로 이어진 긴 파일명도 마지막 규칙에 걸립니다. 파일명을 일반 문장으로
-풀어 쓰세요.
+풀어 쓰세요. 개인 [참조](memory.ko.md)는 `refs` 또는 체크포인트의 `files`에
+인증 파일 이름과 절대 경로도 넣을 수 있습니다. 비밀 값이나 파일 내용은 제외하세요.
 
 저장소 밖 폴더에서도 등록된 개인 프로젝트를 다룰 수 있습니다. 에이전트가
 프로젝트 이름을 한 번 지정하면 그 대화가 끝날 때까지 해당 저장소의 등록 정보를

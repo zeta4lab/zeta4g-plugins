@@ -10,6 +10,7 @@ import autosave
 import connection
 import memory
 import registrations
+import recall
 import revision
 from state import AGY, Binding, MANUAL_SCOPES, POLICY, atomic, device_policy, lock, private_dir, repository, trusted_file
 
@@ -143,6 +144,7 @@ def doctor(args):
                   memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), automatic_sessions=False,
                   auto_title=ctx.auto_title,
                   title_mode=ctx.title_mode if ctx.auto_title else "off",
+                  cross_client_recall=recall.status(ctx),
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none",
                   live_mcp="not_checked", installation=installed())
@@ -192,6 +194,7 @@ def main():
     revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
+    recall.arguments(commands, binding, guard=check_installation)
     registrations.arguments(commands, check, binding, guard=check_installation,
                             configured=connection.configured)
     check.set_defaults(run=doctor)

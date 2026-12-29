@@ -148,7 +148,7 @@ pending state and use the doctor steps below before changing settings.
 ## Resume or diagnose
 
 1. Ask the **status** skill for the project, last observed connection health,
-   pending save and ended manual sessions. It also lists up to two recent
+   pending save and ended or long-idle manual sessions. It also lists up to two recent
    unfinished checkpoints under the same binding. Another thread may still
    be active. A fresh start cannot infer its end from age.
 2. If the project, device or access looks wrong, run **doctor**. It checks
@@ -189,11 +189,21 @@ that leave all observed metadata identical are outside this check. If Git
 cannot be checked safely, including repositories with executable clean or
 process filters, report the limitation and review manually.
 
+## When the first event is a prompt
+
+If no startup event reached Pantry, a recognized first prompt can fill an
+empty title when automatic titles are enabled. Existing names stay in place.
+Status reports `session_start_seen=false`. Check hook trust and try a new
+thread to verify startup. Outside Git, naming one registered personal project
+can fill an empty root title without selecting that project or opening memory.
+
 ## When a session ends
 
 In automatic write mode the next eligible start can close explicitly ended
 sessions with fixed summaries. In manual mode ask **status** to list ended
-sessions, then explicitly authorize one ID. The skill checks the selected
+and long-idle sessions, then explicitly authorize one ID. Version 2 marks
+inactive sessions as `stale` after seven days if no save needs verification.
+Resuming the old thread invalidates its selection. The skill checks the selected
 ID and fixed summary and confirms the response. It cannot infer permission
 to close the rest. Project members can see session summaries.
 

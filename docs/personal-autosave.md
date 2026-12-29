@@ -2,7 +2,7 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-With Pantry 0.4.0, verified personal autosave is **enabled by default** on
+With Pantry 0.5.0, verified personal autosave is **enabled by default** on
 registered personal write checkouts across **Codex**, **Claude Code**, and
 **Antigravity CLI** (opt out per checkout with `manage.py autosave --disable --apply`).
 On compatible Zeta4G authorization and MCP servers, Codex and Claude Code also
@@ -64,6 +64,12 @@ untrusted helper from a repository to grant permission.
   open a file or follow a symlink. Never put file contents or keys in a label.
   Use the exact ordered list returned by the hook in `memory_save`.
   [Reference formats and visibility](memory.md) also apply to manual saves.
+- The hook checks for `personal_references: true` in the current personal
+  `memory_projects` reply. Earlier MCP servers such as 1.7.1 reject private
+  references. When support is absent, the hook sends only the approved
+  summary under the same personal grant. After verification it reports
+  **References omitted** if there were labels. No retry or second write is
+  made. Upgrade the MCP service to include references on future saves.
 - Clients in one home share local reservations. Across devices the server
   identifies the same normalized body in the same owner's personal project.
   It normalizes Unicode compatibility forms, lowercases text and compares
@@ -72,8 +78,11 @@ untrusted helper from a repository to grant permission.
 - The server reuses the caller's open session or starts one only for the
   new record that needs it. A duplicate returns the original ID. Both
   callers verify the active personal record, author, device, type, title,
-  body, original outgoing session link and all requested `REFERENCES`
-  via `memory_get`. When two devices submit the same summary, the server
+  body and original outgoing session link via `memory_get`. When references
+  were sent, pass exactly those `refs` with the ID and check `matched_refs`
+  against every expected target, including for a duplicate or a recovered
+  response. This checks up to 16 labels even if older links fill the first
+  100 places. When two devices submit the same summary, the server
   adds any new references once. The duplicate keeps the original ID and
   completes as `unchanged` without adopting the other session. A missing
   reference leaves the save unverified. Never retry in a different scope.

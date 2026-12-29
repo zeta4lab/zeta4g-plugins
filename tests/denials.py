@@ -39,8 +39,8 @@ class Denials:
                     scope="personal", session_id=SID, type="decision", title="Search",
                     content="Keep the new index") | changes
 
-    def access(self, role="write", consent=False):
-        self.call("memory_projects", {}, dict(mode="personal", projects=["alpha", "beta"], project_access=[
+    def access(self, role="write", consent=False, **features):
+        self.call("memory_projects", {}, dict(features, mode="personal", projects=["alpha", "beta"], project_access=[
             dict(project="alpha", role=role, write_consent_required=consent)]))
 
     def context(self):
@@ -311,6 +311,45 @@ class Denials:
         for raw in ("src/private.py", "feat/test", "pr:alpha:21"):
             self.assertNotIn(raw, json.dumps(self.state()))
 
+    def test_targeted_personal_reference_check_requires_exact_pending_batch(self):
+        self.prepare()
+        self.access(personal_references=True)
+        self.context()
+        self.call("memory_session_start", self.starting(), dict(session_id=SID))
+        refs = [f"pr:{n}" for n in range(1, 16)] + ["file:/home/example/credentials.json"]
+        targets = [item.replace(":", ":alpha:", 1) for item in refs]
+        get = dict(project="alpha", id=MID, refs=refs)
+        self.expect("argument is missing", "memory_get", get)
+        save = self.save(refs=refs)
+        self.call("memory_save", save, dict(id=MID))
+        saved = self.record(agent=self.agent, device=self.device, content=save["content"])
+        saved["links"] += [dict(direction="out", relation="REFERENCES", target=f"pr:alpha:{n}")
+                           for n in range(100, 199)]
+        for change in (dict(id=OTHER), dict(project="beta"), dict(refs=refs[:-1]), dict(refs=[]),
+                       dict(refs=refs + ["pr:42"]), dict(refs=refs[:-1] + ["pr:1"]),
+                       dict(refs=refs[:-1] + ["pr:42"]), dict(history=1)):
+            self.expect("argument is missing", "memory_get", dict(get, **change))
+        # Unsolicited matches on a truncated ordinary read do not prove these edges.
+        hint = self.read(reply=dict(saved, matched_refs=targets))
+        self.assertIn("exact refs", str(hint))
+        self.assertIn("pending_save", self.state())
+        for matches in (None, targets[:-1], targets[:-1] + [targets[0]],
+                        targets[:-1] + ["file:beta:/home/example/credentials.json"],
+                        targets + ["pr:alpha:42"], targets[:-1] + [True]):
+            self.call("memory_get", get, dict(saved, matched_refs=matches))
+            self.assertIn("pending_save", self.state())
+        self.call("memory_get", get, dict(saved, matched_refs=targets[::-1]))
+        self.assertNotIn("pending_save", self.state())
+        self.expect("argument is missing", "memory_get", get)
+        link = dict(project="alpha", id=MID, refs=["branch:feat/new"])
+        self.call("memory_link", link, dict(id=MID))
+        self.expect("argument is missing", "memory_get", get)
+        self.expect("argument is missing", "memory_get", dict(link, id=OTHER))
+        self.call("memory_get", link, dict(saved, matched_refs=["branch:alpha:feat/new"]))
+        self.assertNotIn("pending_save", self.state())
+        for label in ("credentials.json", "feat/new", "pr:alpha:42"):
+            self.assertNotIn(label, json.dumps(self.state()))
+
     def test_topic_head_requires_review_and_exact_readback(self):
         self.prepare()
         self.start()
@@ -573,6 +612,59 @@ class Denials:
             self.assertEqual(scope["message"](key), scope["UNKNOWN"])
         self.assertEqual(scope["explain"](ValueError(PRIVATE)), scope["UNKNOWN"])
         self.assertIn("retry the same call once", scope["explain"](TimeoutError(PRIVATE)))
+
+    def test_idle_closure_needs_a_fresh_selection_and_original_receipt(self):
+        import time
+        self.prepare()
+        self.start()
+        lab = self.lab
+        owner = str(uuid.uuid4())
+        sid = "ses-" + "e" * 32
+        path, = lab.home.rglob(f"{lab.sid}/state.json")
+        target = path.parent.parent / owner / "state.json"
+        target.parent.mkdir(mode=0o700)
+        old = dict(self.state(), session=owner, active=False, updated=int(time.time()) - 8 * 86400,
+                   status="interrupted", outcome="interrupted", memory=dict(id=sid), note=dict(goal=PRIVATE))
+
+        def write(**changes):
+            target.write_text(json.dumps(dict(old, **changes)))
+            target.chmod(0o600)
+
+        for change in (dict(active=True), dict(pending_save={"id": MID}), dict(scope="invalid"),
+                       dict(memory_scope="shared"), dict(updated=int(time.time())), dict(inflight={"x": 1}),
+                       dict(automatic_save={"sent": True}), dict(memory=dict(id=sid, closed=True))):
+            write(**change)
+            self.assertNotIn(sid, str(lab.checkpoint("status")))
+        write()
+        status = str(lab.checkpoint("status"))
+        self.assertIn("stale", status)
+        self.assertIn(sid, status)
+        self.assertNotIn(PRIVATE, status)
+        self.assertNotIn(owner, status)
+        args = dict(project="alpha", agent=self.agent, session_id=sid, summary="Work interrupted.")
+        self.expect("session does not match", "memory_session_end", args)
+        self.assertIn("Selected", str(lab.checkpoint("close", session_id=sid)))
+        self.expect("fixed summary", "memory_session_end", dict(args, summary="Work complete."))
+        write(updated=int(time.time()))
+        self.expect("fixed summary", "memory_session_end", args)
+        write(updated=old["updated"] + 1)
+        self.expect("fixed summary", "memory_session_end", args)
+        self.new_prompt()
+        self.access()
+        self.context()
+        self.expect("session does not match", "memory_session_end", args)
+        self.assertIn("Selected", str(lab.checkpoint("close", session_id=sid)))
+        self.call("memory_session_end", args, dict(session_id=SID))
+        self.assertFalse(json.loads(target.read_text())["memory"].get("closed"))
+        self.assertFalse(self.state()["memory"].get("closed"))
+        self.expect("Call memory_projects", "memory_session_end", args)
+        self.access()
+        self.context()
+        self.call("memory_session_end", args, dict(session_id=sid))
+        self.assertTrue(json.loads(target.read_text())["memory"]["closed"])
+        self.assertNotIn(sid, str(lab.checkpoint("status")))
+        self.assertEqual(self.state()["memory"]["id"], SID)
+        self.assertFalse(self.state()["memory"].get("closed"))
 
     def test_closed_session_resets_on_next_prompt(self):
         self.prepare()
