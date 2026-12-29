@@ -2,11 +2,13 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-With Pantry 0.3.4 and compatible Zeta4G authorization and MCP
-servers, the owner can approve personal autosave **once per account**.
-The decision covers both clients on every device, including future
-registered personal write projects. It starts off. An upgrade leaves older
-checkout choices local.
+With Pantry 0.4.0, verified personal autosave is **enabled by default** on
+registered personal write checkouts across **Codex**, **Claude Code**, and
+**Antigravity CLI** (opt out per checkout with `manage.py autosave --disable --apply`).
+On compatible Zeta4G authorization and MCP servers, Codex and Claude Code also
+inherit **account-wide** approval and project exclusions managed once in the
+browser via `autosave --account`. Shared, read-only, and local checkouts never
+autosave.
 
 ## Approve once
 

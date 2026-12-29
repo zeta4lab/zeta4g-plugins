@@ -134,7 +134,7 @@ class PairedSession(unittest.TestCase):
             codex.install(x, endpoint)
             claude.install(c, write=True)
             for lab in (x, c):
-                self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "off")
+                self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "enabled")
             x.manage("autosave", "--enable", "--both", "--apply")
             for lab in (x, c):
                 self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "enabled")

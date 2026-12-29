@@ -105,7 +105,7 @@ class Lifecycle(unittest.TestCase):
         lab.submit()
         self.assertIn("not available", lab.checkpoint("close", session_id=SID))
         record = dict(type="decision", title="Retry handling", content="Reuse the original request.")
-        self.assertIn("autosave is not available", lab.finish("auto", record=record))
+        self.assertIn("Personal autosave paused", lab.finish("auto", record=record))
         cmd = lab.helper("begin", title="Repair", goal="password: PRIVATE-EXAMPLE", plan="Test")
         self.assertIn("Check goal", lab.run(*cmd, env=dict(lab.env, ANTIGRAVITY_CONVERSATION_ID=lab.sid), ok=False))
         self.assertIn("Root Antigravity", lab.run(*lab.helper("status"), ok=False))
@@ -328,12 +328,12 @@ class Lifecycle(unittest.TestCase):
         pivot_msg = run_cp("pivot", title="Review resume", goal="Check resume", plan="Run tests")
         self.assertIn("Title managed", pivot_msg)
         self.assertEqual(state["title"], "[Example] Review resume")
-        # 4. External user rename is detected and protected before next pivot.
+        # 4. External user rename after Pantry owns the title is detected and protected before next pivot.
         state["title"] = "User private title"
         pivot_msg = run_cp("pivot", title="Another goal", goal="Other", plan="Test")
         self.assertIn("Title protected", pivot_msg)
         self.assertEqual(state["title"], "User private title")
-        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "user_edit"})
         self.assertNotIn("User private title", json.dumps(lab.state()))
         # 5. Explicit protect before begin skips all ConversationService writes.
         lab.sid = str(uuid.uuid4())
@@ -344,14 +344,35 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("Custom title protected", run_cp("protect"))
         self.assertIn("Title protected", run_cp("begin", title="Repair parser", goal="Fix", plan="Test"))
         self.assertEqual(state["updates"], [])
-        # 6. Pre-existing non-empty title on a fresh conversation is automatically protected.
+        # 6. Pre-existing non-empty host title is replaced once in default replace mode,
+        #    and protected when --preserve is explicitly configured.
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state["title"] = "Auto English Host Title"
+        state["updates"].clear()
+        cue = lab.submit("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?")
+        self.assertIn("stage=title", cue)
+        self.assertIn("Title managed", run_cp("title", title="자동제목 동작 확인"))
+        self.assertEqual(state["title"], "[Example] 자동제목 동작 확인")
+        self.assertFalse(lab.state()["active"])
+        self.assertEqual(lab.stop(), {})
+        # A subsequent development begin refines the lightweight title-stage title.
+        lab.submit("자동제목 로직 변경하고 테스트해 줘")
+        self.assertIn("Title managed", run_cp("begin", title="자동제목 교체 구현", goal="교체 허용", plan="테스트"))
+        self.assertEqual(state["title"], "[Example] 자동제목 교체 구현")
+        # Preserve mode keeps pre-existing non-Pantry titles protected.
+        lab.manage("titles", "--auto", "--preserve", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "preserve")
         lab.sid = str(uuid.uuid4())
         ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
         state["title"] = "Existing custom title"
+        state["updates"].clear()
         lab.submit("Fix parser")
         self.assertIn("Title protected", run_cp("begin", title="Repair parser", goal="Fix", plan="Test"))
         self.assertEqual(state["title"], "Existing custom title")
         self.assertEqual(state["updates"], [])
+        lab.manage("titles", "--auto", "--replace", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "replace")
         # 7. Explicit rename updates even when auto_title is disabled or a prior title exists.
         lab.manage("titles", "--off", "--apply")
         self.assertFalse(json.loads(lab.manage("doctor", "--json"))["auto_title"])
@@ -403,5 +424,57 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("Title protected", race_msg)
         self.assertEqual(state["updates"], [])
         self.assertEqual(state["title"], "Concurrent user edit")
-        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "race"})
         self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))
+
+    def test_personal_autosave_default_on_dedup_and_opt_out(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write")
+        doc = json.loads(lab.manage("doctor", "--json"))
+        self.assertEqual(doc["personal_autosave"], "enabled")
+        cue = lab.submit("Fix the search index tests")
+        self.assertIn("Personal autosave approved", cue)
+        lab.begin()
+        self.access()
+        record = dict(type="decision", title="Search index", content="Reuse the verified search index across runs.")
+        finish_msg = lab.finish("auto", record=record)
+        self.assertIn("memory_session_start once", finish_msg)
+        # Stop continuation directs the next autosave step until verified.
+        stop_reply = lab.stop()
+        self.assertEqual(stop_reply["decision"], "continue")
+        self.assertIn("memory_session_start once", stop_reply["reason"])
+        start_args = dict(project="alpha", agent="agy", device="workstation",
+                          request_id=lab.state()["memory"]["request"])
+        save_hint = self.call("memory_session_start", start_args, dict(session_id=SID))
+        self.assertIn("memory_save once", save_hint)
+        save_args = dict(project="alpha", agent="agy", device="workstation", scope="personal",
+                         session_id=SID, request_id=lab.state()["automatic_save"]["request"], **record)
+        # Mismatched autosave payload is denied before dispatch.
+        bad_save = lab.memory("memory_save", dict(save_args, content="Tampered summary"))
+        self.assertEqual(lab.event("PreToolUse", **bad_save)["decision"], "deny")
+        get_hint = self.call("memory_save", save_args, dict(id=MID))
+        self.assertIn("memory_get", get_hint)
+        item = dict(save_args, id=MID, status="active")
+        link = dict(relation="IN_SESSION", direction="out", target=SID)
+        verified_msg = self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=[link]))
+        self.assertIn("Personal autosave verified", verified_msg)
+        self.assertEqual(lab.state()["outcome"], "complete")
+        self.assertEqual(lab.state()["checks"]["memory"], MID)
+        self.assertEqual(lab.stop(), {})
+        # Identical normalized outcome in a new turn is deduplicated via the shared ledger.
+        lab.submit("Update the search index tests")
+        lab.begin()
+        self.access()
+        dup_msg = lab.finish("auto", record=dict(record, content=record["content"].swapcase()))
+        self.assertIn("Already verified", dup_msg)
+        self.assertEqual(lab.state()["checks"]["memory"], "unchanged")
+        # Prompt opt-out skips autosave.
+        self.assertNotIn("Personal autosave approved", lab.submit("Fix tests. Don't save."))
+        # Checkout opt-out disables autosave cleanly and --enable restores it.
+        self.assertIn("Preview only", lab.manage("autosave", "--disable"))
+        lab.manage("autosave", "--disable", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "off")
+        self.assertNotIn("Personal autosave approved", lab.submit("Fix the search parser"))
+        lab.manage("autosave", "--enable", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "enabled")

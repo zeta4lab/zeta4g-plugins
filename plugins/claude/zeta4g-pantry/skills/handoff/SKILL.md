@@ -201,7 +201,8 @@ command with one JSON argument. Replace CHECKPOINT with the quoted path.
 Use reviewed, de-identified summaries. Omit secrets, personal information,
 prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
 
-Both `begin` and `pivot` require `title`, `goal` and `plan` every time. First
+Both `begin` and `pivot` require `title`, `goal` and `plan` every time. Always
+write `title` in the user's prompt language. First
 protect a user-set title with `{"stage":"protect"}`. Still supply a short,
 safe task title (1–54 characters including Korean or English letters; use only
 letters, digits, spaces and `+#_.()·-`).

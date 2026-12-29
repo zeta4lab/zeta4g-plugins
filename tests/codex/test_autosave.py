@@ -18,7 +18,8 @@ class PersonalAutosave(unittest.TestCase):
         paths = (x.lab.policy, c.lab.policy, x.lab.config, c.lab.config / "settings.json",
                  c.lab.home / ".claude.json", c.lab.entry, x.lab.home / ".agents/skills/pantry/SKILL.md")
         before = {p: p.read_bytes() for p in paths}
-        self.assertEqual((x.status(), c.status()), ("off", "off"))
+        self.assertEqual((x.status(), c.status()), ("enabled", "enabled"))
+        self.assertFalse(x.store.exists())
         self.assertIn("Preview only", x.configure("--both", "--enable"))
         self.assertFalse(x.store.exists())
         self.assertIn("saved", x.configure("--both", "--enable", "--apply"))
@@ -36,7 +37,7 @@ class PersonalAutosave(unittest.TestCase):
         self.assertEqual((x.status(), c.status()), ("off", "off"))
         self.assertEqual(before, {p: p.read_bytes() for p in paths})
         self.assertFalse(x.lab.data.exists() or c.lab.data.exists())
-        for module in ("hooks/autosave.py", "hooks/account.py"):
+        for module in ("hooks/autosave.py", "hooks/account.py", "hooks/prompts.py"):
             self.assertEqual((x.lab.plugin / module).read_bytes(), (c.lab.plugin / module).read_bytes())
 
     def test_competing_clients_reserve_once_before_session_start(self):
@@ -98,18 +99,35 @@ class PersonalAutosave(unittest.TestCase):
 
     def test_no_grant_on_off_shared_local_read_or_unapproved_path(self):
         x, c = self.x, self.c
-        x.begin(enabled=False)
-        # Only an empty projects probe is automatic without a live account grant.
-        self.assertFalse(x.call("projects", {}, ACCESS))
-        self.assertFalse(x.call("context", CONTEXT, dict(memories=[]), automatic=False))
-        self.assertIn("paused", x.finish())
-        self.assertFalse(x.store.exists())
+        saved_c = c.lab.policy.read_bytes()
         for change in (dict(memory_scope="shared"), dict(mode="read"), dict(memory_scope="local", mode="read")):
-            cfg = json.loads(c.lab.policy.read_bytes())
+            cfg = json.loads(saved_c)
             cfg["repositories"][str(c.lab.repo)].update(change)
+            if change.get("memory_scope") == "local":
+                cfg["repositories"][str(c.lab.repo)].pop("connection", None)
             c.lab.policy.write_text(json.dumps(cfg))
+            self.assertEqual(c.status(), "off")
             x.configure("--both", "--enable", "--apply", ok=False)
             self.assertFalse(x.store.exists())
+        c.lab.policy.write_bytes(saved_c)
+        x.configure("--disable", "--apply")
+        self.assertEqual(x.status(), "off")
+        x.begin(enabled=False)
+        self.assertFalse(x.call("projects", {}, ACCESS, automatic=False))
+        self.assertFalse(x.call("context", CONTEXT, dict(memories=[]), automatic=False))
+        self.assertIn("paused", x.finish())
+
+    def test_default_on_autosave_works_without_prior_enable(self):
+        x = self.x
+        self.assertFalse(x.store.exists())
+        self.assertEqual(x.status(), "enabled")
+        x.begin()
+        x.access()
+        self.assertIn("memory_session_start once", x.finish())
+        x.start()
+        x.save()
+        x.verify()
+        self.assertFalse(list(x.store.glob("consent-*.json")))
 
     def test_no_late_or_unpaired_grants(self):
         x = self.x

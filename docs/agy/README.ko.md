@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.3.4`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**개발판 `0.4.0`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -37,15 +37,17 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
 확인한 뒤 `--apply`를 추가합니다. `--auto-title`을 붙이거나 기존 등록 경로에서
-`manage.py titles --auto --apply`를 실행하면 제목이 없는 루트 대화에서 `begin`이
-로컬 루프백 `ConversationService`를 통해 `[<라벨>] <작업 제목>`을 지정하고,
-`pivot`은 Pantry가 만든 제목만 갱신합니다. 기존 제목이나 사용자가 직접 바꾼 제목은
-보호되며(`stage="protect"`), `ConversationService`에 원자적 CAS가 없어 갱신 직전
-재조회로 경쟁 구간(race)을 축소하고 동시 변경이 감지되면 `protected`로 중단합니다.
-사용자가 명시적으로 Pantry 제목 변경을 요청한
-경우에만 `stage="rename"`을 사용합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`,
-진행 기록은 같은 폴더의 `agy-sessions`에 저장합니다. 연결된 작업 트리는
-주 저장소의 등록을 따릅니다. 설정을 다르게 할 때만 `--worktree-of`로 등록하세요.
+`manage.py titles --auto --apply`를 실행하면 `begin`과 경량 `stage="title"`(질문·분석
+전용)이 로컬 루프백 `ConversationService`를 통해 사용자 언어로 `[<라벨>] <작업 제목>`을
+지정하고, `pivot`은 Pantry 소유 제목을 갱신합니다(`begin`은 경량 `title` 제목을
+다듬을 수 있음). 기본 `replace` 모드는 호스트가 먼저 붙인 미소유 제목을 1회 교체하며,
+명시적 `stage="protect"`나 Pantry 소유 이후 사용자가 직접 바꾼 제목은 보호됩니다
+(`--preserve`로 기존 제목 전체 보호 선택 가능). `ConversationService`에 원자적 CAS가
+없어 갱신 직전 재조회로 경쟁 구간(race)을 축소하고 동시 변경이 감지되면 `protected`로
+중단합니다. 사용자가 명시적으로 Pantry 제목 변경을 요청한 경우에만 `stage="rename"`을
+사용합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`, 진행 기록은 같은 폴더의
+`agy-sessions`에 저장합니다. 연결된 작업 트리는 주 저장소의 등록을 따릅니다. 설정을
+다르게 할 때만 `--worktree-of`로 등록하세요.
 
 원격 메모리는 `~/.gemini/config/mcp_config.json`의 기존 사용자 `my-zeta4g`와
 로그인을 그대로 씁니다. `/mcp`에서 확인한 뒤 `--memory-scope personal` 또는
@@ -64,12 +66,14 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 | `/zeta4g-handoff` | 요청을 한 번 정리하고 인수인계 검증 |
 
 사용자 요청마다 `memory_projects`와 `memory_context`를 먼저 호출해야 합니다.
-거절되면 [원인과 다음 단계](../denial-reasons.ko.md)를 알려 줍니다. 저장은 매번
-내용을 보고 승인해야 합니다. 개인 기록은 먼저 읽은 뒤 고칠 수 있습니다. 수정하면
-새 ID가 생기며 Pantry가 다시 읽어 확인합니다. 한 저장소에서 수정을 매번 묻지 않게
-하려면 `manage.py updates --auto`를 한 번 실행하세요. 연결된 작업 트리에도 적용됩니다.
-그 밖의 곳이나 서버가 바뀐 뒤에는 적용되지 않습니다. 이 CLI의 자체 권한 설정도
-함께 적용됩니다.
+거절되면 [원인과 다음 단계](../denial-reasons.ko.md)를 알려 줍니다. 등록된 개인 쓰기
+경로에서는 검증된 개인 메모리 자동 저장이 기본 활성화되며(같은 홈의
+`~/.config/zeta4g-pantry/autosave/` 중복 예약 원장 공유), `manage.py autosave --disable --apply`로
+끌 수 있습니다. 공유 기록은 계속 건별 승인합니다. 개인 기록은 먼저 읽은 뒤 고칠 수
+있습니다. 수정하면 새 ID가 생기며 Pantry가 다시 읽어 확인합니다. 한 저장소에서 수정을
+매번 묻지 않게 하려면 `manage.py updates --auto`를 한 번 실행하세요. 연결된 작업
+트리에도 적용됩니다. 그 밖의 곳이나 서버가 바뀐 뒤에는 적용되지 않습니다. 이 CLI의 자체
+권한 설정도 함께 적용됩니다.
 
 ## 이 CLI의 한계
 
@@ -81,8 +85,9 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
   경우는 막을 수 없습니다. 서버 권한을 좁게 유지하세요.
 - 메모리 호출 결과에 대한 안내는 다음 모델 단계에 전달됩니다.
 - 대화 종료 이벤트가 없습니다. 메모리 세션은 직접 종료하세요.
-- 개인 자동 저장, 계정 폴더·저장소 등록과 전역 `pantry` 연결은 제공하지
-  않습니다. 서버의 계정 기능은 Codex와 Claude Code만 인식합니다.
+- 계정 폴더·저장소 자동 탐색, 브라우저 계정 자동 저장 설정, 전역 `pantry` 연결은
+  제공하지 않습니다. 개인 자동 저장은 체크아웃 기본 활성화와 로컬 중복 예약 원장으로
+  동작합니다.
 
 ## 갱신과 제거
 

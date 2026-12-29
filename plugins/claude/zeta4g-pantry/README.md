@@ -1,7 +1,7 @@
 # Zeta4G Pantry for Claude Code
 
-Version `0.3.4`. Requires Git, Python 3.11+ and a current
-Claude Code CLI. The native hook tests use Claude Code 2.1.357 on Linux.
+Version `0.4.0`. Requires Git, Python 3.11+ and a current
+Claude Code CLI. The native hook tests use Claude Code 2.1.357+ on Linux and macOS.
 
 Install from the Zeta4G marketplace with `claude plugin install zeta4g-pantry@zeta4g --scope user`.
 Review the eight commands in
@@ -33,9 +33,10 @@ personal project once. Default profiles on new devices inherit these rules,
 check them locally and generate distinct aliases. Keep your user login.
 Explicit device policies take priority.
 
-For a personal OAuth write checkout, ask [setup](skills/setup/SKILL.md)
-for the `autosave --account` link. The owner can approve verified personal
-summaries once across devices and exclude projects in the browser.
+For a registered personal write checkout, verified personal autosave is enabled
+by default (opt out with `manage.py autosave --disable --apply`). Ask
+[setup](skills/setup/SKILL.md) for the `autosave --account` link to manage
+account-wide approval and project exclusions in the browser.
 Existing OAuth settings remain intact. Shared writes stay manual.
 
 Resolve unfinished work before removal. Remove the optional shortcut with

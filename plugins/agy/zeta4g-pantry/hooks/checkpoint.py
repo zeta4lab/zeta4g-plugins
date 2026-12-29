@@ -11,7 +11,7 @@ import unicodedata
 
 MARK = "Z4CHECK1 "
 TITLE_MARK = "Z4TITLE1 "
-STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "chat",
+STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "title", "chat",
           "status", "close", "cancel-save", "project")
 START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
 MAX_ARGUMENT = 6400
@@ -130,9 +130,9 @@ def validate(d):
                 or not re.fullmatch("[a-z][a-z0-9_-]{0,48}", d["project"])):
             raise CheckpointError("project requires only stage and a registered project name.")
         return d
-    if stage == "rename":
+    if stage in ("rename", "title"):
         if set(d) != {"stage", "title"}:
-            raise CheckpointError("rename requires only stage and title.")
+            raise CheckpointError(f"{stage} requires only stage and title.")
         try:
             title(d["title"])
         except ValueError:
@@ -180,7 +180,7 @@ def validate(d):
                 f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
             ) from None
     elif "title" in d:
-        raise CheckpointError("Only begin, pivot and rename accept title.")
+        raise CheckpointError("Only begin, pivot, rename and title accept title.")
     if stage == "progress" and "progress" not in d:
         raise CheckpointError("Missing progress summary.")
     if stage in ("chat", "protect", "status") and len(d) != 1:
@@ -256,7 +256,7 @@ def main():
             or os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", sid) != sid):
         sys.exit("Root Antigravity conversation required. No checkpoint emitted.")
     title_status = None
-    if data["stage"] in ("begin", "pivot", "rename"):
+    if data["stage"] in ("title", "begin", "pivot", "rename"):
         try:
             hooks_dir = str(Path(__file__).resolve().parent)
             if hooks_dir not in sys.path:

@@ -14,6 +14,7 @@ import delegation
 import denial
 import discovery
 import memory
+import prompts
 import revision
 import titles
 
@@ -33,7 +34,7 @@ ACTIONS = (
 COMMAND = str(Path(__file__).resolve().with_name("checkpoint.py"))
 OFFLINE = "Zeta4G unavailable or unverified. Keep the handoff local. Report the limitation."
 BEGIN = ("For development, follow the zeta4g-pantry:handoff skill and send begin or pivot. "
-         f"{START_HINT} Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
+         f"{START_HINT} Write title in the user's prompt language. Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
 Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 
 
@@ -225,10 +226,11 @@ def prompt(ctx, d, event):
     if ctx.requires_mode and ctx.mode == "write":
         # The conversation may have started elsewhere, without a session start here.
         d["memory"].setdefault("request", start_key())
-    candidate = titles.intent(event.get("prompt"))
+    info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
+    candidate = info.title if info.dev else None
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
-    if not candidate and not automatic:
-        return titles.look_up(ctx, d, event.get("prompt"))
+    if not info.dev and not automatic:
+        return titles.look_up(ctx, d, event.get("prompt"), info)
     d.update(active=True, outcome="pending")
     text = BEGIN + (scope_hint(ctx) + automatic if memory.connection_ready(ctx, d)
                     else " " + memory.CONNECTION_CHANGED)
@@ -260,6 +262,9 @@ def checkpoint(ctx, d, data):
         rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": False, "outcome": d.get("outcome"),
+            "auto_title": ctx.auto_title,
+            "title_mode": ctx.title_mode if ctx.auto_title else "off",
+            "title": d.get("title", {}).get("status", "unset"),
             "registration": ("account" if ctx.repository_binding else
                              "worktree" if ctx.inherited else "checkout"),
             "personal_autosave": autosave.status(ctx),
@@ -287,7 +292,7 @@ def checkpoint(ctx, d, data):
         d["outcome"] = "idle"
         return extra("PostToolUse", "Casual chat. Skip development checks.")
     if stage == "protect":
-        d["title"] = {"status": "protected"}
+        d["title"] = {"status": "protected", "explicit": True}
         return extra("PostToolUse", "Custom title protected.")
     if stage == "begin" and d["checks"].get("begun"):
         return extra("PostToolUse", "Checkpoint received · begin already recorded. Reuse it or pivot for a new goal.")
@@ -496,7 +501,7 @@ def refusal(ctx, d, op, ev):
 def handle(ctx, d, ev):
     name = ev["hook_event_name"]
     if name in ("SessionStart", "UserPromptSubmit"):
-        titles.observe(d, ev)
+        titles.observe(ctx, d, ev)
     if name in ("PreToolUse", "PostToolUse") and ev.get("tool_name", "").startswith(Z4):
         source = ev.get("mcp_server") or {}
         if source.get("name") != memory.SERVER or source.get("source") != "user":

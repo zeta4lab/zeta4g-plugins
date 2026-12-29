@@ -123,7 +123,7 @@ class HookTests(unittest.TestCase):
         ):
             lab.turn = str(uuid.uuid4())
             self.assertEqual(submit(task), first)
-        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
         self.assertNotIn("PRIVATE-example", first + json.dumps(lab.state(), ensure_ascii=False))
 
     def test_concurrent_interrupt_and_resume(self):
@@ -147,7 +147,7 @@ class HookTests(unittest.TestCase):
         lab.event("UserPromptSubmit", prompt="Hello")
         lab.checkpoint("protect")
         lab.begin()
-        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
         with self.assertRaises(subprocess.CalledProcessError):
             lab.checkpoint("progress", progress="token=forbidden")
         lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
@@ -398,3 +398,32 @@ class HookTests(unittest.TestCase):
         # After revoking updates --auto, PermissionRequest must defer ({}) instead of denying with autosave.HOLD.
         self.assertEqual(lab.event("PermissionRequest", tool_use_id=tid, tool_name=TOOLS + "memory_update",
                                    tool_input=upd), {})
+
+    def test_bilingual_prompt_classifier_tiers_and_opt_outs(self):
+        import sys
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import prompts
+cases = [
+    ("안녕하세요", "chat", "ko", False, None),
+    ("thanks!", "chat", "en", False, None),
+    ("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?", "lookup", "ko", False, "자동제목 확인"),
+    ("Is auto-title currently hardcoded?", "lookup", "en", False, "Auto Title Check"),
+    ("자동제목 로직 어때? 코드 변경없이 의견줘.", "analysis", "ko", False, "자동제목 검토"),
+    ("What do you think about autosave? No code changes.", "analysis", "en", False, "Autosave Review"),
+    ("릴리스 문서 정리해 줘", "lookup", "ko", False, "릴리스 확인"),
+    ("릴리스 계획 확인해 줘", "lookup", "ko", False, "릴리스 계획 확인"),
+    ("네가 추천하는 순서대로 위 3개 모두 구현후 배포해.", "dev", "ko", True, "배포"),
+    ("Fix the auth bug. PRIVATE-TOKEN", "dev", "en", True, "Auth Bug Fix"),
+    ("메모리 버그를 수정해 줘. PRIVATE-SECRET", "dev", "ko", True, "메모리 오류 수정"),
+]
+for text, tier, lang, dev, title in cases:
+    info = prompts.classify(text)
+    assert (info.tier, info.lang, info.dev, info.title) == (tier, lang, dev, title), (text, info)
+    assert "PRIVATE" not in str(info.title)
+opt = prompts.classify("Keep the existing title and fix the auth bug without saving")
+assert opt.dev and opt.opt_out_title and opt.opt_out_autosave and opt.title is None, opt
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)

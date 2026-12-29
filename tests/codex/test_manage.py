@@ -103,6 +103,7 @@ class ManageTests(unittest.TestCase):
         self.assertEqual(json.loads(raw), {
             "configuration": "matched", "registration": "checkout", "project": "alpha", "requested_access": "write",
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
+            "auto_title": False, "title_mode": "off",
             "global_skill": "absent", "duplicate_plugins": False, "personal_autosave": "off", "personal_updates": "ask",
             "account_autosave": "off", "live_mcp": "not_checked"})
         self.assertNotIn("memory.example.invalid", raw)
@@ -172,3 +173,28 @@ class ManageTests(unittest.TestCase):
         binary.rename(lab.repo / "z4g")
         lab.env["PATH"] = str(lab.repo) + os.pathsep + lab.env["PATH"]
         self.assertIn("trusted z4g", lab.manage("doctor", "--server", success=False))
+
+    def test_titles_subcommand_and_v2_default_autosave(self):
+        lab = self.lab
+        native = '[mcp_servers.my-zeta4g]\nurl = "https://memory.example.invalid/oauth/mcp"\n'
+        lab.config.write_text(native)
+        codex = lab.home / "bin/codex"
+        codex.parent.mkdir(exist_ok=True)
+        codex.write_text("#!/bin/sh\nexit 0\n")
+        codex.chmod(0o755)
+        lab.manage(*SETUP, "--mode", "write", "--memory-scope", "personal", "--apply")
+        report = json.loads(lab.manage("doctor", "--json"))
+        self.assertEqual(report["personal_autosave"], "enabled")
+        self.assertEqual((report["auto_title"], report["title_mode"]), (False, "off"))
+        preview = lab.manage("titles", "--auto", "--cli", str(codex))
+        self.assertIn("Preview only", preview)
+        self.assertFalse(json.loads(lab.manage("doctor", "--json"))["auto_title"])
+        lab.manage("titles", "--auto", "--cli", str(codex), "--apply")
+        report = json.loads(lab.manage("doctor", "--json"))
+        self.assertEqual((report["auto_title"], report["title_mode"]), (True, "replace"))
+        lab.manage("titles", "--auto", "--preserve", "--apply")
+        report = json.loads(lab.manage("doctor", "--json"))
+        self.assertEqual((report["auto_title"], report["title_mode"]), (True, "preserve"))
+        lab.manage("titles", "--off", "--apply")
+        report = json.loads(lab.manage("doctor", "--json"))
+        self.assertEqual((report["auto_title"], report["title_mode"]), (False, "off"))

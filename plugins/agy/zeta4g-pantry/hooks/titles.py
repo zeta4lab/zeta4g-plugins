@@ -1,9 +1,11 @@
 """Manage Antigravity conversation titles over the local loopback ConversationService.
 
-Never infer ownership of a pre-existing title or contact non-loopback hosts.
-ConversationService has no compare-and-swap, so automatic updates re-check the
-current title right before UpdateConversation to narrow the race window and fail
-closed to protected when a concurrent change is observed.
+Default title_mode="replace" claims an unowned (e.g. host-generated) title once
+while protecting explicit stage="protect" choices and any later user rename after
+Pantry owns the title. title_mode="preserve" keeps any pre-existing title
+untouched. ConversationService has no compare-and-swap, so automatic updates
+re-check the current title right before UpdateConversation to narrow the race
+window and fail closed to protected when a concurrent change is observed.
 """
 
 import http.client
@@ -82,8 +84,8 @@ def current(addr, csrf, sid, timeout):
     return name or ""
 
 
-def manage(ctx, d, requested, *, pivot=False, explicit=False):
-    """Set or update a root conversation title while protecting non-Pantry titles."""
+def manage(ctx, d, requested, *, pivot=False, explicit=False, initial=False):
+    """Set or update a root conversation title while protecting explicit/user-edited titles."""
     t = d.setdefault("title", {})
     if not explicit:
         if not ctx.auto_title:
@@ -107,9 +109,13 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False):
     try:
         old = current(addr, csrf, ctx.sid, min(left(), 1.2))
         if not explicit:
-            if (t.get("owned") and digest(old) != t["owned"]) or (not t.get("owned") and old):
+            if t.get("owned") and digest(old) != t["owned"]:
                 t.clear()
-                t["status"] = "protected"
+                t.update(status="protected", reason="user_edit")
+                return "protected"
+            if not t.get("owned") and old and ctx.title_mode == "preserve":
+                t.clear()
+                t.update(status="protected", reason="existing")
                 return "protected"
             if t.get("owned") and not pivot and t["owned"] != digest(wanted):
                 # Keep the owned title until the workflow explicitly pivots.
@@ -121,7 +127,7 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False):
             # Narrow the race without compare-and-swap; fail closed on concurrent edit.
             if current(addr, csrf, ctx.sid, min(left(), 1.0)) != old:
                 t.clear()
-                t["status"] = "protected"
+                t.update(status="protected", reason="race")
                 return "protected"
         elif old == wanted and t.get("owned") == digest(wanted):
             t["status"] = "managed"
@@ -133,6 +139,8 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False):
             raise ValueError
         t.clear()
         t.update(status="managed", owned=digest(wanted))
+        if initial:
+            t["initial"] = True
         return "managed"
     except ERRORS:
         t["status"] = "manual"
@@ -142,7 +150,7 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False):
 def apply(data, sid):
     """Apply title management during a verified checkpoint command in the installed plugin."""
     stage = data.get("stage")
-    if stage not in ("begin", "pivot", "rename"):
+    if stage not in ("title", "begin", "pivot", "rename"):
         return None
     if Path(__file__).resolve().parents[1] != AGY / "plugins/zeta4g-pantry":
         return "manual" if stage == "rename" else None
@@ -160,7 +168,13 @@ def apply(data, sid):
         if stage == "begin" and d["checks"].get("begun"):
             return None
         before = json.dumps(d.get("title"), sort_keys=True)
-        status = manage(ctx, d, data["title"], pivot=(stage == "pivot"), explicit=(stage == "rename"))
+        was_initial = bool(d.get("title", {}).get("initial"))
+        status = manage(
+            ctx, d, data["title"],
+            pivot=(stage == "pivot" or (stage == "begin" and was_initial)),
+            explicit=(stage == "rename"),
+            initial=(stage == "title"),
+        )
         if json.dumps(d.get("title"), sort_keys=True) != before:
             ctx.save(d)
         return status

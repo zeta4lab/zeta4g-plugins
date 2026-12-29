@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code · Codex · Antigravity CLI `0.3.4`**
+[한국어](README.ko.md) · **Claude Code · Codex · Antigravity CLI `0.4.0`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
@@ -40,25 +40,32 @@ project once. Codex and Claude Code then check eligible clones and worktrees
 automatically. Keep one installed plugin, reviewed hooks and your existing
 OAuth and GitHub logins on each client. Explicit local limits take priority.
 
-## Optional personal autosave
+## Personal autosave (default on for personal write)
 
-On a compatible Zeta4G server, approve [personal autosave](docs/personal-autosave.md)
-once in your browser. Both clients on all your devices inherit that decision
-for registered personal projects with write access. Ask the installed `setup`
-skill for the `autosave --account` link. Exclude individual projects or turn
-it off in the same place. This feature starts off.
+For registered personal write checkouts across **Codex**, **Claude Code**, and
+**Antigravity CLI**, verified personal autosave is enabled by default (opt out
+per checkout with `manage.py autosave --disable --apply`). On a compatible
+Zeta4G server, Codex and Claude Code also honor [account-wide personal autosave](docs/personal-autosave.md)
+and project exclusions via `autosave --account`.
 
-Pantry saves at most one verified, de-identified outcome per task. Concurrent
-attempts with the same normalized summary in the same personal project
-return one original record. Shared writes still require individual approval.
+Pantry saves at most one verified, de-identified outcome per task and shares
+local deduplication across clients in the same home. Concurrent attempts with
+the same normalized summary in the same personal project return one original
+record. Shared, read-only, and local checkouts never autosave.
 
 ## One workflow per request
 
 Every package provides setup, doctor, status and handoff skills. Codex has
-nine native hooks, Claude Code has eight and Antigravity CLI has four with
-manual memory only. The optional personal `pantry` shortcut delegates to the
-active host's handoff skill. That skill clarifies a development request once,
-including after a resume. A prompt-only request returns a draft.
+nine native hooks, Claude Code has eight and Antigravity CLI has four (with
+local personal autosave and managed conversation titles). All three clients
+share a bilingual Korean/English prompt classifier that separates casual chat,
+lightweight title-only questions/analysis, and full development checkpoints.
+Automatic titles default to `replace` mode (claiming unowned host-generated
+titles once in the user's language while protecting explicit `protect` choices
+and later user edits; `--preserve` restores legacy behavior). The optional
+personal `pantry` shortcut delegates to the active host's handoff skill. That
+skill clarifies a development request once, including after a resume. A
+prompt-only request returns a draft.
 
 For manual setup, register each checkout in each CLI. Give each client its own
 device alias and session. A compatible plugin upgrade keeps the linked

@@ -6,7 +6,7 @@
 작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
 확인할 수 있습니다.
 
-**버전 `0.3.4`** · Codex CLI · Git · Python 3.11 이상
+**버전 `0.4.0`** · Codex CLI · Git · Python 3.11 이상
 
 Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 [검증 범위](testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
@@ -29,9 +29,11 @@ flowchart LR
     End -->|승인 후 저장하고 다시 확인| Memory
 ```
 
-[훅 9개](lifecycle.md)가 각 단계를 연결합니다. 채팅 제목 자동 지정과
-메모리 세션 자동 관리는 사용자가 켤 수 있습니다. 작업을 마쳤다고 대화를
-자동으로 닫지는 않습니다.
+[훅 9개](lifecycle.md)가 각 단계를 연결합니다. 채팅 제목 자동 지정(`titles --auto`
+활성화 시 기본 `replace` 모드, 선택형 `--preserve`, 한·영 질문/분석 경량 제목 지원)과
+메모리 세션 자동 관리는 사용자가 켤 수 있습니다. 개인 쓰기(v2 `personal` + `write`)
+경로에서는 개인 메모리 자동 저장이 기본 활성화되며 `autosave --disable --apply`로
+경로별 비활성화할 수 있습니다. 작업을 마쳤다고 대화를 자동으로 닫지는 않습니다.
 
 개발·검토 요청을 받으면 [handoff](lifecycle.md#automatic-prompt-optimization)가
 목표와 제약, 완료 기준을 내부에서 한 번 정리합니다. 전역 `pantry`를 함께
@@ -120,10 +122,11 @@ flowchart LR
 | `zeta4g-pantry:status` | “확인이 덜 된 저장이나 종료 대기 중인 세션이 있어?” |
 | `zeta4g-pantry:handoff` | “지난번에 결정한 내용과 남은 테스트를 확인하고 이어서 작업해 줘.” |
 
-기본적으로 저장할 프로젝트와 요약을 검토한 뒤 승인합니다. 개인 쓰기 권한이 있는
-작업 경로에서는 `autosave --account`로 [개인 메모리 자동 저장](../personal-autosave.ko.md)
-설정 링크를 확인하세요. 브라우저에서 계정에 한 번 승인하면 모든 기기의
-Codex와 Claude Code에 적용됩니다. 프로젝트별로 제외할 수도 있습니다.
+개인 쓰기(`--memory-scope personal --mode write`)로 등록된 작업 경로에서는
+[개인 메모리 자동 저장](../personal-autosave.ko.md)이 기본 동작으로 활성화되며,
+필요 시 `autosave --disable --apply`로 경로별 비활성화하거나 `autosave --account`로
+계정 단위 설정·프로젝트 제외를 관리할 수 있습니다. 공유·로컬·읽기 전용·v1 경로는
+기존처럼 수동 승인 후 저장합니다.
 저장된 기억의 공개 범위와 내용, 프로젝트, 작성 에이전트, 원래 세션 연결까지
 다시 확인해야 저장 성공으로 처리합니다. 연결이 끊기면 로컬 기록으로
 작업을 복구할 수 있습니다. 세션 종료 요약은 프로젝트 구성원이 볼 수 있으므로

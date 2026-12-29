@@ -9,7 +9,7 @@ import sys
 import unicodedata
 
 MARK = "Z4CHECK1 "
-STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "chat",
+STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "title", "chat",
           "status", "close", "cancel-save", "project")
 START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
 MAX_ARGUMENT = 6400
@@ -128,6 +128,16 @@ def validate(d):
                 or not re.fullmatch("[a-z][a-z0-9_-]{0,48}", d["project"])):
             raise CheckpointError("project requires only stage and a registered project name.")
         return d
+    if stage in ("rename", "title"):
+        if set(d) != {"stage", "title"}:
+            raise CheckpointError(f"{stage} requires only stage and title.")
+        try:
+            title(d["title"])
+        except ValueError:
+            raise CheckpointError(
+                f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
+            ) from None
+        return d
     if stage == "cancel-save" and set(d) != {"stage", "why"}:
         raise CheckpointError("cancel-save requires only stage and why.")
     if d.get("memory") == "auto":
@@ -168,7 +178,7 @@ def validate(d):
                 f"Use a safe title of 1 to {MAX_TITLE} characters with Korean or English letters (letters, digits, spaces, and +#_.()·- only)."
             ) from None
     elif "title" in d:
-        raise CheckpointError("Only begin and pivot accept title.")
+        raise CheckpointError("Only begin, pivot, rename and title accept title.")
     if stage == "progress" and "progress" not in d:
         raise CheckpointError("Missing progress summary.")
     if stage in ("chat", "protect", "status") and len(d) != 1:

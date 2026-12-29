@@ -77,7 +77,10 @@ conflicting local limits. Never start discovery during setup.
 
 From the selected Git checkout use the user's project, label and device alias.
 Preview before writing. Local checkpoints need no server. Titles are manual
-unless the user requests `--auto-title`. A linked worktree already
+unless the user requests `--auto-title` (or later toggles them with
+`manage.py titles --auto [--preserve] --apply`; default `replace` mode claims
+unowned titles once while protecting explicit `protect` and post-ownership user
+edits). A linked worktree already
 follows its registered main checkout. Register it with `--worktree-of` and the
 approved main checkout only when the user wants different settings there.
 
@@ -89,7 +92,9 @@ For remote memory verify the one user-scoped `my-zeta4g` connection in
 `/mcp`. Use the user's HTTPS OAuth endpoint, approved bearer environment
 reference or private local stdio bridge. Specify the approved
 `--memory-scope personal` or `--memory-scope shared`. Keep `--mode read`
-unless the user authorizes `--mode write`. Write access alone leaves personal autosave off.
+unless the user authorizes `--mode write`. Registered personal write checkouts
+enable personal autosave by default (opt out with `autosave --disable --apply`
+or via the account settings page).
 
 For an existing user OAuth connection, keep the login and configuration
 intact. Never re-add the server or copy tokens. The HTTPS `/oauth/mcp`

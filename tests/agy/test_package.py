@@ -13,7 +13,7 @@ class Package(unittest.TestCase):
         manifest = json.loads((PACKAGE / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(manifest["name"], "zeta4g-pantry")
-        self.assertEqual(VERSION, "0.3.4")
+        self.assertEqual(VERSION, "0.4.0")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         self.assertTrue((PACKAGE / manifest["logo"]).is_file())
 
@@ -21,7 +21,7 @@ class Package(unittest.TestCase):
         files = {"LICENSE", "LICENSE-APACHE", "README.md", "plugin.json", "hooks.json", "assets/logo.svg",
                  "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
-        files.update(f"hooks/{name}.py" for name in ("checkpoint", "connection", "away", "denial", "revision", "lifecycle", "manage",
+        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "away", "denial", "prompts", "revision", "lifecycle", "manage",
                                                      "memory", "run", "state", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):

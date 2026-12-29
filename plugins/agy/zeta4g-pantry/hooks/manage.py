@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import autosave
 import connection
 import memory
 import revision
@@ -50,6 +51,8 @@ def setup(args):
         raise SystemExit("Start in the Git checkout to register.")
     entry = dict(label=args.label, project=args.project, device=args.device, mode=args.mode,
                  auto_title=args.auto_title, memory_scope=args.memory_scope)
+    if args.preserve:
+        entry["title_mode"] = "preserve"
     if args.worktree_of:
         entry["worktree_of"] = str(Path(args.worktree_of).resolve(strict=True))
     if args.memory_scope != "local":
@@ -88,8 +91,15 @@ def configure_updates(args):
     revision.configure(binding(device_policy()), args)
 
 
+def configure_autosave(args):
+    check_installation()
+    ctx = None if args.disable else binding(device_policy())
+    autosave.configure(ctx, args)
+
+
 def configure_titles(args):
     desired = bool(args.auto)
+    mode = "preserve" if args.preserve else "replace" if args.replace else None
 
     def proposal():
         policy = device_policy()
@@ -97,12 +107,21 @@ def configure_titles(args):
         if ctx.inherited:
             raise SystemExit("This linked worktree follows its main checkout. Configure titles in the main "
                              "checkout, or register this worktree separately with --worktree-of.")
-        policy["repositories"][str(ctx.root)]["auto_title"] = desired
+        entry = policy["repositories"][str(ctx.root)]
+        entry["auto_title"] = desired
+        if desired:
+            if mode == "preserve":
+                entry["title_mode"] = "preserve"
+            elif mode == "replace":
+                entry["title_mode"] = "replace"
+            else:
+                entry.setdefault("title_mode", "replace")
         binding(policy)
         return ctx, policy
 
     ctx, proposed = proposal()
-    print(f"Project {ctx.project} | automatic titles {desired}")
+    effective = proposed["repositories"][str(ctx.root)].get("title_mode", "replace") if desired else "off"
+    print(f"Project {ctx.project} | automatic titles {desired} | title mode {effective}")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing this checkout.")
         return
@@ -111,15 +130,16 @@ def configure_titles(args):
         if proposal()[1] != proposed:
             raise SystemExit("Policy changed. Preview again.")
         atomic(POLICY, proposed)
-    print(f"Updated automatic titles to {'enabled' if desired else 'disabled'} for this checkout.")
+    print(f"Updated automatic titles to {'enabled (' + effective + ')' if desired else 'disabled'} for this checkout.")
 
 
 def doctor(args):
     ctx = binding(device_policy())
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
-                  memory_scope=ctx.memory_scope, personal_autosave="unavailable", automatic_sessions=False,
+                  memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), automatic_sessions=False,
                   auto_title=ctx.auto_title,
+                  title_mode=ctx.title_mode if ctx.auto_title else "off",
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none",
                   live_mcp="not_checked", installation=installed())
@@ -142,6 +162,8 @@ def main():
     register.add_argument("--mode", choices=("read", "write"), default="read")
     register.add_argument("--memory-scope", choices=MANUAL_SCOPES, default="local")
     register.add_argument("--auto-title", action="store_true")
+    register.add_argument("--preserve", action="store_true",
+                          help="Keep pre-existing non-Pantry titles protected instead of replacing them once.")
     register.add_argument("--worktree-of")
     register.add_argument("--apply", action="store_true")
     register.set_defaults(run=setup)
@@ -150,8 +172,20 @@ def main():
     title_mode = title_cmd.add_mutually_exclusive_group(required=True)
     title_mode.add_argument("--auto", action="store_true")
     title_mode.add_argument("--off", action="store_true")
+    title_policy = title_cmd.add_mutually_exclusive_group()
+    title_policy.add_argument("--replace", action="store_true",
+                              help="Allow replacing an unowned existing title once (default).")
+    title_policy.add_argument("--preserve", action="store_true",
+                              help="Protect any pre-existing non-Pantry title.")
     title_cmd.add_argument("--apply", action="store_true")
     title_cmd.set_defaults(run=configure_titles)
+    automatic = commands.add_parser("autosave", allow_abbrev=False,
+                                    help="Preview or apply personal autosave preference (default on for personal write).")
+    action = automatic.add_mutually_exclusive_group(required=True)
+    action.add_argument("--enable", action="store_true")
+    action.add_argument("--disable", action="store_true")
+    automatic.add_argument("--apply", action="store_true")
+    automatic.set_defaults(run=configure_autosave)
     revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")

@@ -11,6 +11,7 @@ import delegation
 from denial import Refused
 import github
 import memory
+import prompts
 import titles
 import workspaces
 from state import AGENT, HOME, ID, NAME, POLICY, atomic, lock, private_dir, read_json, repository
@@ -27,20 +28,10 @@ def intent(ev, continuing):
     text = ev.get("prompt")
     if not isinstance(text, str) or not text.strip():
         return None
-    head = text.strip().splitlines()[0][:480]
-    if (autosave.inspection(head) or re.search(
-            r"(?i)^(?:/|\$|안녕|고마워|감사|thanks\b|hello\b)|[?？]\s*$|"
-            r"(?:설명해|설명\s*부탁|질문|프롬프트.{0,12}(?:작성|다듬|최적화))|^(?:please\s+)?(?:explain|what|why|how)\b", head)
-            or re.search(r"(?i)\b(?:local[- ]only|no memory|without memory|do not (?:use|access) memory)\b"
-                         r"|로컬(?:에)?서?만|메모리.{0,8}(?:사용|조회).{0,5}(?:금지|말고|하지\s*마)", text)):
+    info = prompts.classify(text, continuing=bool(continuing))
+    if info.opt_out_memory or not info.dev:
         return None
-    title = titles.intent(text)
-    key = autosave.prompt_key(text, title, continuing)
-    if not (title or key or re.search(
-            r"(?i)^(?:please )?(?:review|resume|debug|implement|fix|refactor|test)\b"
-            r"|(?:코드|개발|구현|버그|테스트|작업|변경사항).{0,22}(?:검토|개선|재개|해줘|수정|계속)", head[:240])):
-        return None
-    return key
+    return "" if info.opt_out_autosave else autosave.prompt_key(text, info.title, continuing)
 
 
 def context(name, message):

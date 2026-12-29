@@ -60,6 +60,14 @@ def setup(args):
         raise SystemExit("Configure one my-zeta4g server in the user Codex config first.")
     entry = dict(label=args.label, project=args.project, device=args.device,
                  mode=args.mode, automatic_sessions=False)
+    if args.auto_title:
+        cli = args.title_cli or shutil.which("codex")
+        if not cli:
+            raise SystemExit("Codex executable not found. Pass --title-cli with a trusted path.")
+        trusted_executable(cli, root, "codex")
+        entry["title_cli"] = str(cli)
+    if args.preserve:
+        entry["title_mode"] = "preserve"
     if args.worktree_of:
         entry["worktree_of"] = str(Path(args.worktree_of).resolve(strict=True))
     if "command" in server:
@@ -116,6 +124,47 @@ def configure_updates(args):
     revision.configure(ctx, args)
 
 
+def configure_titles(args):
+    desired = bool(args.auto)
+    mode = "preserve" if args.preserve else "replace" if args.replace else None
+
+    def proposal():
+        policy = read_json(POLICY)
+        ctx = binding(policy)
+        if ctx.inherited:
+            raise SystemExit("This linked worktree follows its main checkout. Configure titles in the main "
+                             "checkout, or register this worktree separately with --worktree-of.")
+        entry = policy["repositories"][str(ctx.root)]
+        if desired:
+            cli = args.cli or entry.get("title_cli") or shutil.which("codex")
+            if not cli:
+                raise SystemExit("Codex executable not found. Pass --cli with a trusted path.")
+            trusted_executable(cli, ctx.root, "codex")
+            entry["title_cli"] = str(cli)
+            if mode == "preserve":
+                entry["title_mode"] = "preserve"
+            elif mode == "replace":
+                entry["title_mode"] = "replace"
+            else:
+                entry.setdefault("title_mode", "replace")
+        else:
+            entry.pop("title_cli", None)
+        binding(policy)
+        return ctx, policy
+
+    ctx, proposed = proposal()
+    effective = proposed["repositories"][str(ctx.root)].get("title_mode", "replace") if desired else "off"
+    print(f"Project {ctx.project} | automatic titles {desired} | title mode {effective}")
+    if not args.apply:
+        print("Preview only. Repeat with --apply after reviewing this checkout.")
+        return
+    with lock(private_dir(POLICY.parent)):
+        if proposal()[1] != proposed:
+            raise SystemExit("Policy changed. Preview again.")
+        atomic(POLICY, proposed)
+    print(f"Updated automatic titles to {'enabled (' + effective + ')' if desired else 'disabled'} for this checkout.")
+
+
 def doctor(args):
     policy = enrollment.policy()
     if enrollment.diagnose(policy, args):
@@ -130,6 +179,8 @@ def doctor(args):
                   "registration": "worktree" if ctx.inherited else "checkout",
                   "requested_access": ctx.mode, "transport": transport,
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
+                  "auto_title": bool(ctx.codex),
+                  "title_mode": ctx.title_mode if ctx.codex else "off",
                   "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
@@ -183,9 +234,26 @@ def main():
     register.add_argument("--mode", choices=("read", "write"), default="read")
     register.add_argument("--memory-scope", choices=MANUAL_SCOPES,
                           help="Explicit version 2 memory policy for this manual checkout.")
+    register.add_argument("--auto-title", action="store_true", help="Enable automatic thread titles.")
+    register.add_argument("--title-cli", help="Trusted Codex executable path for automatic titles.")
+    register.add_argument("--preserve", action="store_true",
+                          help="Keep pre-existing non-Pantry titles protected instead of replacing them once.")
     register.add_argument("--worktree-of", help="Primary checkout for a Git linked worktree.")
     register.add_argument("--apply", action="store_true", help="Add the reviewed root to the policy.")
     register.set_defaults(run=setup)
+    title_cmd = commands.add_parser("titles", allow_abbrev=False,
+                                    help="Preview or apply optional automatic thread titles.")
+    title_mode = title_cmd.add_mutually_exclusive_group(required=True)
+    title_mode.add_argument("--auto", action="store_true")
+    title_mode.add_argument("--off", action="store_true")
+    title_cmd.add_argument("--cli", help="Trusted Codex executable path for automatic titles.")
+    title_policy = title_cmd.add_mutually_exclusive_group()
+    title_policy.add_argument("--replace", action="store_true",
+                              help="Allow replacing an unowned existing title once (default).")
+    title_policy.add_argument("--preserve", action="store_true",
+                              help="Protect any pre-existing non-Pantry title.")
+    title_cmd.add_argument("--apply", action="store_true")
+    title_cmd.set_defaults(run=configure_titles)
     entry = commands.add_parser("setup-global", allow_abbrev=False,
                                 help="Preview optional one-time global delegation.")
     entry.add_argument("--apply", action="store_true", help="Apply the reviewed device-wide change.")

@@ -131,7 +131,7 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("sessionTitle", lab.submit()["hookSpecificOutput"])
         lab.prompt = str(uuid.uuid4())
         self.assertNotIn("sessionTitle", lab.submit(session_title="User choice")["hookSpecificOutput"])
-        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "user_edit"})
         handoff = lab.plugin / "skills/handoff/SKILL.md"
         handoff.write_text(handoff.read_text().replace("pantry-delegation: v1", "pantry-delegation: v2"))
         self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_skill"], "incompatible")
@@ -142,7 +142,7 @@ class Lifecycle(unittest.TestCase):
         lab.setup("local", "--auto-title")
         lab.event("SessionStart", source="startup")
         task = "Refactor the parser"
-        self.assertEqual(lab.submit(task)["hookSpecificOutput"]["sessionTitle"], "[Example] 리팩터링")
+        self.assertEqual(lab.submit(task)["hookSpecificOutput"]["sessionTitle"], "[Example] Code Refactor")
         lab.begin()
         lab.checkpoint("progress", progress="Parser reviewed")
         lab.event("Interrupt", reason="user")
@@ -158,13 +158,17 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(next_prompt["additionalContext"].count("Let handoff alone clarify"), 1)
         self.assertNotIn("already recorded", lab.begin())
 
-    def test_manual_title_is_never_replaced_and_chat_is_quiet(self):
+    def test_manual_title_is_never_replaced_in_preserve_mode_and_chat_is_quiet(self):
         lab = self.lab
-        lab.setup("local", "--auto-title")
+        lab.setup("local", "--auto-title", "--preserve")
         lab.event("SessionStart", source="startup", session_title="Private custom title")
-        for text in ("안녕하세요", "다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘", "How do I test the plugin?"):
+        for text in ("안녕하세요", "다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘"):
             lab.prompt = str(uuid.uuid4())
             self.assertFalse(lab.submit(text))
+        lab.prompt = str(uuid.uuid4())
+        # Technical question stays title-protected in preserve mode and never activates dev.
+        self.assertFalse(lab.submit("How do I test the plugin?"))
+        self.assertFalse(lab.state()["active"])
         lab.prompt = str(uuid.uuid4())
         output = lab.submit()
         self.assertNotIn("sessionTitle", output["hookSpecificOutput"])
@@ -176,9 +180,25 @@ class Lifecycle(unittest.TestCase):
         lab = self.lab
         lab.setup("local", "--auto-title")
         lab.event("SessionStart", source="startup")
-        for text in ("연결 상태 확인해 줘", "릴리스 계획이 무엇인지 확인해 줘", "로드맵 확인했어?", "계획대로 진행해"):
+        for text in ("연결 상태 확인해 줘", "계획대로 진행해"):
             lab.prompt = str(uuid.uuid4())
             self.assertEqual(lab.submit(text), {}, text)
+        # Bilingual questions and analysis requests get titles in user's language without activating dev.
+        for prompt_text, expected_title in (
+            ("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?", "[Example] 자동제목 확인"),
+            ("Is auto-title currently hardcoded?", "[Example] Auto Title Check"),
+            ("자동제목 로직 어때? 코드 변경없이 의견줘.", "[Example] 자동제목 검토"),
+            ("릴리스 계획이 무엇인지 확인해 줘", "[Example] 릴리스 계획 확인"),
+        ):
+            lab.sid = str(uuid.uuid4())
+            lab.event("SessionStart", source="startup")
+            lab.prompt = str(uuid.uuid4())
+            self.assertEqual(lab.submit(prompt_text), {"hookSpecificOutput": {
+                "hookEventName": "UserPromptSubmit", "sessionTitle": expected_title}}, prompt_text)
+            self.assertFalse(lab.state()["active"])
+            self.assertFalse(lab.event("Stop", stop_hook_active=False))
+        lab.sid = str(uuid.uuid4())
+        lab.event("SessionStart", source="startup")
         lab.prompt = str(uuid.uuid4())
         text = "최근 업그레이드 계획 확인해서 어디서부터 진행해야 되는지 보고해. PRIVATE-EXAMPLE"
         self.assertEqual(lab.submit(text), {"hookSpecificOutput": {
@@ -194,17 +214,27 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn("sessionTitle", task)
         self.assertIn("Let handoff alone clarify", task["additionalContext"])
 
-    def test_look_up_title_needs_the_owner_choice_and_an_empty_title(self):
+    def test_look_up_title_replace_default_and_preserve_mode(self):
         lab = self.lab
         lab.setup("local")
         text = "Check the release plan"
         lab.event("SessionStart", source="startup")
         self.assertEqual(lab.submit(text), {})
-        lab.policy.unlink()
-        lab.setup("local", "--auto-title")
+        # Default replace mode replaces an unowned pre-existing title once via manage.py titles.
+        lab.manage("titles", "--auto", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "replace")
+        lab.prompt = str(uuid.uuid4())
+        self.assertEqual(lab.submit(text, session_title="Auto host title"), {"hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit", "sessionTitle": "[Example] Release Plan Check"}})
+        self.assertEqual(lab.state()["title"]["status"], "managed")
+        # Preserve mode protects pre-existing non-Pantry titles.
+        lab.manage("titles", "--auto", "--preserve", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "preserve")
+        lab.sid = str(uuid.uuid4())
+        lab.event("SessionStart", source="startup")
         lab.prompt = str(uuid.uuid4())
         self.assertEqual(lab.submit(text, session_title="User choice"), {})
-        self.assertEqual(lab.state()["title"], {"status": "protected"})
+        self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "existing"})
 
     def test_first_prompt_outside_a_checkout_names_its_project(self):
         lab = self.lab
@@ -225,13 +255,17 @@ class Lifecycle(unittest.TestCase):
 
         lab.event("SessionStart", source="startup", cwd=lab.home)
         self.assertEqual(first("alpha의 업그레이드 계획 확인해서 보고해"), title("[Example] 업그레이드 계획 확인"))
-        self.assertEqual(first("Fix the alpha search tests. PRIVATE-EXAMPLE"), title("[Example] Tests 오류 수정"))
+        self.assertEqual(first("Fix the alpha search tests. PRIVATE-EXAMPLE"), title("[Example] Tests Bug Fix"))
         for text in ("업그레이드 계획 확인해 줘",  # No project.
                      "alpha와 alpha-tools 계획 확인해 줘",  # More than one.
                      "alpha-tools 계획 확인해 줘",  # Automatic titles are off there.
                      "alphabet 계획 확인해 줘",
                      "alpha 안녕?"):
             self.assertEqual(first(text), {}, text)
+        # Default replace mode replaces an unowned title, but skips an already-labeled Pantry title.
+        self.assertEqual(first("alpha 계획 확인해 줘", session_title="Host auto title"), title("[Example] 계획 확인"))
+        self.assertEqual(first("alpha 계획 확인해 줘", session_title="[Example] 기존 라벨 제목"), {})
+        lab.manage("titles", "--auto", "--preserve", "--apply")
         self.assertEqual(first("alpha 계획 확인해 줘", session_title="User choice"), {})
         # A title selects no project, opens no memory and leaves no record.
         self.assertFalse(list(lab.data.rglob("state.json")))

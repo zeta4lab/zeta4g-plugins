@@ -88,13 +88,15 @@ separate optimizer installation or additional storage.
 
 ## Personal autosave
 
-[Personal autosave](../personal-autosave.md) accepts one `memory=auto`
-finish after review and passing tests. A registered personal OAuth writer
-can check `memory_projects` with no arguments. The paired hook reads the
-current account decision. The server creates a session only for a new
-record that needs one. A competing device retrieves the original record
-without adopting its session. The local ledger also coordinates clients
-in one home. Shell commands and session closure remain outside this grant.
+[Personal autosave](../personal-autosave.md) is enabled by default for
+registered personal write checkouts (opt out with `manage.py autosave --disable --apply`)
+and accepts one `memory=auto` finish after review and passing tests. A
+registered personal OAuth writer also checks `memory_projects` with no
+arguments so the paired hook can apply any active account decision or project
+exclusion. The server creates a session only for a new record that needs one. A
+competing device retrieves the original record without adopting its session.
+The local ledger coordinates clients in one home. Shell commands, shared
+writes, and session closure remain outside this grant.
 
 ## Checkout and title controls
 
@@ -106,17 +108,21 @@ are denied by the hook. Outside any checkout, the conversation can
 and one next step without repeating the rejected value. Without a policy the
 hooks are inactive. Server permissions remain essential.
 
-Automatic titles are off by default. To opt in, set `title_cli` on the
-repository entry to the absolute path of your trusted Codex executable.
-Pantry refuses a file that group or others can write. A global npm install
-under `umask 002` creates such a file with any Codex version. The checkpoint
-and doctor then name the cause. Reinstall Codex with `umask 022`.
+Automatic titles are off by default. To opt in, use `manage.py titles --auto --apply`
+(or set `title_cli` on the repository entry to the absolute path of your trusted
+Codex executable). Pantry refuses a file that group or others can write. A global
+npm install under `umask 002` creates such a file with any Codex version. The
+checkpoint and doctor then name the cause. Reinstall Codex with `umask 022`.
 Only a confirmed root thread in the same Codex home and working directory
 qualifies. Linux can use an owner-verified daemon socket. The stdio App
 Server also works without a daemon and is the path used on macOS.
-Pantry checks a title again before renaming. A changed or pre-existing title
-is protected. If ownership is uncertain, use `/rename` only for an untitled
-thread. The App Server has no atomic conditional rename, so avoid simultaneous edits.
+Default `title_mode="replace"` claims an unowned host-generated title once in
+the user's language (for development tasks, questions, explanations, and
+analysis turns via `UserPromptSubmit` or lightweight `stage="title"`) while
+protecting explicit `stage="protect"` choices and any later user rename after
+Pantry owns the title (`--preserve` protects all pre-existing titles). Explicit
+user-requested renames can use `stage="rename"`. Pantry re-checks a title right
+before renaming and fails closed to protected if a concurrent edit is observed.
 
 ## Diagnose a rejected checkpoint
 

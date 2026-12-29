@@ -48,7 +48,7 @@ class CheckpointTests(unittest.TestCase):
                 self.rejected(dict(stage=stage, **fields), "Missing title")
                 result = self.lab.checkpoint(stage, title="검사 검토", **fields)
                 self.assertIn("Checkpoint received", result["hookSpecificOutput"]["additionalContext"])
-                self.assertEqual(self.lab.state()["title"], {"status": "protected"})
+                self.assertEqual(self.lab.state()["title"], {"status": "protected", "explicit": True})
                 self.assertEqual(self.lab.state()["note"], fields)
 
     def test_rejections_give_only_safe_field_hints(self):
