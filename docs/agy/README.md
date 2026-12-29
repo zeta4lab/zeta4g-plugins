@@ -80,6 +80,10 @@ also covers linked worktrees that follow the checkout. It does not apply
 elsewhere or after the server changes. This CLI also applies its own permission
 setting.
 
+For [personal references](../memory.md) include PR numbers in `record.refs`
+and relevant files in `files`. Autosave adds absolute paths too. A credential
+file name may identify a local account. Keep file contents and secrets out.
+
 ## Limits of this host
 
 - The host has no prompt-submit event. Pantry records a prompt at its first

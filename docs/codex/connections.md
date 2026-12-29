@@ -275,16 +275,18 @@ agent, device, type, title, content and outgoing `IN_SESSION` link to the
 original session. Another device can read the record without using that
 session. Keep session closure explicit.
 
-To correct a personal record from a checkout registered on this device, read it
+To correct a personal record from a verified checkout, read it
 with `memory_get`, approve the exact change and send `memory_update` with a fresh
 request ID. The server creates a new active record and marks the old one as
 replaced. Verify the new ID, kept fields, session link and link to the old ID
-before another write. Shared records and account-linked repositories cannot be
-updated through Pantry. Autosave never sends an update.
+before another write. Shared records cannot be revised. Account-linked updates
+require the current repository binding and approval for each change. Autosave
+never sends an update. See [manual memory operations](../memory.md).
 
 The host asks before each update. Run the installed `hooks/manage.py` with
 `updates --auto` once in a checkout to stop the question in every client that uses
-the same server there. Codex and Claude Code then also skip it for `memory_get`.
+the same server there under a local registration. Codex and Claude Code then
+also skip it for ordinary `memory_get` calls. History reads still ask.
 A new server or project needs a new choice, and so does an approval from before
 beta.17. It also covers linked worktrees that follow the checkout, and
 nothing else outside it. `updates --ask` restores the question. New manual saves still ask.

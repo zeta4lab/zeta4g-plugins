@@ -21,7 +21,7 @@ class Package(unittest.TestCase):
         files = {"LICENSE", "LICENSE-APACHE", "README.md", "plugin.json", "hooks.json", "assets/logo.svg",
                  "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
-        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "away", "denial", "prompts", "registrations", "revision", "lifecycle", "manage",
+        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "artifacts", "away", "denial", "prompts", "references", "registrations", "revision", "lifecycle", "manage",
                                                      "memory", "run", "state", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):

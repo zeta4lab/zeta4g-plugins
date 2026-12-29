@@ -92,9 +92,21 @@ def file_name(value):
     return value
 
 
+def reference_labels():
+    # The isolated helper runs as a script. Import only the packaged validator
+    # when a checkpoint actually supplies file or artifact labels.
+    if __name__ == "__main__":
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import references
+    return references
+
+
 def validate_record(record):
     """A dedicated, short summary, never an implicit export of checkpoint fields."""
-    if (not isinstance(record, dict) or set(record) != {"type", "title", "content"}
+    fields = {"type", "title", "content"}
+    if (not isinstance(record, dict) or set(record) not in (fields, fields | {"refs"})
+            or "refs" in record and not reference_labels().valid(record["refs"])
             or record["type"] not in ("decision", "bugfix", "discovery", "procedure", "episode")):
         raise CheckpointError("Use one typed personal summary with a title and content.")
     try:
@@ -152,11 +164,8 @@ def validate(d):
     if "files" in d:
         if not isinstance(d["files"], list) or len(d["files"]) > 20:
             raise CheckpointError("Use a list of at most 20 files.")
-        try:
-            for file in d["files"]:
-                file_name(file)
-        except ValueError:
-            raise CheckpointError("Check files. Use safe relative paths.") from None
+        if not all(reference_labels().path_label(file) for file in d["files"]):
+            raise CheckpointError("Check files. Use path labels without parent traversal or secret values.")
     if stage in ("begin", "pivot"):
         missing = [k for k in ("title", "goal", "plan") if k not in d]
         if missing:

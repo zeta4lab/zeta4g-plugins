@@ -407,7 +407,7 @@ def post(ctx, d, ev):
     if tool.startswith(Z4):
         op = tool[len(Z4[0]):]
         if (ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
-                or revision.approved(ctx, op)
+                or revision.approved(ctx, op, ev.get("tool_input"))
                 or (ev.get("tool_use_id") and call_key(ev) in d.get("save_calls", {}))):
             try:
                 call = d.get("save_calls", {}).pop(call_key(ev), {})
@@ -545,7 +545,7 @@ def permission(ctx, d, ev):
     op, args = tool[len(Z4[0]):], ev["tool_input"]
     try:
         valid = memory.allowed(ctx, d, op, args) and (
-            autosave.matches(ctx, d, op, args) if source == "autosave" else revision.approved(ctx, op))
+            autosave.matches(ctx, d, op, args) if source == "autosave" else revision.approved(ctx, op, args))
     except memory.ERRORS:
         valid = False
     if not valid:
@@ -584,7 +584,7 @@ def handle(ctx, d, ev):
         if not current:
             return deny(denial.message("turn"))
         tracked = ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save") or (
-            revision.approved(ctx, op))
+            revision.approved(ctx, op, ev.get("tool_input")))
         if tracked:
             calls = d.setdefault("save_calls", {})
             key = call_key(ev)
@@ -601,11 +601,11 @@ def handle(ctx, d, ev):
             raise
         except memory.ERRORS:
             raise denial.Refused("autosave") from None
-        rev_ok = revision.approved(ctx, op)
+        rev_ok = revision.approved(ctx, op, ev.get("tool_input"))
         if tracked and (auto_ok or rev_ok):
             calls[key]["eligible"] = "autosave" if auto_ok else "revision"
         if op in memory.STORES:
-            memory.before_save(d, ev["tool_input"])
+            memory.before_save(d, op, ev["tool_input"])
         if tracked or (ctx.requires_mode and op == "memory_projects") or op in memory.STORES:
             ctx.save(d)
         return {}

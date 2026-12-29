@@ -140,7 +140,8 @@ Ask for the correction. Pantry reads the record, sends `memory_update` and
 verifies the new ID. The server keeps the replaced record. Claude Code asks
 each time unless you run `manage.py updates --auto` once in the checkout. It covers
 linked worktrees too. It still asks elsewhere or after the server changes.
-Shared records and account-linked repositories are not supported.
+Only personal records can be revised. An account-linked checkout requires the
+current binding and approval for each edit. See [manual memory operations](../memory.md).
 
 ## Update and remove
 

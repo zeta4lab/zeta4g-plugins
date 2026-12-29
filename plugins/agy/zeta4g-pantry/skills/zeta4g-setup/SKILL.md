@@ -55,6 +55,10 @@ enabled, its hooks deny `my-zeta4g` memory calls from unregistered and
 local-only paths. After approval repeat the same command with `--apply`.
 Review the four hook events in `/hooks` and run doctor in a new conversation.
 
+Explain that a personal autosave may include PRs, commits, branches and
+absolute paths to task files, including credential file names. Labels may
+reveal a device username. File contents and secrets stay out of references.
+
 Personal autosave is enabled by default for registered personal write
 checkouts (sharing the local deduplication ledger in `~/.config/zeta4g-pantry/autosave/`).
 Shared, read-only and local checkouts never autosave. To opt out or re-enable

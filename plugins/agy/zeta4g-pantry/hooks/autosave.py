@@ -17,6 +17,7 @@ import uuid
 from checkpoint import MEM_ID, SESSION, title
 import memory
 import prompts
+import references
 from state import (AGENT, POLICY, atomic, digest, lock, private_dir, read_json,
                    repository, worktree_stamp)
 
@@ -24,7 +25,8 @@ STORE = POLICY.parent / "autosave"
 PREFIX = "pa-"
 HEX = re.compile("[0-9a-f]{64}")
 HINT = (" Personal autosave approved for verified work. Finish with memory=auto and one sanitized "
-        "record per the handoff skill. Wait for the checkpoint before starting a session or saving. "
+        "record. Add known PRs to record.refs and relevant paths to files. Use labels only. "
+        "Wait for the checkpoint before starting a session or saving. "
         "Use only its exact native calls. Never auto-close.")
 HOLD = "Personal autosave paused. Keep the checkpoint local and review status. Do not start another write."
 
@@ -275,16 +277,20 @@ def instruction(ctx, d):
     if not m.get("id"):
         return (f"Call native memory_session_start once for project={ctx.project} agent={AGENT} "
                 f"device={ctx.device} request_id={m['request']}. Wait for its receipt.")
-    return ("Now call native memory_save once with the exact finish record fields and "
+    fields = "exact finish record fields"
+    if intent.get("has_refs"):
+        fields += " including the refs list from the finish acknowledgement"
+    return (f"Now call native memory_save once with the {fields} and "
             f"project={ctx.project} scope=personal agent={AGENT} device={ctx.device} "
             f"session_id={m['id']} request_id={intent['request']}. No other fields.")
 
 
 def replay(ctx, d, record):
+    record = references.for_save(ctx, d, record)
     intent = d.get("automatic_save")
     if intent:
         if intent["record"] == fingerprint(record) and reviewed(ctx, d):
-            return instruction(ctx, d)
+            return references.instructions(instruction(ctx, d), record)
         return HOLD
     if (d.get("save_complete") == fingerprint(record) and d.get("review_stamp")
             and d["review_stamp"] == worktree_stamp(ctx) and d["checks"].get("stage") == "finish"):
@@ -301,6 +307,7 @@ def prepare(ctx, d, record):
             or not (SESSION.fullmatch(m.get("id", "")) or re.fullmatch(r"zp-[0-9a-f]{32}", m.get("request", "")))
             or d.get("prompt_hash") in (digest(normalized(record[k])) for k in ("title", "content"))):
         raise PermissionError
+    record = references.for_save(ctx, d, record)
     intent = dict(keys=keys(record, stamp, d["prompt_hash"]), owner=digest(uuid.uuid4().hex),
                   record=fingerprint(record), request=PREFIX + uuid.uuid4().hex, stamp=stamp)
     if intent["keys"][0] in d.get("save_seen", []):
@@ -319,8 +326,10 @@ def prepare(ctx, d, record):
                 "Verification is still pending there. Do not save separately.")
     if result == "unconfirmed":
         raise PermissionError
+    if "refs" in record:
+        intent["has_refs"] = True
     d["automatic_save"] = intent
-    return instruction(ctx, d)
+    return references.instructions(instruction(ctx, d), record)
 
 
 def reviewed(ctx, d):
@@ -345,7 +354,7 @@ def matches(ctx, d, op, args):
     if op == "memory_session_start":
         return args == dict(author, request_id=d["memory"].get("request"))
     if op == "memory_save":
-        record = {key: args.get(key) for key in ("type", "title", "content")}
+        record = {key: args[key] for key in ("type", "title", "content", "refs") if key in args}
         return (args == dict(author, **record, session_id=d["memory"].get("id"),
                              request_id=intent["request"], scope="personal")
                 and fingerprint(record) == intent["record"])

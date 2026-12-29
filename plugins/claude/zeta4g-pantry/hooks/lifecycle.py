@@ -531,13 +531,13 @@ def handle(ctx, d, ev):
             # previous grants before any subsequent call.
             memory.reset_access(d["memory"])
         try:
-            approved = autosave.pre(ctx, d, op, ev["tool_input"]) or revision.approved(ctx, op)
+            approved = autosave.pre(ctx, d, op, ev["tool_input"]) or revision.approved(ctx, op, ev.get("tool_input"))
         except TimeoutError:
             raise
         except memory.ERRORS:
             raise denial.Refused("autosave") from None
         if op in memory.STORES:
-            memory.before_save(d, ev["tool_input"])
+            memory.before_save(d, op, ev["tool_input"])
         ctx.save(d)
         if approved:
             return {"hookSpecificOutput": {"hookEventName": name, "permissionDecision": "allow",

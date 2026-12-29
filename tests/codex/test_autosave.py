@@ -13,6 +13,41 @@ class PersonalAutosave(unittest.TestCase):
     def setUp(self):
         self.x, self.c = setup_pair(self)
 
+    def test_personal_checkpoint_expands_files_and_requires_exact_readback(self):
+        from tests.autosave import FINISH, LINK, reference_links
+        for client in (self.x, self.c):
+            if client.x:
+                client.begin()
+            else:
+                lab = client.lab
+                lab.event("SessionStart", source="startup")
+                client.submit("Fix the credential parser")
+                lab.checkpoint("begin", title="Repair parser", goal="Check labels", plan="Run tests")
+            client.access()
+            lab = client.lab
+            relative = "config/credentials.json"
+            outside = "/etc/example/client.pem"
+            record = dict(RECORD, content="Save tested references for " + client.identity["agent"],
+                          refs=["pr:31", "file:.env"])
+            if not client.x:
+                # A separate outcome at the same checkout should get its own ledger entry.
+                record["title"] = "Check file label"
+            msg = lab.checkpoint("finish", files=[relative, outside, ".env"], record=record, **FINISH)
+            refs = record["refs"] + ["file:" + str(lab.repo / ".env"), "file:" + relative,
+                                    "file:" + str(lab.repo / relative), "file:" + outside]
+            self.assertIn("refs=" + json.dumps(refs, separators=(",", ":")), str(msg))
+            self.assertNotIn(outside, str(lab.state()["automatic_save"]))
+            client.start()
+            client.denied("save", client.save_args(record))
+            client.denied("save", client.save_args(dict(record, refs=refs + ["pr:100"])))
+            client.save(dict(record, refs=refs))
+            item = dict(client.identity, **record, id=MID, scope="personal", status="active")
+            item.pop("refs")
+            reply = client.call("get", dict(project="alpha", id=MID),
+                                dict(memory=item, links=[LINK] + reference_links(refs)))
+            self.assertIn("autosave verified", reply)
+            self.assertEqual(lab.state()["outcome"], "complete")
+
     def test_single_approval_and_selective_revocation_without_profile_writes(self):
         x, c = self.x, self.c
         paths = (x.lab.policy, c.lab.policy, x.lab.config, c.lab.config / "settings.json",

@@ -55,6 +55,15 @@ untrusted helper from a repository to grant permission.
   connection tests and requests that opt out. Both the plugin and the
   server screen summaries. Exclude sensitive projects because filters
   cannot identify every private detail.
+- Include known PRs, commits, branches or files from the task in `record.refs`,
+  for example `["pr:42","file:.env"]`. Use the checkpoint's `files` list for
+  other relevant paths. Pantry keeps explicit references first and adds
+  declared files and their absolute checkout paths up to 16 distinct labels.
+  An absolute path is used as supplied. Credential file names are allowed.
+  Paths can reveal a username or folder. Attaching a reference does not
+  open a file or follow a symlink. Never put file contents or keys in a label.
+  Use the exact ordered list returned by the hook in `memory_save`.
+  [Reference formats and visibility](memory.md) also apply to manual saves.
 - Clients in one home share local reservations. Across devices the server
   identifies the same normalized body in the same owner's personal project.
   It normalizes Unicode compatibility forms, lowercases text and compares
@@ -63,8 +72,11 @@ untrusted helper from a repository to grant permission.
 - The server reuses the caller's open session or starts one only for the
   new record that needs it. A duplicate returns the original ID. Both
   callers verify the active personal record, author, device, type, title,
-  body and original outgoing session link via `memory_get`. A duplicate
-  completes as `unchanged` without adopting the other session.
+  body, original outgoing session link and all requested `REFERENCES`
+  via `memory_get`. When two devices submit the same summary, the server
+  adds any new references once. The duplicate keeps the original ID and
+  completes as `unchanged` without adopting the other session. A missing
+  reference leaves the save unverified. Never retry in a different scope.
 - An outage or stale approval stops account writes. For a missing receipt
   use the original thread and `status`. Reconcile a candidate from scoped
   recall with `memory_get` and the supplied `autosave_request_id`. Keep the

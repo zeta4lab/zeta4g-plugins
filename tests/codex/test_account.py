@@ -11,6 +11,37 @@ class AccountAutosave(unittest.TestCase):
         self.x, _ = setup_pair(self)
         _, self.c = setup_pair(self)
 
+    def test_autosave_duplicate_accepts_union_only_after_requested_refs_return(self):
+        from tests.autosave import reference_links
+        for client in (self.x, self.c):
+            approved(client)
+            refs = ["pr:28", "file:/etc/example/client.key", r"file:C:\Lab\Credentials\auth.json"]
+            record = dict(RECORD, refs=refs)
+            hint = client.finish(record)
+            self.assertIn("refs=", hint)
+            client.denied("save", account_save(client))
+            proof = result(duplicate=not client.x)
+            reply = client.call("save", account_save(client, record), proof)
+            self.assertIn("memory_get", reply)
+            obj = readback(proof)
+            obj["links"] += reference_links(refs + ["pr:29"])
+            reply = client.call("get", dict(project="alpha", id=MID), obj)
+            self.assertIn("autosave verified" if client.x else "Existing record verified", reply)
+            self.assertEqual(client.lab.state()["outcome"], "complete")
+            self.assertNotIn("client.key", str(client.lab.state()))
+
+    def test_missing_reference_on_get_does_not_confirm(self):
+        client = self.x
+        approved(client)
+        record = dict(RECORD, refs=["file:/etc/example/.env", "pr:28"])
+        client.finish(record)
+        proof = result()
+        client.call("save", account_save(client, record), proof)
+        reply = client.call("get", dict(project="alpha", id=MID), readback(proof))
+        self.assertNotIn("autosave verified", reply)
+        self.assertIn("pending_save", client.lab.state())
+        self.assertNotEqual(client.lab.state()["outcome"], "complete")
+
     def test_show_account_link_is_read_only(self):
         for client in (self.x, self.c):
             url = client.configure("--account").splitlines()[-1]

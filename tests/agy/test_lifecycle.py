@@ -427,6 +427,32 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "race"})
         self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))
 
+    def test_personal_automatic_file_and_pr_references(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write")
+        lab.submit("Fix the parser and verify references")
+        lab.begin()
+        self.access()
+        record = dict(type="decision", title="Parser", content="Store reference labels.", refs=["pr:28"])
+        refs = ["pr:28", "file:.env", "file:" + str(lab.repo / ".env"), "file:/etc/example/auth.json"]
+        hint = lab.finish("auto", record=record, files=[".env", "/etc/example/auth.json"])
+        self.assertIn("refs=" + json.dumps(refs, separators=(",", ":")), hint)
+        args = dict(project="alpha", agent="agy", device="workstation")
+        self.call("memory_session_start", dict(args, request_id=lab.state()["memory"]["request"]),
+                  dict(session_id=SID))
+        send = dict(args, scope="personal", session_id=SID, request_id=lab.state()["automatic_save"]["request"],
+                    **record)
+        self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", send))["decision"], "deny")
+        self.call("memory_save", dict(send, refs=refs), dict(id=MID))
+        links = [dict(relation="IN_SESSION", direction="out", target=SID)]
+        links += [dict(relation="REFERENCES", direction="out", target=r.replace(":", ":alpha:", 1))
+                  for r in refs]
+        item = dict(send, id=MID, status="active")
+        self.assertIn("Personal autosave verified",
+                      self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=links)))
+        self.assertEqual(lab.state()["outcome"], "complete")
+
     def test_personal_autosave_default_on_dedup_and_opt_out(self):
         lab = self.lab
         lab.oauth()

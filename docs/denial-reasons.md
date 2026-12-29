@@ -18,7 +18,7 @@ fixed text. They never repeat the rejected value, an ID, a path or a server repl
 | Scope, project, arguments, agent or device | The call differs from the registration or the operation's fields | Correct the named part |
 | An earlier save is unverified | A previous save has no confirmed readback | Verify it with `memory_get` first |
 | Read the current record first | An update needs a verified read of that exact record in this turn, and a replaced record cannot be updated | `memory_get` for the ID, then retry |
-| Pantry updates only personal records | The checkout uses shared memory or an account link | Keep the correction local, or approve a new record |
+| Pantry updates only personal records | The checkout uses shared memory | Keep the correction local, or approve a new record |
 | Read-only, or no confirmed write access | The checkout or account does not permit writing | Keep the summary local |
 | Connection, policy, account mode or account lookup | The local configuration or account link no longer matches | Keep work local and run doctor |
 | Already sent, or another hook is using the state | A repeated or concurrent delivery | Wait for the result |

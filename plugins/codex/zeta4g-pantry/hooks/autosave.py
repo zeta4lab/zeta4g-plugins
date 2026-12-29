@@ -16,6 +16,7 @@ from account import fingerprint, normalized
 import delegation
 import memory
 import prompts
+import references
 from checkpoint import MEM_ID, SESSION, title
 from state import (AGENT, HOME, POLICY, atomic, digest, lock, private_dir, read_json,
                    repository, worktree_stamp)
@@ -28,7 +29,8 @@ HEX = account.HEX
 DISCOVER = (" Check account autosave with native memory_projects once. Wait for the hook's current "
             "approval before using memory=auto. Never change account settings from a tool.")
 HINT = (" Personal autosave approved for verified work. Finish with memory=auto and one sanitized "
-        "record per the handoff skill. Wait for the checkpoint before starting a session or saving. "
+        "record. Add known PRs to record.refs and relevant paths to files. Use labels only. "
+        "Wait for the checkpoint before starting a session or saving. "
         "Use only its exact native calls. Never auto-close.")
 HOLD = "Personal autosave paused. Keep the checkpoint local and review status. Do not start another write."
 
@@ -138,7 +140,8 @@ def configure(ctx, args):
     if args.enable:
         print("Only for one owner. Allow verified, sanitized decisions, fixes, findings, procedures and "
               "handoffs without per-record review. Includes scoped recall, session start if needed, "
-              "one personal save and readback. No automatic session end or shared writes.")
+              "one personal save with references (including absolute file paths) and readback. "
+              "No automatic session end or shared writes.")
     updated = previous.copy()
     for name in names:
         if args.disable:
@@ -433,17 +436,21 @@ def next_call(ctx, d):
     if not m.get("id"):
         return (f"Call native memory_session_start once for project={ctx.project} agent={AGENT} "
                 f"device={ctx.device} request_id={m['request']}. Wait for its receipt.")
-    return ("Now call native memory_save once with the exact finish record fields and "
+    fields = "exact finish record fields"
+    if intent.get("has_refs"):
+        fields += " including the refs list from the finish acknowledgement"
+    return (f"Now call native memory_save once with the {fields} and "
             f"project={ctx.project} scope=personal agent={AGENT} device={ctx.device} "
             f"session_id={m['id']} request_id={intent['request']}. No other fields.")
 
 
 def replay(ctx, d, record):
     """A duplicate finish event cannot reopen or invalidate an already verified save."""
+    record = references.for_save(ctx, d, record)
     intent = d.get("automatic_save")
     if intent:
         if intent["record"] == fingerprint(record) and reviewed(ctx, d):
-            return instruction(ctx, d)
+            return references.instructions(instruction(ctx, d), record)
         return HOLD
     if (d["save_complete"] == fingerprint(record) and d.get("review_stamp")
             and d["review_stamp"] == worktree_stamp(ctx) and d["checks"].get("stage") == "finish"):
@@ -461,6 +468,7 @@ def prepare(ctx, d, record):
             or not (SESSION.fullmatch(m.get("id", "")) or re.fullmatch(r"zp-[0-9a-f]{32}", m.get("request", "")))
             or d.get("prompt_hash") in (digest(normalized(record[k])) for k in ("title", "content"))):
         raise PermissionError
+    record = references.for_save(ctx, d, record)
     intent = dict(keys=keys(record, stamp, d["prompt_hash"]), owner=digest(uuid.uuid4().hex),
                   record=fingerprint(record), request=PREFIX + uuid.uuid4().hex, stamp=stamp)
     if d.get("save_probe") and HEX.fullmatch(m.get("account_autosave", "")):
@@ -481,8 +489,10 @@ def prepare(ctx, d, record):
                 "Verification is still pending there. Do not save separately.")
     if result == "unconfirmed":
         raise PermissionError
+    if "refs" in record:
+        intent["has_refs"] = True
     d["automatic_save"] = intent
-    return instruction(ctx, d)
+    return references.instructions(instruction(ctx, d), record)
 
 
 def reviewed(ctx, d):
@@ -528,7 +538,7 @@ def matches(ctx, d, op, args):
     if op == "memory_session_start":
         return not intent.get("revision") and args == dict(author, request_id=d["memory"].get("request"))
     if op == "memory_save":
-        record = {key: args.get(key) for key in ("type", "title", "content")}
+        record = {key: args[key] for key in ("type", "title", "content", "refs") if key in args}
         binding = (account.fields(d["memory"], intent["revision"]) if intent.get("revision")
                    else dict(session_id=d["memory"].get("id")))
         return (args == dict(author, **record, **binding, request_id=intent["request"], scope="personal")

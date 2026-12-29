@@ -160,7 +160,7 @@ class Denials:
             self.expect("argument is missing, unsupported", "memory_save", self.save(**change))
         self.expect("argument is missing, unsupported", "memory_get", dict(project="alpha", id=7))
         self.expect("Fetch only a pending save", "memory_get", dict(project="alpha", id=OTHER))
-        self.expect("does not permit this memory operation", "memory_link", dict(project="alpha"))
+        self.expect("argument is missing, unsupported", "memory_link", dict(project="alpha"))
 
     def test_unverified_save_replay_and_duplicate(self):
         self.prepare()
@@ -213,6 +213,129 @@ class Denials:
         self.access()
         self.call("memory_context", dict(project="alpha", shared=False),
                   dict(memories=[dict(id=MID, project="alpha", status="active")]))
+
+    def test_history_stays_a_preview_and_stats_grant_no_candidates(self):
+        self.prepare(mode="read")
+        self.access(role="read")
+        self.expect("Call memory_context", "memory_stats", dict(project="alpha"))
+        self.call("memory_context", dict(project="alpha", shared=False),
+                  dict(memories=[dict(id=MID, project="alpha")]))
+        self.expect("Use only the project", "memory_stats", dict(project="beta"))
+        stats = dict(active=1, memories=2, sessions=3, active_by_type={"decision": 1})
+        self.call("memory_stats", dict(project="alpha"), dict(stats, project="alpha"))
+        self.assertIn("Discard", str(self.call("memory_stats", dict(project="alpha"), dict(stats, project="beta"))))
+        get = dict(project="alpha", id=MID, history=2)
+        self.expect("argument is missing", "memory_get", get)
+        self.read()
+        for n in (0, 21, True):
+            self.expect("argument is missing", "memory_get", dict(get, history=n))
+        older = dict(project="alpha", id=OTHER, status="superseded", content="Obsolete prose")
+        for bad in (dict(older, scope="shared"), dict(older, project="beta"), dict(older, status="active")):
+            msg = self.call("memory_get", get, dict(self.record(), history=[bad]))
+            self.assertIn("Discard", str(msg))
+        self.call("memory_get", get, dict(self.record(), history=[older]))
+        self.expect("Fetch only a pending save", "memory_get", dict(project="alpha", id=OTHER))
+        self.assertNotIn("Obsolete prose", json.dumps(self.state()))
+
+    def test_manual_link_needs_two_verified_active_ids_and_outgoing_proof(self):
+        self.prepare()
+        self.listed()
+        args = dict(project="alpha", id=MID, related_id=OTHER)
+        self.read()
+        self.expect("Read both active records", "memory_link", args)
+        for change in (dict(related_id=MID), dict(refs=["pr:0"]), dict(request_id="new"), dict(id=True)):
+            self.expect("argument is missing", "memory_link", args | change)
+        self.call("memory_search", dict(project="alpha", shared=False, query="Index"),
+                  dict(memories=[dict(project="alpha", id=OTHER)]))
+        self.read(OTHER)
+        self.assertFalse(self.unasked("memory_link", args))
+        self.expect("earlier save is unverified", "memory_link", args)
+        self.expect("earlier save is unverified", "memory_update", self.update())
+        self.observed("memory_link", args, dict(id=MID))
+        self.assertEqual(self.state()["pending_save"]["id"], MID)
+        self.assertNotIn(OTHER, json.dumps(self.state()))
+        linked = self.record()
+        linked["links"].append(dict(relation="RELATED_TO", direction="in", target=OTHER))
+        self.read(reply=linked)
+        self.assertIn("pending_save", self.state())
+        linked["links"][-1]["direction"] = "out"
+        self.read(reply=linked)
+        self.assertNotIn("pending_save", self.state())
+        self.assertEqual(self.state()["memory"]["verified"], MID)
+        self.assertNotIn("written", self.state()["memory"])
+
+    def test_link_with_lost_result_survives_turn_but_grants_no_other_write(self):
+        self.prepare()
+        self.listed()
+        self.call("memory_search", dict(project="alpha", query="Index", shared=False),
+                  dict(memories=[dict(project="alpha", id=OTHER)]))
+        self.read()
+        self.read(OTHER)
+        args = dict(project="alpha", id=MID, related_id=OTHER)
+        self.assertFalse(self.unasked("memory_link", args))
+        self.new_prompt()
+        self.access()
+        self.context()
+        self.expect("earlier save is unverified", "memory_link", args)
+        linked = self.record()
+        linked["links"].append(dict(relation="RELATED_TO", direction="out", target=OTHER))
+        self.read(reply=linked)
+        self.assertNotIn("pending_save", self.state())
+
+    def test_personal_save_link_and_revision_keep_artifacts_in_owner_project(self):
+        self.prepare()
+        self.start()
+        save = self.save(refs=["pr:21", "file:src/private.py"])
+        self.call("memory_save", save, dict(id=MID))
+        saved = self.record(agent=self.agent, device=self.device, content=save["content"])
+        saved["links"].append(dict(direction="out", relation="REFERENCES", target="pr:alpha:21"))
+        self.read(reply=saved)
+        self.assertIn("pending_save", self.state())
+        saved["links"].append(dict(direction="out", relation="REFERENCES", target="file:alpha:src/private.py"))
+        self.read(reply=saved)
+        self.assertNotIn("pending_save", self.state())
+        self.call("memory_link", dict(project="alpha", id=MID, refs=["branch:feat/test"]), dict(id=MID))
+        saved["links"].append(dict(direction="out", relation="REFERENCES", target="branch:beta:feat/test"))
+        self.read(reply=saved)
+        self.assertIn("pending_save", self.state())
+        saved["links"][-1]["target"] = "branch:alpha:feat/test"
+        self.read(reply=saved)
+        self.assertNotIn("pending_save", self.state())
+        self.call("memory_update", self.update(content="Changed"), dict(id=OTHER))
+        changed = self.revised(content="Changed")
+        self.read(OTHER, changed)
+        self.assertIn("pending_save", self.state())
+        changed["links"].extend(saved["links"][1:])
+        self.read(OTHER, changed)
+        self.assertNotIn("pending_save", self.state())
+        for raw in ("src/private.py", "feat/test", "pr:alpha:21"):
+            self.assertNotIn(raw, json.dumps(self.state()))
+
+    def test_topic_head_requires_review_and_exact_readback(self):
+        self.prepare()
+        self.start()
+        topic = "index-refresh"
+        save = self.save(topic=topic, importance=4)
+        self.expect("Check this topic", "memory_save", save)
+        query = dict(project="alpha", shared=False, topic=topic)
+        self.call("memory_context", dict(query, limit=1), dict(memories=[]))
+        self.expect("Check this topic", "memory_save", save)
+        head = dict(id=MID, project="alpha", status="active", topic=topic)
+        self.call("memory_context", query, dict(memories=[head]))
+        self.expect("Read the current record", "memory_save", save)
+        self.read(reply=self.record(topic_key=topic))
+        self.call("memory_save", save, dict(id=OTHER))
+        result = self.record(OTHER, agent=self.agent, device=self.device, content=save["content"],
+                             topic_key=topic, importance=4)
+        self.read(OTHER, result)
+        self.assertIn("pending_save", self.state())
+        result["links"].append(dict(relation="SUPERSEDES", direction="out", target=MID))
+        self.read(OTHER, dict(result, memory=dict(result["memory"], topic_key="other")))
+        self.assertIn("pending_save", self.state())
+        self.read(OTHER, result)
+        self.assertNotIn("pending_save", self.state())
+        self.assertEqual(self.state()["memory"]["verified"], OTHER)
+        self.assertNotIn(topic, json.dumps(self.state()))
 
     def test_revision_needs_a_read_and_a_verified_readback(self):
         self.prepare()
