@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autosave
 import connection
 import memory
+import registrations
 import revision
 from state import AGY, Binding, MANUAL_SCOPES, POLICY, atomic, device_policy, lock, private_dir, repository, trusted_file
 
@@ -134,6 +135,8 @@ def configure_titles(args):
 
 
 def doctor(args):
+    if args.all_clients:
+        return registrations.diagnose(args)
     ctx = binding(device_policy())
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
@@ -189,6 +192,8 @@ def main():
     revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
+    registrations.arguments(commands, check, binding, guard=check_installation,
+                            configured=connection.configured)
     check.set_defaults(run=doctor)
     args = parser.parse_args()
     os.umask(0o077)

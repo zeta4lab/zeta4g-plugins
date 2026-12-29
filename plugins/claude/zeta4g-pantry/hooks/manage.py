@@ -11,6 +11,7 @@ import autosave
 import delegation
 import enrollment
 import memory
+import registrations
 import revision
 from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
 
@@ -118,6 +119,8 @@ def configure_titles(args):
 
 
 def doctor(args):
+    if args.all_clients:
+        return registrations.diagnose(args)
     policy = enrollment.policy()
     if enrollment.diagnose(policy, args):
         return
@@ -185,6 +188,8 @@ def main():
     revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
+    registrations.arguments(commands, check, binding, guard=delegation.check_installation,
+                            configured=connection.configured)
     check.set_defaults(run=doctor)
     args = parser.parse_args()
     os.umask(0o077)

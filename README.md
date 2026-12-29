@@ -15,6 +15,8 @@ Antigravity CLI installs its package folder directly.
 | Claude Code | [Claude Code guide](docs/claude/README.md) | [plugins/claude](plugins/claude/zeta4g-pantry/) | [.claude-plugin](.claude-plugin/marketplace.json) | [tests/claude](tests/claude/) |
 | Antigravity CLI | [Antigravity guide](docs/agy/README.md) | [plugins/agy](plugins/agy/zeta4g-pantry/) | Folder install | [tests/agy](tests/agy/) |
 
+[Manage registrations and diagnose hooks](docs/registrations.md)
+
 ## Try a disposable installation
 
 From a trusted checkout with Git, Python 3.11+ and the CLI under test, run

@@ -408,6 +408,16 @@ import prompts
 cases = [
     ("안녕하세요", "chat", "ko", False, None),
     ("thanks!", "chat", "en", False, None),
+    ("이전 담당자에게 인수인계 받아서 진행해. 결정할 부분은 물어봐.", "dev", "ko", True, "인수인계 작업 재개"),
+    ("인수인계 내용을 확인해 줘", "lookup", "ko", False, "세션 확인"),
+    ("인수인계만 받고 진행하지 마", "chat", "ko", False, None),
+    ("Take over from the previous developer", "dev", "en", True, "Resume Work"),
+    ("Resume work from the handoff", "dev", "en", True, "Resume Work"),
+    ("여전히 제목이 자동으로 안바뀌네.", "lookup", "ko", False, "자동제목 확인"),
+    ("Automatic title still fails", "lookup", "en", False, "Auto Title Check"),
+    ("의존성 업데이트해 줘", "dev", "ko", True, "의존성 변경"),
+    ("Update dependencies", "dev", "en", True, "Dependencies Update"),
+    (" " * 500 + "Fix the auth bug", "dev", "en", True, "Auth Bug Fix"),
     ("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?", "lookup", "ko", False, "자동제목 확인"),
     ("Is auto-title currently hardcoded?", "lookup", "en", False, "Auto Title Check"),
     ("자동제목 로직 어때? 코드 변경없이 의견줘.", "analysis", "ko", False, "자동제목 검토"),
@@ -428,6 +438,8 @@ for text, tier, lang, dev, title in cases:
     info = prompts.classify(text)
     assert (info.tier, info.lang, info.dev, info.title) == (tier, lang, dev, title), (text, info)
     assert "PRIVATE" not in str(info.title)
+handoff = prompts.classify("인수인계 받고 진행해. 기존 제목 유지. 메모리 사용 금지")
+assert handoff.dev and handoff.title is None and handoff.opt_out_memory and handoff.opt_out_title, handoff
 opt = prompts.classify("Keep the existing title and fix the auth bug without saving")
 assert opt.dev and opt.opt_out_title and opt.opt_out_autosave and opt.title is None, opt
 tail_opt = prompts.classify("관찰 로그입니다.\\n\\n이거 고쳐줘. 메모리 저장은 하지 마")

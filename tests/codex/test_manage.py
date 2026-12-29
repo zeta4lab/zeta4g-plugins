@@ -198,3 +198,28 @@ class ManageTests(unittest.TestCase):
         lab.manage("titles", "--off", "--apply")
         report = json.loads(lab.manage("doctor", "--json"))
         self.assertEqual((report["auto_title"], report["title_mode"]), (False, "off"))
+
+    def test_daemon_hook_diagnosis_checks_current_content_and_installation(self):
+        import subprocess
+        import sys
+        code = """
+import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import manage
+manifest = Path(sys.argv[1]) / "hooks.json"
+hooks = [dict(source="plugin", key="zeta4g-pantry@zeta4g:" + name,
+              eventName=name[0].lower() + name[1:], sourcePath=str(manifest),
+              enabled=True, trustStatus="trusted") for name in json.loads(manifest.read_text())["hooks"]]
+def status(rows):
+    return manage.hook_status(dict(hooks=rows, errors=[]), manifest)["hook_trust"]
+assert status(hooks) == "trusted"
+assert status(hooks[:-1]) == "missing-or-duplicate"
+assert status(hooks + hooks) == "missing-or-duplicate"
+for key, value, expected in (("enabled", False, "review"), ("trustStatus", "modified", "review"),
+                             ("trustStatus", "untrusted", "review"), ("sourcePath", "old", "different-installation")):
+    assert status([dict(hooks[0], **{key:value}), *hooks[1:]]) == expected
+assert manage.hook_status(dict(hooks=hooks, errors=[{}]), manifest)["hook_trust"] == "unavailable"
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)

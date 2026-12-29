@@ -75,7 +75,7 @@ class PackageTests(unittest.TestCase):
         }
         expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "account", "away", "denial", "prompts", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
+            "account", "away", "denial", "prompts", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 
