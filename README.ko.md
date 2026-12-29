@@ -76,6 +76,14 @@ Codex는 훅 9개, Claude Code는 훅 8개, Antigravity CLI는 훅 4개를 사�
 [거절된 이유와 다음에 할 일](docs/denial-reasons.ko.md)을 알려 줍니다.
 거절된 내용은 안내문에 옮겨 적지 않습니다.
 
+## 패키지 공통 파일 관리
+
+각 패키지는 설치 후 독립적으로 동작합니다. [동기화 목록](scripts/sync_shared.py)에
+있는 공통 모듈과 인수인계 도구는 Codex 사본을 수정하세요.
+`python3 -B scripts/sync_shared.py --check`로 대상을 확인하고
+`python3 -B scripts/sync_shared.py --write`로 동기화한 뒤 변경 내역을 검토하세요.
+CI는 파일을 바이트 단위로 비교합니다. 각 호스트의 전용 코드는 동기화에서 제외합니다.
+
 ## 배포와 이용 조건
 
 [개인정보 처리](PRIVACY.md) · [보안 안내](SECURITY.md) · [라이선스](LICENSE)

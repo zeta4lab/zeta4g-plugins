@@ -77,6 +77,14 @@ The hook names the [cause and the next step](docs/denial-reasons.md), such as a
 missing project check, a prompt received in another folder or the field that
 failed the content check. It never repeats the rejected text.
 
+## Keeping package copies in sync
+
+Each installation works on its own. For shared modules and handoff helpers,
+edit the Codex copy listed in [the sync script](scripts/sync_shared.py).
+Review the paths with `python3 -B scripts/sync_shared.py --check`, then run
+`python3 -B scripts/sync_shared.py --write` and inspect the diff. CI checks
+the copies byte for byte. Native adapters stay in their own package.
+
 ## Use and distribution
 
 Read [privacy](PRIVACY.md), [security](SECURITY.md) and the
