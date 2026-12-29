@@ -46,6 +46,17 @@ or `shared_only=true` in shared mode. Check the active record and project with
 `memory_get`. Edits retain existing references. A replacement by topic starts
 with only the references approved for that save.
 
+For a pending personal save or link on a supporting server, call `memory_get`
+with the original project, ID and the **same `refs` from that write**. In
+project `alpha`, `["pr:42","file:.env"]` should yield `matched_refs` of
+`["pr:alpha:42","file:alpha:.env"]`. Only outgoing references attached to
+that ID count. This check works even after hundreds of links. The default
+page returns at most 100 links per direction. If a reference is absent
+there, repeat the read with the original list. Verify the record and
+original session as usual. If any requested target is missing from
+`matched_refs`, leave the write pending. For shared records, check the
+outgoing links in the ordinary response.
+
 Always verify the result with `memory_get`. For an uncertain save or update,
 check the original request first and reuse only identical input and its key.
 A link has no request key. Do not resend it after a lost response. Check the

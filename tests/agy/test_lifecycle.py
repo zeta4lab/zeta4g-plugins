@@ -475,13 +475,15 @@ class Lifecycle(unittest.TestCase):
         send = dict(args, scope="personal", session_id=SID, request_id=lab.state()["automatic_save"]["request"],
                     **record)
         self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", send))["decision"], "deny")
-        self.call("memory_save", dict(send, refs=refs), dict(id=MID))
+        self.assertIn("matched_refs", self.call("memory_save", dict(send, refs=refs), dict(id=MID)))
         links = [dict(relation="IN_SESSION", direction="out", target=SID)]
-        links += [dict(relation="REFERENCES", direction="out", target=r.replace(":", ":alpha:", 1))
-                  for r in refs]
+        matched = [r.replace(":", ":alpha:", 1) for r in refs]
         item = dict(send, id=MID, status="active")
+        get = dict(project="alpha", id=MID, refs=refs)
+        bad = lab.memory("memory_get", dict(get, refs=refs[1:]))
+        self.assertEqual(lab.event("PreToolUse", **bad)["decision"], "deny")
         self.assertIn("Personal autosave verified",
-                      self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=links)))
+                      self.call("memory_get", get, dict(memory=item, links=links, matched_refs=matched)))
         self.assertEqual(lab.state()["outcome"], "complete")
 
     def test_legacy_autosave_reports_omission_and_verifies_one_summary(self):

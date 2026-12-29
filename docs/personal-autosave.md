@@ -78,8 +78,11 @@ untrusted helper from a repository to grant permission.
 - The server reuses the caller's open session or starts one only for the
   new record that needs it. A duplicate returns the original ID. Both
   callers verify the active personal record, author, device, type, title,
-  body, original outgoing session link and all requested `REFERENCES`
-  via `memory_get`. When two devices submit the same summary, the server
+  body and original outgoing session link via `memory_get`. When references
+  were sent, pass exactly those `refs` with the ID and check `matched_refs`
+  against every expected target, including for a duplicate or a recovered
+  response. This checks up to 16 labels even if older links fill the first
+  100 places. When two devices submit the same summary, the server
   adds any new references once. The duplicate keeps the original ID and
   completes as `unchanged` without adopting the other session. A missing
   reference leaves the save unverified. Never retry in a different scope.

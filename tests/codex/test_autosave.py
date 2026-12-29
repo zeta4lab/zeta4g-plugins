@@ -43,8 +43,10 @@ class PersonalAutosave(unittest.TestCase):
             client.save(dict(record, refs=refs))
             item = dict(client.identity, **record, id=MID, scope="personal", status="active")
             item.pop("refs")
-            reply = client.call("get", dict(project="alpha", id=MID),
-                                dict(memory=item, links=[LINK] + reference_links(refs)))
+            client.denied("get", dict(project="alpha", id=MID, refs=["pr:99"]))
+            matched = [row["target"] for row in reference_links(refs)]
+            reply = client.call("get", dict(project="alpha", id=MID, refs=refs),
+                                dict(memory=item, links=[LINK], matched_refs=matched))
             self.assertIn("autosave verified", reply)
             self.assertNotIn("References omitted", client.last_notice)
             self.assertEqual(lab.state()["outcome"], "complete")

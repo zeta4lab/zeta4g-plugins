@@ -28,7 +28,7 @@ READ_ARGS = {
     "memory_projects": set(),
     "memory_context": FILTERS,
     "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "history", "autosave_request_id"},
+    "memory_get": {"project", "id", "refs", "history", "autosave_request_id"},
     "memory_stats": {"project"},
     "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
@@ -437,6 +437,8 @@ def refusal(ctx, d, tool, args):
         return "connection"
     if tool == "memory_projects":
         return "arguments" if args else None
+    if tool == "memory_get" and "refs" in args and not artifacts.reference_read_allowed(ctx, d, args):
+        return "arguments"
     if "autosave_request_id" in args and (
             tool != "memory_get" or ctx.memory_scope != "personal" or not ctx.requires_mode
             or not args["autosave_request_id"] or args["autosave_request_id"] != account.recovery_request(d)):
@@ -650,8 +652,12 @@ def observe(ctx, d, tool, args, response):
                 if pending.get("account_attempt") and not pending.get("account"):
                     if not args.get("autosave_request_id") or not account.recover(ctx, pending, obj):
                         return "This candidate does not verify the outstanding save."
-                if matches(ctx, pending, obj, args["id"]):
+                if matches(ctx, pending, obj, args["id"], selected="refs" in args):
                     verified(d, args["id"])
+                elif (pending.get("references") and mem.get("personal_references") is True
+                      and "refs" not in args and not artifacts.references_match(pending, obj, False)):
+                    return ("References unverified. Read the same ID with memory_get and the exact refs "
+                            "from the original write. Do not repeat the write.")
                 elif ctx.requires_mode and not pending.get("id"):
                     return "This candidate does not verify the outstanding save."
                 else:
@@ -874,6 +880,8 @@ def describe(ctx, d, recent=None, drained=0):
         details += " Personal record updates approved for this checkout."
     pending = d.get("pending_save")
     if pending:
+        if pending.get("references") and mem.get("personal_references") is True:
+            details += " Include the original refs in memory_get and verify every matched_refs target."
         if pending.get("id"):
             details += f" Verify pending memory {pending['id']} with memory_get before another save."
         else:
@@ -889,7 +897,7 @@ def describe(ctx, d, recent=None, drained=0):
     return details
 
 
-def matches(ctx, pending, obj, mid):
+def matches(ctx, pending, obj, mid, *, selected=False):
     m = obj["memory"]
     if ctx.memory_scope == "shared":
         valid = (m.get("project") == ctx.project and m.get("scope") == "shared"
@@ -897,7 +905,7 @@ def matches(ctx, pending, obj, mid):
                  and (not ctx.bridge or subject_hash(m) == ctx.subject_hash))
     else:
         valid = ctx.memory_scope == "personal" and personal(ctx, m)
-    if not artifacts.matches(pending, obj):
+    if not artifacts.matches(pending, obj, selected=selected):
         return False
     if "account" in pending:
         return valid and account.matches(pending, obj, mid)

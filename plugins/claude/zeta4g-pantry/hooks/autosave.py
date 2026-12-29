@@ -14,6 +14,7 @@ import uuid
 import account
 from account import fingerprint, normalized
 import delegation
+import artifacts
 import memory
 import prompts
 import references
@@ -424,7 +425,9 @@ def next_call(ctx, d):
     if intent.get("sent"):
         pending = d.get("pending_save", {})
         if pending.get("id"):
-            return f"Now call memory_get for project={ctx.project} id={pending['id']}. Verify the original session."
+            refs = (" Include the same refs as memory_save and check matched_refs."
+                    if intent.get("has_refs") and m.get("personal_references") is True else "")
+            return f"Now call memory_get for project={ctx.project} id={pending['id']}.{refs} Verify the original session."
         return HOLD
     if intent.get("starting"):
         return HOLD
@@ -530,7 +533,9 @@ def matches(ctx, d, op, args):
         return False
     if op == "memory_get":
         mid = d.get("pending_save", {}).get("id")
-        return bool(intent.get("sent") and mid and args == dict(project=ctx.project, id=mid))
+        return bool(intent.get("sent") and mid and args.get("id") == mid and args.get("project") == ctx.project
+                    and not set(args) - {"project", "id", "refs"}
+                    and ("refs" not in args or artifacts.reference_read_allowed(ctx, d, args)))
     author = dict(project=ctx.project, agent=AGENT, device=ctx.device)
     if op == "memory_session_start":
         return not intent.get("revision") and args == dict(author, request_id=d["memory"].get("request"))

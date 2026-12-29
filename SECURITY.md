@@ -123,6 +123,10 @@ Reference handling does not read file contents. Never send key or token values.
 Only a current personal `memory_projects` result with `personal_references: true`
 enables automatic references. An older service receives the summary alone
 under the same approval. A failed write never triggers a reduced retry.
+A targeted personal `memory_get` must use the pending write's exact references.
+The hook checks the original ID or a permitted recovery candidate and compares
+all `matched_refs` targets with the saved digests. The ordinary link page is
+bounded. An unsolicited `matched_refs` list cannot confirm a write.
 Use `autosave --disable --apply` before working in a checkout whose paths
 should stay local. See [reference checks](docs/memory.md) and the
 [autosave guide](docs/personal-autosave.md).

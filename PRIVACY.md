@@ -120,7 +120,9 @@ absolute checkout path. Paths can reveal local usernames, directory names
 and the location of authentication files. Reference handling never opens
 those files or resolves symlinks. Keep file contents and secret values out of
 the labels. Personal references stay in the owner's project. References
-added to shared records are visible to project readers.
+added to shared records are visible to project readers. To verify a pending
+personal save or link, the client can send the same labels again in a read
+of the original record. The check returns only targets attached to that ID.
 
 If the service does not advertise personal reference support, autosave
 sends just the approved summary under the same grant. Pantry reports any

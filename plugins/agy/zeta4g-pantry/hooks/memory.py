@@ -26,7 +26,7 @@ READ_ARGS = {
     "memory_projects": set(),
     "memory_context": FILTERS,
     "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "history"},
+    "memory_get": {"project", "id", "refs", "history"},
     "memory_stats": {"project"},
     "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
@@ -278,6 +278,8 @@ def refusal(ctx, d, tool, args):
         return "connection"
     if tool == "memory_projects":
         return "arguments" if args else None
+    if tool == "memory_get" and "refs" in args and not artifacts.reference_read_allowed(ctx, d, args):
+        return "arguments"
     mem = d["memory"]
     if mem.get("server_mode") != ctx.memory_scope:
         return "mode" if mem.get("server_mode") else "projects"
@@ -450,8 +452,12 @@ def observe(ctx, d, tool, args, response):
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
-                if matches(ctx, pending, obj, args["id"]):
+                if matches(ctx, pending, obj, args["id"], selected="refs" in args):
                     verified(d, args["id"])
+                elif (pending.get("references") and mem.get("personal_references") is True
+                      and "refs" not in args and not artifacts.references_match(pending, obj, False)):
+                    return ("References unverified. Read the same ID with memory_get and the exact refs "
+                            "from the original write. Do not repeat the write.")
                 elif not pending.get("id"):
                     return "This candidate does not verify the outstanding save."
                 else:
@@ -510,6 +516,8 @@ def describe(ctx, d):
         details += " Personal record updates approved for this checkout."
     pending = d.get("pending_save")
     if pending:
+        if pending.get("references") and mem.get("personal_references") is True:
+            details += " Include the original refs in memory_get and verify every matched_refs target."
         if pending.get("id"):
             details += f" Verify pending memory {pending['id']} with memory_get before another save."
         else:
@@ -521,11 +529,11 @@ def describe(ctx, d):
     return details
 
 
-def matches(ctx, pending, obj, mid):
+def matches(ctx, pending, obj, mid, *, selected=False):
     m = obj["memory"]
     valid = (m.get("project") == ctx.project and m.get("scope") == ctx.memory_scope
              and m.get("status") == "active" and connection.same_subject(ctx, m))
-    if not artifacts.matches(pending, obj):
+    if not artifacts.matches(pending, obj, selected=selected):
         return False
     if "link" in pending:
         return valid and m.get("id") == mid == pending.get("id", mid)

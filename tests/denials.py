@@ -39,8 +39,8 @@ class Denials:
                     scope="personal", session_id=SID, type="decision", title="Search",
                     content="Keep the new index") | changes
 
-    def access(self, role="write", consent=False):
-        self.call("memory_projects", {}, dict(mode="personal", projects=["alpha", "beta"], project_access=[
+    def access(self, role="write", consent=False, **features):
+        self.call("memory_projects", {}, dict(features, mode="personal", projects=["alpha", "beta"], project_access=[
             dict(project="alpha", role=role, write_consent_required=consent)]))
 
     def context(self):
@@ -310,6 +310,45 @@ class Denials:
         self.assertNotIn("pending_save", self.state())
         for raw in ("src/private.py", "feat/test", "pr:alpha:21"):
             self.assertNotIn(raw, json.dumps(self.state()))
+
+    def test_targeted_personal_reference_check_requires_exact_pending_batch(self):
+        self.prepare()
+        self.access(personal_references=True)
+        self.context()
+        self.call("memory_session_start", self.starting(), dict(session_id=SID))
+        refs = [f"pr:{n}" for n in range(1, 16)] + ["file:/home/example/credentials.json"]
+        targets = [item.replace(":", ":alpha:", 1) for item in refs]
+        get = dict(project="alpha", id=MID, refs=refs)
+        self.expect("argument is missing", "memory_get", get)
+        save = self.save(refs=refs)
+        self.call("memory_save", save, dict(id=MID))
+        saved = self.record(agent=self.agent, device=self.device, content=save["content"])
+        saved["links"] += [dict(direction="out", relation="REFERENCES", target=f"pr:alpha:{n}")
+                           for n in range(100, 199)]
+        for change in (dict(id=OTHER), dict(project="beta"), dict(refs=refs[:-1]), dict(refs=[]),
+                       dict(refs=refs + ["pr:42"]), dict(refs=refs[:-1] + ["pr:1"]),
+                       dict(refs=refs[:-1] + ["pr:42"]), dict(history=1)):
+            self.expect("argument is missing", "memory_get", dict(get, **change))
+        # Unsolicited matches on a truncated ordinary read do not prove these edges.
+        hint = self.read(reply=dict(saved, matched_refs=targets))
+        self.assertIn("exact refs", str(hint))
+        self.assertIn("pending_save", self.state())
+        for matches in (None, targets[:-1], targets[:-1] + [targets[0]],
+                        targets[:-1] + ["file:beta:/home/example/credentials.json"],
+                        targets + ["pr:alpha:42"], targets[:-1] + [True]):
+            self.call("memory_get", get, dict(saved, matched_refs=matches))
+            self.assertIn("pending_save", self.state())
+        self.call("memory_get", get, dict(saved, matched_refs=targets[::-1]))
+        self.assertNotIn("pending_save", self.state())
+        self.expect("argument is missing", "memory_get", get)
+        link = dict(project="alpha", id=MID, refs=["branch:feat/new"])
+        self.call("memory_link", link, dict(id=MID))
+        self.expect("argument is missing", "memory_get", get)
+        self.expect("argument is missing", "memory_get", dict(link, id=OTHER))
+        self.call("memory_get", link, dict(saved, matched_refs=["branch:alpha:feat/new"]))
+        self.assertNotIn("pending_save", self.state())
+        for label in ("credentials.json", "feat/new", "pr:alpha:42"):
+            self.assertNotIn(label, json.dumps(self.state()))
 
     def test_topic_head_requires_review_and_exact_readback(self):
         self.prepare()

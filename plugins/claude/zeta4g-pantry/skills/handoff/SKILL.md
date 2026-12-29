@@ -269,8 +269,10 @@ setup, connection checks, read-only requests, opt-outs and shared memory.
    ```
 
 4. Follow the **installed hook** acknowledgement. Copy its exact ordered `refs`,
-   when supplied, into `memory_save`. Check each outgoing `REFERENCES` link via
-   `memory_get`, including for a duplicate. Keep missing links unverified.
+   when supplied, into `memory_save`. Include those same `refs` on `memory_get`
+   for the returned ID, including a duplicate or a recovered receipt. Verify
+   every expected `REFERENCES` target in `matched_refs` and the original session.
+   A missing target leaves the write unverified. Never repeat the write.
    When the current personal `memory_projects` result lacks
    `personal_references: true`, the hook may report `References omitted`.
    In that case use only the exact type, title and content from the record
@@ -360,8 +362,11 @@ covers automatic references. Other metadata operations remain manual.
   up to 16 values such as `pr:12`, `branch:feat/index`, `file:src/index.py`
   or `commit:` followed by a 7–64 digit hexadecimal commit ID. In personal
   mode, `file:/etc/example/client.pem` is valid. Use non-sensitive relative
-  paths in shared mode. Check outgoing
-  `REFERENCES` targets such as `pr:alpha:12` in project alpha. To find a PR,
+  paths in shared mode. Check outgoing `REFERENCES` targets such as `pr:alpha:12`
+  in project alpha. With personal `personal_references: true`, use the pending
+  write's exact `refs` on `memory_get` and compare `matched_refs` with all targets.
+  This covers references beyond the first 100 links. For shared records, check
+  the ordinary outgoing links. To find a PR,
   use `memory_by_pr` with its number and `shared_only=false` in personal mode
   or `shared_only=true` in shared mode. Verify active candidates as usual.
   A server rejection never permits dropping a binding or changing scope.
