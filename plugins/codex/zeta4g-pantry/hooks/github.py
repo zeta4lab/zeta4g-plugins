@@ -29,8 +29,8 @@ def executable(path, roots):
     return exe
 
 
-def verify(root, gitdir, policy, *, registering=False):
-    info = checkout.inspect(root, gitdir, policy, registering=registering)
+def verify(root, gitdir, policy, *, registering=False, cwd=None):
+    info = checkout.inspect(root, gitdir, policy, registering=registering, cwd=cwd)
     profile = checkout.profile(policy)
     exe = executable(profile["gh"], profile["roots"])
     # Never send a branch, local SHA or path. Do not inherit project tokens,
@@ -57,5 +57,5 @@ def verify(root, gitdir, policy, *, registering=False):
     require(1 <= len(commits) <= 100 and all(OID.fullmatch(oid) for oid in commits))
     history = set(git(root, "--no-replace-objects", "rev-list", "--max-count=4096", "HEAD").decode().splitlines())
     anchor = next((oid for oid in commits if oid in history), None)
-    require(anchor and checkout.inspect(root, gitdir, policy, registering=registering) == info)
+    require(anchor and checkout.inspect(root, gitdir, policy, registering=registering, cwd=cwd) == info)
     return dict(local=info["local"], repository=digest(f"github.com:{owner}:{repo}"), anchor=anchor), owner, repo

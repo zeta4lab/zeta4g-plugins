@@ -726,6 +726,9 @@ def main(expected):
             d = ctx.load()
             if activation:
                 message = discovery.activate(ctx, d, row, clear_turn, BEGIN, scope_hint(ctx))
+                if (ctx.codex and row.get("title") and not d["title"].get("owned")
+                        and d["title"].get("status") != "protected"):
+                    titles.manage(ctx, d, row["title"], initial=True)
                 output = extra(expected, message)
             elif chosen:
                 output = extra(expected, choose_project(ctx, d, ev["turn_id"]))

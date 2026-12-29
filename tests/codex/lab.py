@@ -101,12 +101,13 @@ class Lab:
         self.policy.write_text(json.dumps({"version": 1, "repositories": {str(self.repo): binding}}))
         self.policy.chmod(0o600)
 
-    def event(self, name, *, cwd=None, sid=None, **kwargs):
+    def event(self, name, *, cwd=None, process_cwd=None, sid=None, **kwargs):
         cwd = cwd or self.repo
         event = dict(hook_event_name=name, session_id=sid or self.sid,
                      cwd=str(cwd), turn_id=kwargs.pop("turn_id", self.turn), **kwargs)
         command = self.hooks[name][0]["hooks"][0]
-        proc = subprocess.run(["/bin/sh", "-c", command["command"]], env=self.env, cwd=cwd,
+        proc = subprocess.run(["/bin/sh", "-c", command["command"]], env=self.env,
+                              cwd=process_cwd or cwd,
                               input=json.dumps(event), capture_output=True, text=True,
                               timeout=command["timeout"], check=True)
         return json.loads(proc.stdout or "{}")

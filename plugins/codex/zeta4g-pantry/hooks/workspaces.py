@@ -87,10 +87,12 @@ def select(path, login, rules):
     return approved
 
 
-def check_subfolders(root, primary, rules):
+def check_subfolders(root, primary, rules, cwd=None):
     # Exclusions can start inside an approved repository. Test the same relative
     # subdirectory under the primary checkout when working from a linked tree.
-    subpath = Path.cwd().relative_to(root)
+    current = Path(cwd) if cwd is not None else Path.cwd()
+    require(current.is_absolute() and current.resolve(strict=True) == current and current.is_dir())
+    subpath = current.relative_to(root)
     for index in range(1, len(subpath.parts) + 1):
         part = Path(*subpath.parts[:index])
         checkout.managed_directory(root / part)
@@ -100,7 +102,7 @@ def check_subfolders(root, primary, rules):
                 require(selector(rules["revision"], "exclude", label) not in rules["excluded"])
 
 
-def effective(root, gitdir, policy, row, *, selecting=False):
+def effective(root, gitdir, policy, row, *, selecting=False, cwd=None):
     """Reconstruct an ephemeral profile on every event. Never enroll a checkout or copy a grant."""
     if PROFILE in policy:
         require(not row.get("automatic") and "workspace" not in row)
@@ -118,9 +120,18 @@ def effective(root, gitdir, policy, row, *, selecting=False):
                               else {"worktree_of": str(primary)}))
     login, _ = checkout.origin(root, primary / ".git", gitdir)
     require("--" not in login)
-    folder, match = select(root, login, rules)
-    other = select(primary, login, rules)[0] if root != primary else folder
-    check_subfolders(root, primary, rules)
+    if root != primary and checkout.managed_worktree(root, primary):
+        folder, match = select(primary, login, rules)
+        other = folder
+        if rules:
+            for base_dir in (root, root.parent):
+                if base_dir.is_relative_to(HOME):
+                    label = "~/" + base_dir.relative_to(HOME).as_posix()
+                    require(selector(rules["revision"], "exclude", label) not in rules["excluded"])
+    else:
+        folder, match = select(root, login, rules)
+        other = select(primary, login, rules)[0] if root != primary else folder
+    check_subfolders(root, primary, rules, cwd=cwd)
     roots = sorted({folder, other})
     require(not any(KEY.is_relative_to(d) or Path(row["gh"]).resolve().is_relative_to(d) for d in roots))
     if selecting:
@@ -133,9 +144,9 @@ def effective(root, gitdir, policy, row, *, selecting=False):
     return dict(policy, account_repositories=value, _workspace=True)
 
 
-def accept(root, gitdir, policy, row, data):
+def accept(root, gitdir, policy, row, data, *, cwd=None):
     row.update(phase="ready", policy=data)
-    return effective(root, gitdir, policy, row, selecting=True)
+    return effective(root, gitdir, policy, row, selecting=True, cwd=cwd)
 
 
 def github_cli():
@@ -159,13 +170,13 @@ def github_cli():
     raise PermissionError
 
 
-def start(root, gitdir, policy, connection, *, registering=False):
+def start(root, gitdir, policy, connection, *, registering=False, cwd=None):
     """Reject local exclusions or ambiguous paths before even suggesting a policy check."""
     skills = POLICY.with_name("skills.json")
     alias = device() if POLICY.name == PROFILES[0] and os.path.lexists(skills) else AGENT
     require(eligible(policy) and connection["url"].startswith("https://"))
     row = dict(automatic=True, connection=connection, phase="policy_ready",
                device=alias, gh=github_cli())
-    proposed = effective(root, gitdir, policy, row)
-    row["local"] = checkout.inspect(root, gitdir, proposed, registering=registering)["local"]
+    proposed = effective(root, gitdir, policy, row, cwd=cwd)
+    row["local"] = checkout.inspect(root, gitdir, proposed, registering=registering, cwd=cwd)["local"]
     return row, proposed

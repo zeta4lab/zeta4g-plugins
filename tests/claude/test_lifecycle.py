@@ -326,3 +326,54 @@ class Lifecycle(unittest.TestCase):
         local.chmod(0o664)
         self.assertFalse(json.loads(lab.manage("doctor", "--json"))["duplicate_plugins"])
         self.assertIn("Local checkpoints", str(lab.event("SessionStart", source="startup")))
+
+    def test_worktree_and_subdirectory_succeed_when_hook_runs_in_main_checkout(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write")
+        lab.run("/usr/bin/git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                "commit", "--allow-empty", "-qm", "Fixture")
+        worktree = lab.repo / ".claude/worktrees/feature"
+        lab.run("/usr/bin/git", "worktree", "add", "-q", "--detach", str(worktree))
+        sub = lab.repo / "nested/dir"
+        sub.mkdir(parents=True)
+        env = dict(lab.env, CLAUDE_CODE_SESSION_ID=lab.sid)
+        pre = lambda cwd: lab.event(
+            "PreToolUse", cwd=cwd, process_cwd=lab.repo,
+            tool_use_id="toolu_" + uuid.uuid4().hex,
+            tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+            mcp_server=dict(name="my-zeta4g", source="user"),
+        )
+        # Session in a Claude worktree while hook process runs in the original checkout.
+        start = lab.event("SessionStart", source="startup", cwd=worktree, process_cwd=lab.repo)
+        self.assertIn("Personal memory only", str(start))
+        self.assertIn("Let handoff alone clarify", str(lab.submit(cwd=worktree, process_cwd=lab.repo)))
+        self.assertEqual(pre(worktree)["hookSpecificOutput"]["permissionDecision"], "allow")
+        cmd = ["python3", "-I", "-B", str(lab.plugin / "hooks/checkpoint.py"), '{"stage":"status"}']
+        output = lab.run(*cmd, cwd=worktree, env=env)
+        status = lab.event("PostToolUse", cwd=worktree, process_cwd=lab.repo, tool_name="Bash",
+                           tool_input={"command": " ".join(f"'{p}'" for p in cmd)},
+                           tool_response={"stdout": output, "stderr": "", "interrupted": False})
+        self.assertIn('"registration":"worktree"', str(status))
+        # Session in a subdirectory of the main checkout while hook process runs at the root.
+        lab.sid = str(uuid.uuid4())
+        lab.prompt = str(uuid.uuid4())
+        self.assertIn("Personal memory only", str(lab.event("SessionStart", source="startup", cwd=sub, process_cwd=lab.repo)))
+        self.assertIn("Let handoff alone clarify", str(lab.submit(cwd=sub, process_cwd=lab.repo)))
+        self.assertEqual(pre(sub)["hookSpecificOutput"]["permissionDecision"], "allow")
+        # Conflicting plugin setting in the worktree is caught even when hook runs in the main checkout.
+        wt_settings = worktree / ".claude/settings.local.json"
+        write_json(wt_settings, {"enabledPlugins": {"zeta4g-pantry@other": True}})
+        self.assertIn("Conflicting", str(lab.event("SessionStart", source="startup", cwd=worktree, process_cwd=lab.repo)))
+        self.assertEqual(pre(worktree)["hookSpecificOutput"]["permissionDecision"], "deny")
+        wt_settings.unlink()
+        # Non-directory, symlinked, relative, or unregistered session cwd stays denied even if process_cwd is registered.
+        regular = lab.repo / "plain.txt"
+        regular.write_text("x")
+        link = lab.home / "repo-link"
+        link.symlink_to(lab.repo)
+        other = lab.home / "unregistered"
+        other.mkdir()
+        lab.run("/usr/bin/git", "init", "-q", cwd=other)
+        for bad in (regular, link, other, "relative/path"):
+            self.assertEqual(pre(bad)["hookSpecificOutput"]["permissionDecision"], "deny", bad)

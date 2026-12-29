@@ -26,9 +26,9 @@ class WorktreeTests(unittest.TestCase):
         entries[str(self.tree)] = dict(entries[str(self.lab.repo)], **settings)
         self.lab.policy.write_text(json.dumps(self.policy))
 
-    def pre(self, cwd):
+    def pre(self, cwd, **kwargs):
         return self.lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_context",
-                              tool_input={"project": "alpha", "shared": False})
+                              tool_input={"project": "alpha", "shared": False}, **kwargs)
 
     def test_explicit_binding_wins_and_no_parent_state(self):
         lab = self.lab
@@ -84,3 +84,23 @@ class WorktreeTests(unittest.TestCase):
         self.assertEqual(entries[str(self.tree)]["worktree_of"], str(lab.repo))
         self.assertIn("project alpha", lab.manage("doctor", cwd=self.tree))
         self.assertEqual(self.pre(self.tree), {})
+
+    def test_worktree_and_subdirectory_succeed_when_hook_runs_in_main_checkout(self):
+        lab = self.lab
+        nested = lab.repo / "nested/dir"
+        nested.mkdir(parents=True)
+        # Hook process runs in main checkout while session cwd is the linked worktree or a subdirectory.
+        self.assertIn("hookSpecificOutput", lab.event("SessionStart", source="startup", cwd=self.tree, process_cwd=lab.repo))
+        self.assertEqual(self.pre(self.tree, process_cwd=lab.repo), {})
+        self.assertEqual(self.pre(nested, process_cwd=lab.repo), {})
+        # Security checks still reject files, symlinks, relative paths, and excluded worktrees.
+        regular = lab.repo / "plain.txt"
+        regular.write_text("x")
+        link = lab.home / "tree-link"
+        link.symlink_to(self.tree)
+        for bad in (regular, link, "relative/path"):
+            self.assertEqual(self.pre(bad, process_cwd=lab.repo)["hookSpecificOutput"]["permissionDecision"], "deny", bad)
+        lab.policy.write_text(json.dumps(dict(self.policy, account_repositories=dict(exclude=[str(self.tree)]))))
+        denied = lab.event("PreToolUse", cwd=self.tree, process_cwd=lab.repo,
+                           tool_name=TOOLS + "memory_projects", tool_input={})
+        self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")

@@ -304,7 +304,7 @@ class Binding:
     def __init__(self, cwd, policy):
         # Hooks run in the plugin folder. The event names the agent's directory.
         self.cwd = Path(cwd)
-        if not self.cwd.is_absolute() or self.cwd.resolve(strict=True) != self.cwd:
+        if not self.cwd.is_absolute() or self.cwd.resolve(strict=True) != self.cwd or not self.cwd.is_dir():
             raise PermissionError
         self.repo, git_dir = repository(self.cwd)
         self.root = self.repo or self.cwd

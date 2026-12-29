@@ -310,11 +310,12 @@ def subject_hash(policy):
 class Binding:
     """Validate the same checkout and policy for read-only diagnostics and hooks."""
     def __init__(self, cwd, policy):
+        # The host event names the session directory; the hook process may run elsewhere.
         self.cwd = Path(cwd)
         if (
             not self.cwd.is_absolute()
             or self.cwd.resolve(strict=True) != self.cwd
-            or self.cwd != Path.cwd()
+            or not self.cwd.is_dir()
         ):
             raise PermissionError
         self.repo, git_dir = repository(self.cwd)

@@ -83,6 +83,29 @@ def profile(policy):
     return p
 
 
+def managed_worktree(root, primary):
+    """True only for a host-managed linked worktree under <primary>/.<agent>/worktrees/<name>
+    or ~/.<agent>/worktrees/<id>/<name>, with user-owned, non-symlink directories."""
+    if not primary or root == primary:
+        return False
+    agent_dir = f".{AGENT}"
+    base1 = primary / agent_dir / "worktrees"
+    if root.parent == base1 and root.name and not root.name.startswith("."):
+        for folder in (primary / agent_dir, base1, root):
+            managed_directory(folder)
+        return True
+    base2 = HOME / agent_dir / "worktrees"
+    if (root.parent.parent == base2
+            and root.parent.name and not root.parent.name.startswith(".")
+            and root.name and not root.name.startswith(".")):
+        for folder in (HOME / agent_dir, base2, root.parent):
+            managed_directory(folder)
+            require(not os.path.lexists(folder / ".git"))
+        managed_directory(root)
+        return True
+    return False
+
+
 def personal_path(path, p):
     require(path.is_relative_to(HOME) and path.resolve(strict=True) == path
             and not any(path.is_relative_to(x) for x in p["exclude"]))
@@ -125,11 +148,13 @@ def origin(root, common, gitdir):
     return owner, name
 
 
-def constraints(root, primary, p, registering=False, automatic=False):
+def constraints(root, primary, p, registering=False, automatic=False, cwd=None):
     # An explicit limit, conflicting personal project, or ambiguous ancestor wins
     # even if the other client is still using a manual checkout policy.
     projects = set()
-    relative = Path.cwd().relative_to(root)
+    current = Path(cwd) if cwd is not None else Path.cwd()
+    require(current.is_absolute() and current.resolve(strict=True) == current and current.is_dir())
+    relative = current.relative_to(root)
     locations = {root / relative, primary / relative}
     for name in PROFILES:
         path = POLICY.with_name(name)
@@ -164,8 +189,9 @@ def constraints(root, primary, p, registering=False, automatic=False):
             require(not any(item.is_relative_to(x) for x in other["exclude"] for item in locations))
             if automatic:
                 require(p["owners"][0] in other["owners"])
-                for location in (root, primary):
-                    personal_path(location, other)
+                personal_path(primary, other)
+                if root != primary and not managed_worktree(root, primary):
+                    personal_path(root, other)
             if name != POLICY.name:
                 require(other["device"] != p["device"] and other["connection"]["url"] == p["connection"]["url"])
     skills = POLICY.with_name("skills.json")
@@ -182,17 +208,24 @@ def constraints(root, primary, p, registering=False, automatic=False):
     return next(iter(projects), None)
 
 
-def inspect(root, gitdir, policy, *, registering=False):
+def inspect(root, gitdir, policy, *, registering=False, cwd=None):
     p = profile(policy)
     require(root and gitdir and root.is_absolute() and not POLICY.is_relative_to(root))
     primary = root if gitdir == root / ".git" else gitdir.parent.parent.parent
     pair = {"worktree_of": str(primary)} if primary != root else {"direct": True}
     require(eligible(root, gitdir, pair))
     common = primary / ".git"
-    dirs = [personal_path(root, p), managed_directory(gitdir)]
     if primary != root:
-        dirs += [personal_path(primary, p), managed_directory(common)]
         require(repository(primary) == (primary, common))
+        if managed_worktree(root, primary):
+            require(not any(root.is_relative_to(x) for x in p["exclude"]))
+            dirs = [managed_directory(root), managed_directory(gitdir),
+                    personal_path(primary, p), managed_directory(common)]
+        else:
+            dirs = [personal_path(root, p), managed_directory(gitdir),
+                    personal_path(primary, p), managed_directory(common)]
+    else:
+        dirs = [personal_path(root, p), managed_directory(gitdir)]
     require(not any(os.path.lexists(path / name) for path in (root, primary)
                     for name in (".mcp.json", f".{AGENT}/config.toml")))
     owner, name = origin(root, common, gitdir)
@@ -209,7 +242,7 @@ def inspect(root, gitdir, policy, *, registering=False):
                     require(isinstance(local_settings, dict)
                             and not set(local_settings) - {"$schema", "permissions"}
                             and isinstance(local_settings.get("permissions", {}), dict))
-    project = constraints(root, primary, p, registering, automatic)
+    project = constraints(root, primary, p, registering, automatic, cwd=cwd)
     key = [AGENT, str(root), str(primary), dirs, owner, name, p, project]
     if automatic:
         observed_files = []
@@ -236,11 +269,11 @@ def record_path(root, sid):
     return RUNTIME / fingerprint([AGENT, str(root), sid]) / "registration.json"
 
 
-def observed(root, gitdir, policy, sid):
+def observed(root, gitdir, policy, sid, *, cwd=None):
     import workspaces
     row = read_json(record_path(root, sid))
-    effective = workspaces.effective(root, gitdir, policy, row)
-    info = inspect(root, gitdir, effective)
+    effective = workspaces.effective(root, gitdir, policy, row, cwd=cwd)
+    info = inspect(root, gitdir, effective, cwd=cwd)
     require(type(row["version"]) is int and row["version"] == 1 and row["agent"] == AGENT
             and row["session"] == sid and row["local"] == info["local"])
     if row["phase"] in workspaces.PENDING:

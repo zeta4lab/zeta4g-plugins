@@ -14,7 +14,7 @@ import time
 
 from checkpoint import title
 import prompts
-from state import HOME, CODEX, ENV, digest, trusted_executable
+from state import HOME, CODEX, ENV, digest, repository, trusted_executable
 from transport import Unix, Stdio, RPCError
 
 ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError, RPCError)
@@ -46,6 +46,17 @@ def connect(mode, left, executable):
     return Stdio([executable, "app-server", "--stdio"], left(), cwd=HOME, env=env)
 
 
+def same_checkout(thread_cwd, ctx):
+    if hasattr(ctx, "outside"):
+        return thread_cwd == ctx.outside
+    if thread_cwd == ctx.cwd:
+        return True
+    if not ctx.repo:
+        return False
+    repo, _ = repository(thread_cwd)
+    return repo is not None and repo in {ctx.repo, ctx.primary}
+
+
 def current(client, ctx):
     thread = client.call("thread/read", threadId=ctx.sid, includeTurns=False)["thread"]
     if (
@@ -53,7 +64,7 @@ def current(client, ctx):
         or thread.get("sessionId") != ctx.sid
         or thread.get("parentThreadId") is not None
         or thread.get("ephemeral") is not False
-        or Path(thread["cwd"]).resolve() != getattr(ctx, "outside", ctx.cwd)
+        or not same_checkout(Path(thread["cwd"]).resolve(), ctx)
         or "name" not in thread
     ):
         raise RPCError

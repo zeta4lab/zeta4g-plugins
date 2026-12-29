@@ -5,7 +5,7 @@ import re
 import stat
 import tomllib
 
-from state import (CODEX, HOME, atomic_bytes, digest, lock, repository, trusted_file)
+from state import (CODEX, HOME, atomic_bytes, digest, eligible, lock, repository, trusted_file)
 from transport import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -158,20 +158,27 @@ def refresh(text, source):
     return render(original, gate) if gate else text
 
 
-def check_installation():
+def check_installation(cwd=None):
     cache = CODEX / "plugins/cache"
-    repo, _ = repository(Path.cwd())
+    current = Path(cwd) if cwd is not None else Path.cwd()
+    repo, gitdir = repository(current)
+    roots = [repo] if repo else []
+    if repo:
+        from checkout import primary_of
+        primary = primary_of(repo, gitdir)
+        if primary and primary != repo and eligible(repo, gitdir, {"worktree_of": str(primary)}):
+            roots.append(primary)
     if (CODEX != HOME / ".codex" or ROOT.parent.name != "zeta4g-pantry"
             or ROOT.name != VERSION or ROOT.parents[2] != cache
-            or (repo and (ROOT.is_relative_to(repo) or DIRECTORY.is_relative_to(repo)))):
+            or any(p.is_relative_to(r) for r in roots for p in (ROOT, DIRECTORY))):
         raise SystemExit("Use the installed setup skill in the default Codex home outside project control.")
     if enabled_plugins() != {"zeta4g-pantry@" + ROOT.parents[1].name}:
         raise SystemExit("Enable exactly one installed Pantry plugin and disable older copies first.")
 
 
-def check_runtime(profile, base, automatic=False):
+def check_runtime(profile, base, automatic=False, cwd=None):
     from global_gate import runtime
-    check_installation()
+    check_installation(cwd=cwd)
     runtime(profile, base, automatic)
 
 

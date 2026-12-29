@@ -90,7 +90,10 @@ skip discovery.
    even before it knows if a registration exists. Use one github.com
    `origin` over HTTPS or Git SSH. One of the latest 100 default branch
    commits must occur among up to 4,096 local HEAD ancestors. Both a
-   worktree and its primary checkout must meet the rules. Forks, archived
+   worktree and its primary checkout must meet the rules (verified host-managed
+   linked worktrees under `<primary>/.claude/worktrees/<name>` and
+   `~/.codex/worktrees/<id>/<name>` follow their primary checkout's workspace
+   rule while still enforcing exclusions). Forks, archived
    repositories, extra remotes, URL rewrites and nested clones are ineligible.
 3. At `scope=discovery`, use one `pantry_repository` lookup with the exact
    repository and workspace selectors from the hook. Only its paired result
