@@ -24,9 +24,9 @@ BAD = re.compile(
     r"(?P<label>\b(?:bearer|cookie|authorization|password|passwd|access[_ -]?key|private[_ -]?key|secret|api[_ -]?key|refresh[_ -]?token|access[_ -]?token)\b\s*[:=]|"
     r"\bbearer\s+(?:(?=[A-Za-z0-9._~+/=-]*\d)[A-Za-z0-9._~+/=-]{6,}|[A-Za-z0-9._~+/=-]{16,})|"
     r"(?:암호|비밀번호|비밀키|인증키|토큰|주민번호|연락처|이메일|전화번호|성명)\s*[:=]|\b(?:token|pwd|key|auth)\s*[:=])|"
-    r"(?P<credential>(?:sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox[bpar]-|eyJ)[\w.-]{7,}|-----BEGIN)|"
+    r"(?P<credential>(?:(?<![a-z])sk-|gh[pousr]_|github_pat_|(?-i:AKIA|ASIA|eyJ)|xox[bpar]-)[\w.-]{7,}|-----BEGIN)|"
     r"(?P<identifier>[a-z0-9_+=-]{32,})|(?P<network>\b(?:\d{1,3}\.){3}\d{1,3}\b)|(?P<number>(?:\d[ .()\-]?){9,})|"
-    r"(?P<keyfile>(?:^|/)(?:\.env(?:\.|$)|\.ssh/|\.aws/|id_(?:rsa|ed25519)|credentials|auth\.json)|\.(?:pem|key|p12|pfx|kdbx)(?:$|\s)))"
+    r"(?P<keyfile>(?:^|/)(?:\.env(?:\.|$)|\.ssh/|\.aws/|id_(?:rsa|ed25519)|credentials(?:$|[./\s])|auth\.json)|\.(?:pem|key|p12|pfx|kdbx)(?:$|\s)))"
 )
 KEYS = {
     "goal": 220,

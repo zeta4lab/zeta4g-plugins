@@ -13,9 +13,10 @@ import autosave
 import delegation
 import enrollment
 import memory
+import registrations
 import revision
 import titles
-from state import (Binding, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
+from state import (Binding, CODEX, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
 
 
@@ -165,7 +166,50 @@ def configure_titles(args):
     print(f"Updated automatic titles to {'enabled (' + effective + ')' if desired else 'disabled'} for this checkout.")
 
 
+def hook_status(result, manifest):
+    if result.get("errors"):
+        return dict(hook_trust="unavailable")
+    events = {name[0].lower() + name[1:] for name in json.loads(manifest.read_text())["hooks"]}
+    hooks = [h for h in result["hooks"] if h["source"] == "plugin"
+             and h["key"].startswith("zeta4g-pantry@")]
+    if len(hooks) != len(events) or {h["eventName"] for h in hooks} != events:
+        return dict(hook_trust="missing-or-duplicate")
+    if any(Path(h["sourcePath"]) != manifest for h in hooks):
+        return dict(hook_trust="different-installation")
+    statuses = {h["eventName"]: ("disabled" if h["enabled"] is not True else h["trustStatus"])
+                for h in hooks}
+    return dict(hook_trust="trusted" if set(statuses.values()) == {"trusted"} else "review",
+                events=statuses)
+
+
+def hook_report(args):
+    """Query a running, same-owner daemon. Never start a host or change its trust."""
+    from transport import RPCError, Unix
+    if args.server or args.all_clients:
+        raise SystemExit("Use --hooks separately for this client.")
+    report = dict(hook_trust="unavailable", live_mcp="not_checked")
+    try:
+        with Unix(CODEX / "app-server-control/app-server-control.sock", 3) as rpc:
+            if rpc.initialize().get("codexHome") != str(CODEX):
+                raise RPCError
+            result, = rpc.call("hooks/list", cwds=[str(Path.cwd())])["data"]
+        report.update(hook_status(result, Path(__file__).resolve().with_name("hooks.json")))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RPCError):
+        pass
+    if args.json:
+        print(json.dumps(report, sort_keys=True))
+    else:
+        print("Hook trust:", report["hook_trust"])
+        for event, status in sorted(report.get("events", {}).items()):
+            print(event, status)
+        print("Review changed hooks in /hooks and reopen the checkout. Trust alone cannot verify execution.")
+
+
 def doctor(args):
+    if args.hooks:
+        return hook_report(args)
+    if args.all_clients:
+        return registrations.diagnose(args)
     policy = enrollment.policy()
     if enrollment.diagnose(policy, args):
         return
@@ -274,6 +318,8 @@ def main():
     output = check.add_mutually_exclusive_group()
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")
     output.add_argument("--json", action="store_true", help="Print local status JSON, without secrets.")
+    check.add_argument("--hooks", action="store_true", help="Read the running app server's hook trust.")
+    registrations.arguments(commands, check, binding, legacy=True)
     check.set_defaults(run=doctor)
     args = parser.parse_args()
     os.umask(0o077)

@@ -15,6 +15,8 @@ Antigravity CLI는 패키지 폴더를 직접 설치합니다.
 | Claude Code | [Claude Code 안내](docs/claude/README.ko.md) | [plugins/claude](plugins/claude/zeta4g-pantry/) | [.claude-plugin](.claude-plugin/marketplace.json) | [tests/claude](tests/claude/) |
 | Antigravity CLI | [Antigravity 안내](docs/agy/README.ko.md) | [plugins/agy](plugins/agy/zeta4g-pantry/) | 폴더 설치 | [tests/agy](tests/agy/) |
 
+[등록 경로 관리와 훅 진단](docs/registrations.ko.md)
+
 ## 임시 프로필로 시험하기
 
 Git, Python 3.11 이상과 시험할 CLI가 필요합니다. 신뢰하는 저장소의

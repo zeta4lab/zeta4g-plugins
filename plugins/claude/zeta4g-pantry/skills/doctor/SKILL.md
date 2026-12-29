@@ -49,3 +49,7 @@ account folder list must be checked on a development prompt. A value of
 The offline doctor does not contact GitHub or
 check account registration. Discovery runs on a development prompt.
 Do not start discovery or use memory during this check.
+
+Use `doctor --all-clients --json` for an offline comparison of registrations
+in this private profile. Report scope or project differences and reused
+device aliases. A matching registration does not verify another app's login.

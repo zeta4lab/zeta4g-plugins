@@ -82,3 +82,12 @@ python3 -I -B "$HOME/.gemini/config/plugins/zeta4g-pantry/hooks/manage.py" updat
 
 This CLI also applies its own permission setting. The user can allow
 `mcp(my-zeta4g/memory_update)` there.
+
+## Manage explicit registrations
+
+Use this installation's helper with `list --json` to identify the current entry.
+Preview `edit` with only the requested label, project, device, mode or memory scope.
+Preview `remove` for the current explicit registration or `prune` for missing
+checkout directories. Explain any inherited or account access that could
+resume after removal. Keep the private backups local. Apply only the reviewed
+changes with `--apply`, then check the list and doctor again.

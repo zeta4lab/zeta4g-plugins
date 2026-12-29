@@ -205,3 +205,16 @@ option changes that worktree only.
 ```sh
 python3 -I -B "HELPER" updates --auto
 ```
+
+## Manage explicit registrations
+
+Use this installation's helper with `list --json` to identify the current entry.
+Preview `edit` with only the requested label, project, device, mode or memory scope.
+Preview `remove` for the current explicit registration or `prune` for missing
+checkout directories. Explain any inherited or account access that could
+resume after removal. Keep the private backups local. Apply only the reviewed
+changes with `--apply`, then check the list and doctor again.
+
+For a manual version 1 policy, review every registration and automatic session.
+Preview `migrate --memory-scope SCOPE` for one entry or repeat `--scope ID=SCOPE`
+for each list ID. Never infer a scope or migrate an active automatic session.

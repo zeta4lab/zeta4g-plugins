@@ -63,3 +63,12 @@ When present, report `global_path_gate` separately. `absent` is normal for
 a plugin-only installation. `device-only` supports earlier local folder
 profiles. For `review`, keep work local and suggest previewing
 `setup-global --account-workspaces` from the installed helper.
+
+Use `doctor --all-clients --json` for an offline comparison of registrations
+in this private profile. Report scope or project differences and reused
+device aliases. A matching registration does not verify another app's login.
+
+For missing session or title hooks, use `doctor --hooks --json` on Linux to
+check the running local App Server's trust decisions. Review modified or
+untrusted hooks with the user in `/hooks`. Reopen the checkout and verify
+startup separately. Never change trust as part of diagnosis.

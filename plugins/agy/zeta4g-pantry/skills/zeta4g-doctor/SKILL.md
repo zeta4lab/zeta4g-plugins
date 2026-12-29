@@ -23,3 +23,7 @@ definition privately. Never remove a header, reset the sign-in or create a
 second server to retry. Local scope never uses MCP. For an explicitly requested
 live check in a registered remote checkout only, verify `memory_projects` mode
 and access to the exact project for this prompt. Do not write or start a session.
+
+Use `doctor --all-clients --json` for an offline comparison of registrations
+in this private profile. Report scope or project differences and reused
+device aliases. A matching registration does not verify another app's login.

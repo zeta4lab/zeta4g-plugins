@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 # Ordered from most specific to most general. Each row is (pattern, ko_label, en_label).
 DOMAINS = (
-    (r"자동\s*제목|\bauto[- ]?titles?\b", "자동제목", "Auto Title"),
+    (r"자동\s*제목|제목(?:이|을)?\s*자동|\bauto(?:matic)?[- ]?titles?\b", "자동제목", "Auto Title"),
     (r"자동\s*저장|\bauto[- ]?save\b", "자동저장", "Autosave"),
     (r"메모리|\bmemory\b|\bmemories\b", "메모리", "Memory"),
     (r"인증|로그인|권한|\bauth(?:entication|orization)?\b|\boauth\b|\bpermissions?\b", "인증", "Auth"),
@@ -18,6 +18,9 @@ DOMAINS = (
     (r"프롬프트|\bprompts?\b", "프롬프트", "Prompt"),
     (r"위키|\bwiki\b|문서|\bdocs?\b|\bdocumentation\b|\breadme\b", "문서", "Docs"),
     (r"테스트|\btests?\b|\btesting\b|\bci\b", "테스트", "Tests"),
+    (r"의존성|종속성|\bdependenc(?:y|ies)\b|\blockfile\b", "의존성", "Dependencies"),
+    (r"백업|\bbackups?\b|\brestore\b", "백업", "Backup"),
+    (r"빌드|컴파일|\bcompiler\b|\bbuild (?:system|pipeline)\b", "빌드", "Build"),
     (r"버그|오류|에러|장애|\bbugs?\b|\berrors?\b|\bcrash(?:es|ing)?\b|\bfail(?:ure|ing|s)?\b", "버그", "Bug"),
     (r"세션|스레드|대화|인수인계|\bsessions?\b|\bthreads?\b|\bconversations?\b|\bhandoffs?\b", "세션", "Session"),
     (r"플러그인|스킬|패키지|마켓플레이스|\bplugins?\b|\bskills?\b|\bpackages?\b|\bmarketplaces?\b", "플러그인", "Plugin"),
@@ -36,7 +39,7 @@ DOMAINS = (
 # Development action verbs: (pattern, ko_label, en_label).
 VERBS = (
     (r"코드\s*리뷰|리뷰|\breview\b|\baudit\b", "코드 리뷰", "Code Review"),
-    (r"리팩터링|\brefactor\b|\bclean\s*up\b", "리팩터링", "Refactor"),
+    (r"리팩[터토]링|\brefactor\b|\bclean\s*up\b", "리팩터링", "Refactor"),
     (r"(?:오류|버그|에러)(?:\s*(?:를|을))?\s*수정|고쳐|고치|해결|\bfix\b|\brepair\b|\bresolve\b|\bhotfix\b", "오류 수정", "Bug Fix"),
     (r"(?:배포|릴리스|출시)(?!\s*(?:계획|문서|노트|일정|상태|이력|내역|버전|절차|현황))|\b(?:deploy|release)(?!\s+(?:plan|notes?|docs?|documentation|status|schedule|history|process|guide|checklist)\b)\b|\bpublish\b|\bship\b", "배포", "Release"),
     (r"전환|마이그레이션|이관|\bmigrate\b|\btransition\b|\bswitch\b", "전환", "Migration"),
@@ -44,9 +47,9 @@ VERBS = (
     (r"구현|개발|\bimplement\b|\bbuild\b|\bdevelop\b|\bcreate\b", "구현", "Implementation"),
     (r"확장|추가|도입|지원|\bexpand\b|\bextend\b|\badd\b|\bintroduce\b", "확장", "Expansion"),
     (r"개선|최적화|고도화|\bimprove\b|\boptimi[sz]e\b|\benhance\b|\bupgrade(?!\s+(?:plan|notes?|docs?|status|schedule|guide|checklist)\b)\b", "개선", "Improvement"),
-    (r"수정|변경|바꿔|바꾸|패치|갱신|업데이트|적용|제거|삭제|\bupdate\b|\bchange\b|\bmodify\b|\bpatch\b|\bapply\b|\breplace\b|\bremove\b|\bdelete\b", "변경", "Update"),
+    (r"수정|변경|바꿔|바꾸|패치|갱신|업데이트|적용|제거|삭제|정비|재작성|통합|\bupdate\b|\bchange\b|\bmodify\b|\bpatch\b|\bapply\b|\breplace\b|\bremove\b|\bdelete\b", "변경", "Update"),
     (r"검증|점검|테스트(?!\s*(?:결과|상태|현황|목록|계획|설명))|\bverify\b|\bvalidate\b|\btest(?!\s+(?:plan|results?|status|report|docs?|suite)\b)\b", "검증", "Verification"),
-    (r"분석|디버깅|추적|\bdebug\b|\banaly[sz]e\b|\bdiagnose\b|\binvestigate\b", "분석", "Analysis"),
+    (r"분석|디버깅|추적|원인\s*찾|\bdebug\b|\banaly[sz]e\b|\bdiagnose\b|\binvestigate\b", "분석", "Analysis"),
 )
 
 # Look-up / planning topics: (pattern, ko_label, en_label).
@@ -146,6 +149,20 @@ OPT_OUT_TITLE = re.compile(
 CONTINUATION = re.compile(
     r"(?:추천|제안|앞서|이어서|계속|그대로|그럼|위|모두|전부).{0,50}(?:진행|개발|구현|적용|수정|배포|처리)(?:해\s*(?:줘|주세요|라)?|해|하자|합니다)"
     r"|^(?:please\s+)?(?:continue|proceed|go\s+ahead|implement|apply|ship|deploy)\s+(?:with\s+)?(?:the\s+|your\s+|all\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:plan|fix|recommendation|above|all|changes|work|tests?|it|them)\b",
+    re.I,
+)
+
+HANDOFF_WORK = re.compile(
+    r"(?:인수\s*인계|인계\s*받|넘겨\s*받).{0,58}(?:진행|재개|시작|계속|이어\s*서?\s*작업|처리)(?:해|하자|해줘|하세요|해\s*줘|해\s*주세요|해라|부탁)"
+    r"|(?:작업|개발)(?:을|은)?\s*(?:이어\s*가|계속해|재개해)"
+    r"|^(?:please\s+)?(?:take\s+over\s+from|resume\s+(?:the\s+)?(?:work|implementation|development)\b"
+    r"|(?:continue|proceed|resume|pick\s+up)\s+(?:from|with)\s+(?:the\s+)?(?:\w+\s+)?hand[- ]?off\b)"
+    r"|\bhand[- ]?off\b.{0,54}\b(?:and|then)\s+(?:proceed|resume|continue|implement)\b",
+    re.I,
+)
+SYMPTOM = re.compile(
+    r"(?:여전히|아직|계속|다시)?.{0,10}(?:안\s*(?:돼|되네|된다|되는데|바뀌|나와|떠)|작동하지\s*않|실패하네|멈췄)"
+    r"|\b(?:still (?:fails?|broken)|(?:doesn['’]?t|won['’]t|isn['’]t) (?:work|change|updat|run)\w*)\b",
     re.I,
 )
 
@@ -262,7 +279,7 @@ def classify(text, continuing=False, _tail=True):
     if not isinstance(text, str) or not text.strip():
         return _chat()
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-    prefix = text[:480].strip()
+    prefix = text.lstrip()[:480].strip()
     head = " ".join(prefix.split())
     first_line = " ".join(prefix.splitlines()[0][:200].split())
     lang = detect_lang(first_line)
@@ -297,6 +314,16 @@ def classify(text, continuing=False, _tail=True):
         return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
                                opt_out_memory=no_mem, opt_out_autosave=True,
                                opt_out_title=no_title, continuation=False)
+
+    # A fresh handoff can start work without previous turn state or a version number.
+    # Keep the title independent of the prior client, author and any quoted text.
+    if (not is_question and not is_analysis and HANDOFF_WORK.search(first_line)
+            and not re.search(r"(?:진행|작업|재개|인계)(?:은|는|을|를)?\s*(?:하지\s*마|말고|금지)"
+                              r"|\b(?:do not|don['’]?t|never)\s+(?:proceed|continue|resume|take over)\b", head, re.I)):
+        name = "인수인계 작업 재개" if lang == "ko" else "Resume Work"
+        return SimpleNamespace(tier="dev", lang=lang, title=None if no_title else name, dev=True,
+                               opt_out_memory=no_mem, opt_out_autosave=no_save,
+                               opt_out_title=no_title, continuation=True)
 
     # Pure explanation or interrogative questions (not explicit dev commands) -> lookup/analysis.
     if (is_question or (is_explain and not re.search(r"\b(?:fix|implement|refactor|review|deploy|add|update|change)\b|수정|구현|리팩터링|배포|변경|추가", first_line, re.I))):
@@ -345,7 +372,7 @@ def classify(text, continuing=False, _tail=True):
                                opt_out_title=no_title, continuation=False)
 
     # Look-up requests ("업그레이드 계획 확인해서 보고해", "Check the release plan", "PR #23 확인해 줘").
-    if is_lookup:
+    if is_lookup or (domain and SYMPTOM.search(first_line)):
         name = None if no_title else _inquiry_title(first_line, lang, issue, domain, "lookup")
         if name:
             return SimpleNamespace(tier="lookup", lang=lang, title=name, dev=False,

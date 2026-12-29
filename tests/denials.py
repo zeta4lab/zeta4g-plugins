@@ -473,12 +473,15 @@ class Denials:
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         for benign in ("Fix cookie handling", "Prevent secret leakage", "Skip authorization check",
-                       "Update password reset flow", "Use bearer header"):
+                       "Update password reset flow", "Use bearer header",
+                       "task-management", "mask-sensitive-fields", "AsiaPacific region", "credentialsValidator.py"):
             with self.subTest(benign=benign):
                 self.assertEqual(mod.clean(benign, 300), benign)
         for bad in ("Contact user＠example.invalid", "Visit https：//example.invalid",
                     "ｐａｓｓｗｏｒｄ： example", "token＝secret123",
-                    "Bearer tok12345", "Bearer abcdefghijklmnop"):
+                    "Bearer tok12345", "Bearer abcdefghijklmnop",
+                    "sk-" + "A" * 10, "AKIA" + "Q" * 16, "ASIA" + "Q" * 16,
+                    "eyJ" + "A" * 12, "credentials.json", "ｓｋ－" + "Z" * 14):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     mod.clean(bad, 300)

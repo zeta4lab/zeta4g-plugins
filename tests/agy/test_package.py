@@ -21,7 +21,7 @@ class Package(unittest.TestCase):
         files = {"LICENSE", "LICENSE-APACHE", "README.md", "plugin.json", "hooks.json", "assets/logo.svg",
                  "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
-        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "away", "denial", "prompts", "revision", "lifecycle", "manage",
+        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "away", "denial", "prompts", "registrations", "revision", "lifecycle", "manage",
                                                      "memory", "run", "state", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
@@ -29,7 +29,13 @@ class Package(unittest.TestCase):
             if path.is_file():
                 actual.add(path.relative_to(PACKAGE).as_posix())
                 if path.suffix in (".md", ".py", ".json", ".sh"):
-                    self.assertNotRegex(path.read_text(), r"(?i)\bcodex\b|\bclaude\b|CLAUDE_|CODEX_")
+                    text = path.read_text()
+                    if path == PACKAGE / "hooks/registrations.py":
+                        # Offline policy inventory is the only cross-client naming exception here.
+                        names = 'CLIENTS = {"codex": "policy.json", "claude": "claude-policy.json", "agy": "agy-policy.json"}'
+                        self.assertEqual(text.splitlines().count(names), 1)
+                        text = text.replace(names, "", 1)
+                    self.assertNotRegex(text, r"(?i)\bcodex\b|\bclaude\b|CLAUDE_|CODEX_")
         self.assertEqual(actual, files)
         for name in ("LICENSE", "LICENSE-APACHE"):
             self.assertEqual((PACKAGE / name).read_bytes(), (ROOT / name).read_bytes())

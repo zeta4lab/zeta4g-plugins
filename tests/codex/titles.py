@@ -70,6 +70,18 @@ class TitleTests(unittest.TestCase):
             self.assertEqual(read(), "[Example] 명시적 제목 변경")
             self.assertEqual(lab.state()["title"]["status"], "managed")
 
+            # A cross-client handoff on the first prompt must work without a previous checkpoint.
+            lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=False)["thread"]["id"]
+            rpc.call("thread/inject_items", threadId=lab.sid, items=[{
+                "type": "message", "role": "assistant",
+                "content": [{"type": "output_text", "text": "Isolated handoff fixture."}],
+            }])
+            rpc.call("thread/name/set", threadId=lab.sid, name="Automatic host title")
+            lab.event("SessionStart", source="startup")
+            lab.event("UserPromptSubmit", prompt="이전 담당자에게 인수인계 받아서 진행해.")
+            self.assertEqual(read(), "[Example] 인수인계 작업 재개")
+            self.assertTrue(lab.state()["active"])
+
             # Opt-in preserve mode keeps pre-existing non-Pantry titles untouched.
             lab.manage("titles", "--auto", "--cli", codex, "--preserve", "--apply")
             lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=False)["thread"]["id"]
