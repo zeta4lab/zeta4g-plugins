@@ -269,6 +269,13 @@ setup, connection checks, read-only requests, opt-outs and shared memory.
 4. Follow the **installed hook** acknowledgement. Copy its exact ordered `refs`,
    when supplied, into `memory_save`. Check each outgoing `REFERENCES` link via
    `memory_get`, including for a duplicate. Keep missing links unverified.
+   When the current personal `memory_projects` result lacks
+   `personal_references: true`, the hook may report `References omitted`.
+   In that case use only the exact type, title and content from the record
+   along with the usual identity, request, grant and session fields.
+   After verification tell the user in their language that the server
+   accepted the summary without the references. Never retry a failed save
+   with changed fields. Do not drop references from a manual request.
    If skipped, stop here.
    Another client's reservation is pending until that client verifies it.
    If paused, missing or denied, keep the checkpoint local and

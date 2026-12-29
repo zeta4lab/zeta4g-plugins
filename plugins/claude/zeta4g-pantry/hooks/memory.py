@@ -157,7 +157,8 @@ def read_refusal(tool, args, shared=False):
 
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
-    for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check", "server_mode", "account_autosave"):
+    for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check",
+                "personal_references", "server_mode", "account_autosave"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -399,6 +400,8 @@ def observe_projects(ctx, d, obj):
         origins = connection.origins(ctx, {p for p in projects if isinstance(p, str) and p})
         if len(origins) > 512:
             raise RPCError
+    if mode == "personal" and obj.get("personal_references") is True:
+        mem["personal_references"] = True
     mem.update(access=True, server_mode=mode, origins=sorted(digest(p) for p in origins),
                project_write=rows[0]["role"] == "write" and rows[0].get("write_consent_required") is False)
 

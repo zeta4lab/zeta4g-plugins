@@ -19,8 +19,12 @@ in the [autosave guide](personal-autosave.md#saving-and-verification).
 
 Account-linked checkouts require the current `repository_binding` on every call.
 Updates there always require approval. Include the binding on stats and links.
+Look for `personal_references: true` in the personal `memory_projects` reply.
+The flag describes server support only. It never grants write access.
 Older servers may reject private references or bound stats and links. Keep the
-scope and binding unchanged. A local `updates --auto` choice does not approve
+scope and binding unchanged. Keep requested manual references intact and
+pause if the server cannot accept them. Only [autosave](personal-autosave.md)
+can select a summary alone before dispatch. A local `updates --auto` choice does not approve
 history reads, metadata writes or links.
 
 For a topic such as `index-refresh`, a new save supersedes the active record.

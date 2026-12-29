@@ -87,6 +87,7 @@ also covers linked worktrees that follow the checkout. It does not apply
 elsewhere or after the server changes. This CLI also applies its own permission
 setting.
 
+Older servers receive only the summary and the hook reports omitted references.
 For [personal references](../memory.md) include PR numbers in `record.refs`
 and relevant files in `files`. Autosave adds absolute paths too. A credential
 file name may identify a local account. Keep file contents and secrets out.

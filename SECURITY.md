@@ -120,6 +120,9 @@ Personal autosave can attach PRs, branches, commits and file labels. Relative
 file names can expand to absolute paths, including credential file names.
 The resulting labels can reveal a username or the layout of your machine.
 Reference handling does not read file contents. Never send key or token values.
+Only a current personal `memory_projects` result with `personal_references: true`
+enables automatic references. An older service receives the summary alone
+under the same approval. A failed write never triggers a reduced retry.
 Use `autosave --disable --apply` before working in a checkout whose paths
 should stay local. See [reference checks](docs/memory.md) and the
 [autosave guide](docs/personal-autosave.md).

@@ -172,6 +172,7 @@ class Client:
 
     def post(self, ev, obj):
         reply = self.lab.event("PostToolUse", **ev, tool_response={"structuredContent": obj})
+        self.last_notice = reply.get("systemMessage", "")
         return reply.get("hookSpecificOutput", {}).get("additionalContext", reply.get("systemMessage", ""))
 
     def call(self, op, args, obj, *, automatic=True):
@@ -218,6 +219,7 @@ class Client:
         self.case.assertNotIn("automatic_save", self.lab.state())
         self.case.assertNotIn("pending_save", self.lab.state())
         self.case.assertEqual(self.lab.event("Stop", stop_hook_active=False), {})
+        return reply
 
 
 def approval(client, *, state="enabled", revision="e"*64, eligible=True, agent=None):
@@ -226,13 +228,16 @@ def approval(client, *, state="enabled", revision="e"*64, eligible=True, agent=N
                 project_access=[dict(ACCESS["project_access"][0], autosave=eligible)])
 
 
-def approved(client, *, prompt="Fix the memory bug"):
+def approved(client, *, prompt="Fix the memory bug", references=True):
     client.lab.event("SessionStart", source="startup")
     msg = str(client.submit(prompt))
     client.case.assertIn("Check account autosave", msg)
     client.case.assertNotIn("Personal autosave approved", msg)
     client.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
-    client.case.assertIn("Personal autosave approved", client.call("projects", {}, approval(client)))
+    grant = approval(client)
+    if references is not None:
+        grant["personal_references"] = references
+    client.case.assertIn("Personal autosave approved", client.call("projects", {}, grant))
     client.call("context", CONTEXT, dict(memories=[]))
 
 

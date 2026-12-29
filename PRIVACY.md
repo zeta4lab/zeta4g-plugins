@@ -122,6 +122,11 @@ those files or resolves symlinks. Keep file contents and secret values out of
 the labels. Personal references stay in the owner's project. References
 added to shared records are visible to project readers.
 
+If the service does not advertise personal reference support, autosave
+sends just the approved summary under the same grant. Pantry reports any
+omitted references after verifying the save. It never resends a failed
+write with different fields.
+
 A registered personal OAuth write checkout uses native `memory_projects` on
 a development prompt to check account consent. Account-linked checkouts
 supply their verified binding. Explicit entries use no arguments.

@@ -42,6 +42,28 @@ class AccountAutosave(unittest.TestCase):
         self.assertIn("pending_save", client.lab.state())
         self.assertNotEqual(client.lab.state()["outcome"], "complete")
 
+    def test_account_summary_only_is_decided_before_save_and_bound_to_the_same_request(self):
+        for client, flag in ((self.x, None), (self.c, "true")):
+            approved(client, references=flag)
+            full = dict(RECORD, refs=["pr:42", "file:/etc/example/auth.json"])
+            hint = client.finish(full)
+            self.assertIn("without refs", hint)
+            self.assertIn("References omitted", hint)
+            self.assertNotIn("auth.json", hint)
+            original = account_save(client)
+            self.assertNotIn("refs", original)
+            self.assertNotIn("refs=", client.finish(full))
+            self.assertEqual(original, account_save(client))
+            client.denied("save", account_save(client, full))
+            client.denied("save", dict(original, content="Unreviewed change"))
+            proof = result(duplicate=not client.x)
+            self.assertIn("memory_get", client.call("save", original, proof))
+            client.denied("save", original)
+            msg = client.call("get", dict(project="alpha", id=MID), readback(proof))
+            self.assertIn("References omitted", msg)
+            self.assertIn("References omitted", client.last_notice)
+            self.assertEqual(client.lab.state()["outcome"], "complete")
+
     def test_show_account_link_is_read_only(self):
         for client in (self.x, self.c):
             url = client.configure("--account").splitlines()[-1]

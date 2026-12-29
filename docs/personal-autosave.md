@@ -64,6 +64,12 @@ untrusted helper from a repository to grant permission.
   open a file or follow a symlink. Never put file contents or keys in a label.
   Use the exact ordered list returned by the hook in `memory_save`.
   [Reference formats and visibility](memory.md) also apply to manual saves.
+- The hook checks for `personal_references: true` in the current personal
+  `memory_projects` reply. Earlier MCP servers such as 1.7.1 reject private
+  references. When support is absent, the hook sends only the approved
+  summary under the same personal grant. After verification it reports
+  **References omitted** if there were labels. No retry or second write is
+  made. Upgrade the MCP service to include references on future saves.
 - Clients in one home share local reservations. Across devices the server
   identifies the same normalized body in the same owner's personal project.
   It normalizes Unicode compatibility forms, lowercases text and compares

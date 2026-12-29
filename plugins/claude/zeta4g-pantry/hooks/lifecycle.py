@@ -17,6 +17,7 @@ import denial
 import discovery
 import memory
 import prompts
+import references
 import revision
 import titles
 
@@ -405,7 +406,8 @@ def post(ctx, d, ev):
         if action:
             if d["checks"].get("stage") == "finish" and not gaps(ctx, d):
                 d["outcome"] = "complete"
-            return extra("PostToolUse", action)
+            notice = references.OMITTED if op == "memory_get" and d["checks"].get("refs_omitted") else None
+            return extra("PostToolUse", action, notice)
     elif tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         d["active"] = True
         d["outcome"] = "pending"

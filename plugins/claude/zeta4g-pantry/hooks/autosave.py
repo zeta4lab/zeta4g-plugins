@@ -430,15 +430,13 @@ def next_call(ctx, d):
         return HOLD
     if intent.get("revision"):
         fields = " ".join(f"{k}={v}" for k, v in account.fields(m, intent["revision"]).items())
-        return ("Now call native memory_save once with the exact finish record fields and "
+        return (f"Now call native memory_save once with the {references.save_fields(intent)} and "
                 f"project={ctx.project} scope=personal agent={AGENT} device={ctx.device} "
                 f"{fields} request_id={intent['request']}. No other fields. Never start a separate session.")
     if not m.get("id"):
         return (f"Call native memory_session_start once for project={ctx.project} agent={AGENT} "
                 f"device={ctx.device} request_id={m['request']}. Wait for its receipt.")
-    fields = "exact finish record fields"
-    if intent.get("has_refs"):
-        fields += " including the refs list from the finish acknowledgement"
+    fields = references.save_fields(intent)
     return (f"Now call native memory_save once with the {fields} and "
             f"project={ctx.project} scope=personal agent={AGENT} device={ctx.device} "
             f"session_id={m['id']} request_id={intent['request']}. No other fields.")
@@ -450,7 +448,7 @@ def replay(ctx, d, record):
     intent = d.get("automatic_save")
     if intent:
         if intent["record"] == fingerprint(record) and reviewed(ctx, d):
-            return references.instructions(instruction(ctx, d), record)
+            return references.instructions(instruction(ctx, d), record, intent)
         return HOLD
     if (d["save_complete"] == fingerprint(record) and d.get("review_stamp")
             and d["review_stamp"] == worktree_stamp(ctx) and d["checks"].get("stage") == "finish"):
@@ -489,10 +487,9 @@ def prepare(ctx, d, record):
                 "Verification is still pending there. Do not save separately.")
     if result == "unconfirmed":
         raise PermissionError
-    if "refs" in record:
-        intent["has_refs"] = True
+    references.plan(intent, record, m, fingerprint)
     d["automatic_save"] = intent
-    return references.instructions(instruction(ctx, d), record)
+    return references.instructions(instruction(ctx, d), record, intent)
 
 
 def reviewed(ctx, d):
@@ -542,7 +539,7 @@ def matches(ctx, d, op, args):
         binding = (account.fields(d["memory"], intent["revision"]) if intent.get("revision")
                    else dict(session_id=d["memory"].get("id")))
         return (args == dict(author, **record, **binding, request_id=intent["request"], scope="personal")
-                and fingerprint(record) == intent["record"])
+                and references.matches(intent, record, d["memory"], fingerprint))
     return False
 
 
@@ -611,15 +608,16 @@ def observe(ctx, d, op, args, reply):
         transition(ctx, intent, "sent", "verified")
         d.pop("automatic_save")
         d["save_complete"] = intent["record"]
+        notice = references.confirmation(d, intent)
         if (d["checks"].get("stage") == "finish" and d["checks"].get("memory") == "auto"
                 and intent["stamp"] == d.get("review_stamp") == worktree_stamp(ctx)):
             if m["last_save"].get("account", {}).get("duplicate"):
                 d["checks"]["memory"] = "unchanged"
                 d["note"]["why"] = "Server returned a matching personal record. Original session verified."
-                return "Personal autosave skipped. Existing record verified with memory_get. Do not save again."
+                return "Personal autosave skipped. Existing record verified with memory_get. Do not save again." + notice
             d["checks"]["memory"] = m["verified"]
-            return "Personal autosave verified with memory_get. Finish recorded. Do not save again."
+            return "Personal autosave verified with memory_get. Finish recorded. Do not save again." + notice
         if m["last_save"].get("account", {}).get("duplicate"):
-            return "Existing personal record verified. No additional session or save."
-        return "Original personal write verified. Review the current work separately."
+            return "Existing personal record verified. No additional session or save." + notice
+        return "Original personal write verified. Review the current work separately." + notice
     return None
