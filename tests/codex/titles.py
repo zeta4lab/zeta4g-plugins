@@ -1,5 +1,6 @@
 """Exercise real App Server title ownership in a throwaway Codex home."""
 
+import json
 import os
 from pathlib import Path
 import shlex
@@ -81,6 +82,44 @@ class TitleTests(unittest.TestCase):
             lab.event("UserPromptSubmit", prompt="이전 담당자에게 인수인계 받아서 진행해.")
             self.assertEqual(read(), "[Example] 인수인계 작업 재개")
             self.assertTrue(lab.state()["active"])
+
+            # The first real prompt may be the first observed event. It must not
+            # fabricate a SessionStart or replace a name whose origin is unknown.
+            def fresh(folder):
+                lab.sid = rpc.call("thread/start", cwd=str(folder), ephemeral=False)["thread"]["id"]
+                rpc.call("thread/inject_items", threadId=lab.sid, items=[{
+                    "type": "message", "role": "assistant",
+                    "content": [{"type": "output_text", "text": "Isolated title fixture."}],
+                }])
+
+            fresh(lab.repo)
+            lab.event("UserPromptSubmit", prompt="agy 에게 인수인계 받아서 진행해.")
+            self.assertEqual(read(), "[Example] 인수인계 작업 재개")
+            self.assertNotIn("SessionStart", lab.state()["events"])
+            self.assertNotIn("id", lab.state()["memory"])
+            self.assertIn("session_start_seen", str(lab.checkpoint("status")))
+            fresh(lab.repo)
+            rpc.call("thread/name/set", threadId=lab.sid, name="User choice")
+            lab.event("UserPromptSubmit", prompt="Fix the search tests")
+            self.assertEqual(read(), "User choice")
+
+            # A project mentioned outside a checkout can label a root thread.
+            # It never selects the checkout or creates a memory session.
+            original = lab.policy.read_bytes()
+            policy = json.loads(original)
+            policy["version"] = 2
+            policy["repositories"][str(lab.repo)]["memory_scope"] = "personal"
+            lab.policy.write_text(json.dumps(policy))
+            fresh(lab.home)
+            outside = dict(cwd=lab.home, prompt="alpha의 업그레이드 계획 확인해서 보고해")
+            self.assertEqual(lab.event("UserPromptSubmit", **outside), {})
+            self.assertEqual(read(), "[Example] 업그레이드 계획 확인")
+            self.assertFalse(list(lab.data.glob(f"sessions/*/{lab.sid}/state.json")))
+            self.assertFalse((lab.policy.parent / "away").exists())
+            rpc.call("thread/name/set", threadId=lab.sid, name="My title")
+            lab.event("UserPromptSubmit", **outside)
+            self.assertEqual(read(), "My title")
+            lab.policy.write_bytes(original)
 
             # Opt-in preserve mode keeps pre-existing non-Pantry titles untouched.
             lab.manage("titles", "--auto", "--cli", codex, "--preserve", "--apply")

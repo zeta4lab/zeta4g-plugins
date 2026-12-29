@@ -574,6 +574,59 @@ class Denials:
         self.assertEqual(scope["explain"](ValueError(PRIVATE)), scope["UNKNOWN"])
         self.assertIn("retry the same call once", scope["explain"](TimeoutError(PRIVATE)))
 
+    def test_idle_closure_needs_a_fresh_selection_and_original_receipt(self):
+        import time
+        self.prepare()
+        self.start()
+        lab = self.lab
+        owner = str(uuid.uuid4())
+        sid = "ses-" + "e" * 32
+        path, = lab.home.rglob(f"{lab.sid}/state.json")
+        target = path.parent.parent / owner / "state.json"
+        target.parent.mkdir(mode=0o700)
+        old = dict(self.state(), session=owner, active=False, updated=int(time.time()) - 8 * 86400,
+                   status="interrupted", outcome="interrupted", memory=dict(id=sid), note=dict(goal=PRIVATE))
+
+        def write(**changes):
+            target.write_text(json.dumps(dict(old, **changes)))
+            target.chmod(0o600)
+
+        for change in (dict(active=True), dict(pending_save={"id": MID}), dict(scope="invalid"),
+                       dict(memory_scope="shared"), dict(updated=int(time.time())), dict(inflight={"x": 1}),
+                       dict(automatic_save={"sent": True}), dict(memory=dict(id=sid, closed=True))):
+            write(**change)
+            self.assertNotIn(sid, str(lab.checkpoint("status")))
+        write()
+        status = str(lab.checkpoint("status"))
+        self.assertIn("stale", status)
+        self.assertIn(sid, status)
+        self.assertNotIn(PRIVATE, status)
+        self.assertNotIn(owner, status)
+        args = dict(project="alpha", agent=self.agent, session_id=sid, summary="Work interrupted.")
+        self.expect("session does not match", "memory_session_end", args)
+        self.assertIn("Selected", str(lab.checkpoint("close", session_id=sid)))
+        self.expect("fixed summary", "memory_session_end", dict(args, summary="Work complete."))
+        write(updated=int(time.time()))
+        self.expect("fixed summary", "memory_session_end", args)
+        write(updated=old["updated"] + 1)
+        self.expect("fixed summary", "memory_session_end", args)
+        self.new_prompt()
+        self.access()
+        self.context()
+        self.expect("session does not match", "memory_session_end", args)
+        self.assertIn("Selected", str(lab.checkpoint("close", session_id=sid)))
+        self.call("memory_session_end", args, dict(session_id=SID))
+        self.assertFalse(json.loads(target.read_text())["memory"].get("closed"))
+        self.assertFalse(self.state()["memory"].get("closed"))
+        self.expect("Call memory_projects", "memory_session_end", args)
+        self.access()
+        self.context()
+        self.call("memory_session_end", args, dict(session_id=sid))
+        self.assertTrue(json.loads(target.read_text())["memory"]["closed"])
+        self.assertNotIn(sid, str(lab.checkpoint("status")))
+        self.assertEqual(self.state()["memory"]["id"], SID)
+        self.assertFalse(self.state()["memory"].get("closed"))
+
     def test_closed_session_resets_on_next_prompt(self):
         self.prepare()
         self.start()

@@ -14,6 +14,7 @@ import delegation
 import enrollment
 import memory
 import registrations
+import recall
 import revision
 import titles
 from state import (Binding, CODEX, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
@@ -227,6 +228,7 @@ def doctor(args):
                   "title_mode": ctx.title_mode if ctx.codex else "off",
                   "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
+                  "cross_client_recall": recall.status(ctx),
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
                   "live_mcp": "not_checked"}
         if ctx.requires_mode:
@@ -238,6 +240,7 @@ def doctor(args):
           f"memory {ctx.memory_scope}")
     if ctx.inherited:
         print("This linked worktree follows its main checkout's registration.")
+    print(f"Cross-client recall {recall.status(ctx)}")
     print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")
@@ -319,6 +322,7 @@ def main():
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")
     output.add_argument("--json", action="store_true", help="Print local status JSON, without secrets.")
     check.add_argument("--hooks", action="store_true", help="Read the running app server's hook trust.")
+    recall.arguments(commands, binding)
     registrations.arguments(commands, check, binding, legacy=True)
     check.set_defaults(run=doctor)
     args = parser.parse_args()

@@ -91,6 +91,16 @@ A worktree can hold untrusted code, such as a branch from someone else. Before
 you open one, turn off its approvals or register it with
 `--memory-scope local`. The worktree's own entry and device exclusions win.
 
+## Local cross-client handoff
+
+The optional preview stores a goal and next step with local matching metadata
+under the owner's private configuration directory. Only include de-identified
+summaries. Check that the same personal account is in use before enabling it.
+Two OAuth logins to the same endpoint cannot be distinguished offline. See
+[local handoff](docs/registrations.md#pick-up-work-in-another-client) for
+the matching rules and removal command. Session access stays with each client.
+The age of a session alone never authorizes closure.
+
 ## Personal record updates
 
 `memory_update` passes the same checks as a save and works only on a personal

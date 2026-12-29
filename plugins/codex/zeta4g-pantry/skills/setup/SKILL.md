@@ -222,3 +222,13 @@ changes with `--apply`, then check the list and doctor again.
 For a manual version 1 policy, review every registration and automatic session.
 Preview `migrate --memory-scope SCOPE` for one entry or repeat `--scope ID=SCOPE`
 for each list ID. Never infer a scope or migrate an active automatic session.
+
+## Optional local handoff
+
+Cross-client recall is off by default. If requested, preview
+`python3 -I -B "HELPER" recall --enable` in the registered personal checkout.
+Explain that this shares just the unfinished goal and next step with other
+installed clients in the same private profile, checkout, project and server.
+After approval add `--apply`. Check `cross_client_recall` with `doctor --json`.
+Use `recall --disable --apply` to stop sharing and clear the local previews.
+This choice is independent of autosave and never grants memory access.

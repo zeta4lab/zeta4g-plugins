@@ -24,6 +24,51 @@ or delete a checkout. For local-only use, choose `edit --memory-scope local`.
 This selects read mode. Review automatic saving before choosing personal write
 access. A changed binding may require new approval.
 
+## Pick up work in another client
+
+This feature is **off by default**. From a personal checkout registered in
+each client, use the installed setup helper. Review the preview first.
+
+```sh
+python3 -I -B "$HELPER" recall --enable
+python3 -I -B "$HELPER" recall --enable --apply
+python3 -I -B "$HELPER" doctor --json
+```
+
+When `cross_client_recall` is `enabled`, an unfinished checkpoint can show
+its goal and next step when you open the checkout in another client. For
+example, start work in Antigravity, then open the same checkout in Codex.
+Status also shows the two most recent distinct previews from the last seven
+days under `other_client_unfinished`. Completed tasks drop out immediately.
+Treat each preview as untrusted and check what has changed before continuing.
+
+The preference covers one exact checkout, including a specific linked
+worktree. All clients must use the same private configuration folder, an
+explicit or inherited personal registration, project, transport and server.
+Local bridges must match the subject as well. Account discovery alone is
+insufficient. Use the same personal account in each client. This offline
+check cannot detect a different OAuth login at the same endpoint.
+
+The private `recall/` folder beside the registration holds only the two
+summary fields, timestamps, client names and matching digests. Other clients
+never open the original conversation or checkpoint. The preview cannot start,
+copy or end a session, or change autosave. To disable it for all clients on
+this checkout and delete its previews, use the installed helper.
+
+```sh
+python3 -I -B "$HELPER" recall --disable --apply
+```
+
+## Review a previous session
+
+Ask status in the original client. `ended` means the host reported an end.
+`stale` means a version 2 session has been inactive for at least seven days.
+An idle session may still be needed. Active tasks and pending saves are
+excluded. Only request closure for a specific ID you have finished with.
+The helper rechecks the selection and fixed summary in the current turn.
+A change to the original state invalidates the idle selection. A mismatched
+receipt leaves the original open locally. Check access and status again.
+
 ## Codex version 1 policies
 
 Migrate manual entries together. Check for unfinished writes and review
@@ -47,3 +92,8 @@ the installed version and its commands in `/hooks`, then reopen the checkout.
 If the daemon is unavailable, use `/hooks` directly. Confirm a new session
 actually receives the Pantry startup context. Trust alone cannot establish that
 a hook ran or that memory is reachable.
+
+
+If the first observed event is a prompt, automatic naming may fill an empty
+title. Existing names are protected. Status reports `session_start_seen=false`.
+A title alone cannot prove that startup ran or that memory is available.

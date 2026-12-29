@@ -73,9 +73,26 @@ Existing logins and memories stay intact.
 
 ## Work from outside a checkout
 
+An eligible prompt that names one registered personal project can supply a
+title when automatic titles are enabled. This leaves memory access unchanged.
 Pantry stores the chosen project name under `~/.config/zeta4g-pantry/away/` with
 the conversation ID as the file name. A later choice removes files older than 30
 days.
+
+## Local handoff between clients
+
+[Cross-client recall](docs/registrations.md#pick-up-work-in-another-client)
+is off by default. Enabling it for a checkout creates a private file under
+`recall/` beside the registration files. It holds up to 16 unfinished goals
+and next steps with client names, timestamps and matching hashes. The other
+client can display up to two from the last seven days. Older entries are
+ignored and removed on a later matching write. Use `recall --disable --apply`
+in the checkout to clear the file. Use the same personal account across
+clients. Offline checks cannot detect an OAuth account switch on one endpoint.
+
+Registration edits also leave a private backup beside the policy. Keep the
+backup protected like the policy itself. Removing a registration leaves
+existing checkpoints, backups and server data in place.
 
 ## Personal record updates
 
@@ -84,14 +101,26 @@ Pantry stores only digests of the records it read. `updates --auto` stores the
 checkout path, project name and a digest of the server connection locally until
 `updates --ask`.
 
-## Optional personal autosave
+## Personal autosave and file references
 
-[Personal autosave](docs/personal-autosave.md) is off by default. For a
-covered task, the hook checks the prompt locally for opt-outs. It retains
+[Personal autosave](docs/personal-autosave.md) is enabled by default for
+eligible registered personal write checkouts. Shared, local and read-only
+checkouts are excluded. Use `autosave --disable --apply` before working with
+paths that should stay local. For a covered task, the hook checks the prompt
+locally for opt-outs. It retains
 a normalized request hash and hashes of recent verified record bodies in
 the private thread checkpoint. The host processes the chosen summary as
 a checkpoint argument and as a native memory tool input. Its own history
 and privacy controls apply. No transcript is opened by Pantry.
+
+The host and selected service can receive up to 16 [references](docs/memory.md)
+per save. These can include PR numbers, branches, commit IDs and paths from
+the checkpoint. Personal autosave can include both a relative label and its
+absolute checkout path. Paths can reveal local usernames, directory names
+and the location of authentication files. Reference handling never opens
+those files or resolves symlinks. Keep file contents and secret values out of
+the labels. Personal references stay in the owner's project. References
+added to shared records are visible to project readers.
 
 A registered personal OAuth write checkout uses native `memory_projects` on
 a development prompt to check account consent. Account-linked checkouts
@@ -101,11 +130,12 @@ The server keeps the decision and project exclusions. It checks the current
 approval revision for an automatic save and records scoped fingerprints
 for duplicate detection and read-only receipt recovery. A second device
 can send its summary before learning that it matches an existing record.
+References on a duplicate can be added to the original personal record.
 Both devices verify the original record and its session link. The local
 thread may retain the approval revision and receipt metadata. The revision
 grants no access on its own.
 
-The two default profiles share `~/.config/zeta4g-pantry/autosave/`. A custom
+The default profiles share `~/.config/zeta4g-pantry/autosave/`. A custom
 Claude profile stores this directory beside its own policy. A checkout
 receipt contains the selected policy names, registration fingerprints and
 approval identifiers or a checkout opt-out. A marker keyed by the endpoint

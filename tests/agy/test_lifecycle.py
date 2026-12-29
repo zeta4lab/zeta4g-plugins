@@ -427,6 +427,37 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "race"})
         self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))
 
+        # Outside Git, one personal project name can label an empty title but
+        # cannot select the project, start a session or bypass the memory gate.
+        lab.oauth()
+        lab.manage("edit", "--memory-scope", "personal", "--apply")
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state.update(title="", updates=[], get_titles=[])
+        text = "alpha의 업그레이드 계획 확인해서 보고해"
+        for skipped in ("alphabet 계획 확인해 줘", "Check the release plan", "alpha 계획 확인해 줘. 제목은 유지해"):
+            self.assertFalse(lab.submit(skipped, cwd=lab.home, env=ls_env))
+        self.assertFalse(lab.submit(text, cwd=lab.home, env=ls_env, rootConversationId=str(uuid.uuid4())))
+        self.assertFalse(state["updates"])
+        self.assertFalse(lab.submit(text, cwd=lab.home, env=ls_env))
+        self.assertEqual(state["updates"], ["[Example] 업그레이드 계획 확인"])
+        self.assertFalse(list(lab.store.glob(f"*/{lab.sid}/state.json")))
+        self.assertFalse((lab.policy.parent / "away").exists())
+        access = lab.event("PreToolUse", cwd=lab.home, **lab.memory("memory_projects", {}))
+        self.assertEqual(access["decision"], "deny")
+        state["title"] = "My existing title"
+        lab.submit(text, cwd=lab.home, env=ls_env)
+        self.assertEqual(state["title"], "My existing title")
+        lab.sid = str(uuid.uuid4())
+        ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
+        state.update(title="", updates=[])
+        lab.submit("이전 작업 인수인계 받아서 진행해.", env=ls_env)
+        self.assertEqual(state["updates"], ["[Example] 인수인계 작업 재개"])
+        self.assertTrue(lab.state()["title"]["initial"])
+        state["title"] = "Edited by user"
+        run_cp("begin", title="새 제목", goal="Verify", plan="Check")
+        self.assertEqual(state["title"], "Edited by user")
+
     def test_personal_automatic_file_and_pr_references(self):
         lab = self.lab
         lab.oauth()

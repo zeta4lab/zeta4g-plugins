@@ -7,7 +7,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = {client: Path("plugins") / client / "zeta4g-pantry"
             for client in ("codex", "claude", "agy")}
-COMMON = ("artifacts", "away", "denial", "prompts", "references", "registrations", "revision")
+COMMON = ("artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision")
 ACCOUNT_CLIENTS = ("account", "autosave", "checkout", "discovery", "enrollment",
                    "github", "workspaces")
 

@@ -6,6 +6,8 @@ import re
 import connection
 from state import AGENT, digest, start_key
 import artifacts
+import closures
+from closures import PUBLIC_SUMMARY
 import denial
 import revision
 from checkpoint import MEM_ID, SESSION, clean
@@ -45,13 +47,6 @@ TYPES = {
     "procedure",
     "task",
     "episode",
-}
-PUBLIC_SUMMARY = {
-    "complete": "Work complete.",
-    "blocked": "Work blocked.",
-    "interrupted": "Work interrupted.",
-    "idle": "Session ended.",
-    "pending": "Work pending.",
 }
 
 
@@ -302,6 +297,8 @@ def refusal(ctx, d, tool, args):
         return reason
     if tool == "memory_session_end":
         fields = {"project", "agent", "session_id", "summary"}
+        if d.get("selected_close"):
+            return None if set(args) == fields and closures.matches(ctx, d, args) else "close"
         if not mem.get("id") or args.get("session_id") != mem.get("id"):
             return "session"
         if args.get("summary") not in PUBLIC_SUMMARY.values():
@@ -461,13 +458,18 @@ def observe(ctx, d, tool, args, response):
         elif tool == "memory_session_end":
             if obj["session_id"] != args["session_id"]:
                 raise ValueError
-            mem.update(closed=True, health="closed")
+            if obj["session_id"] == d.get("selected_close", {}).get("session_id"):
+                closures.check(ctx, d, confirm=True)
+            elif obj["session_id"] == mem.get("id"):
+                mem.update(closed=True, health="closed")
     except ERRORS:
         # Revoke failed calls, but allow another lookup of a mismatched
         # receipt under an intact grant. Never discard a pending write.
         if tool == "memory_projects" or (ctx.requires_mode and (
                 obj is None or tool != "memory_get" or not isinstance(obj.get("memory"), dict))):
             reset_access(mem)
+        if tool == "memory_session_end" and d.get("selected_close"):
+            return "Previous session closure unconfirmed. Check status before retrying."
         mem["health"] = "unverified"
         require_readback(d)
         if ctx.requires_mode and tool == "memory_projects" and obj is not None:

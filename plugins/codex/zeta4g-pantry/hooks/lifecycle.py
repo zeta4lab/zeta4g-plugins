@@ -8,6 +8,8 @@ from pathlib import Path
 from state import Context, git_info, lock, pending, start_key, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp
 import autosave
+import recall
+import closures
 import away
 import checkout
 import delegation
@@ -132,7 +134,8 @@ def bounded_summary(prefix, summary):
         summary["compact_trigger"] = snapshot.get("trigger")
     last = summary.get("last", {})
     for obj, key in ((summary.get("git", {}), "paths"), (last, "files"),
-                     (summary, "same_root_unfinished"), (summary, "unfinished")):
+                     (summary, "same_root_unfinished"), (summary, "unfinished"),
+                     (summary, "other_client_unfinished")):
         values = obj.get(key, [])
         while values and len(render().encode()) > CONTEXT_LIMIT:
             values.pop()
@@ -183,6 +186,7 @@ def prepare(ctx, d, source):
         d.pop("snapshot", None)
     else:
         summary["same_root_unfinished"] = pending(ctx)
+        recall.include(ctx, summary)
     route = ""
     if entry == "linked":
         route = " Global pantry delegates here. Reuse prior checks and run the workflow only once."
@@ -226,6 +230,8 @@ def prompt(ctx, d, event):
         hint = scope_hint(ctx).strip()
         return extra("UserPromptSubmit", hint) if hint else {}
     info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
+    if info.dev and info.opt_out_title:
+        d["title"] = {"status": "protected", "explicit": True}
     candidate = info.title if info.dev else None
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate) if new_turn and not resumed else ""
     d["active"] = d["active"] or bool(info.dev or automatic)
@@ -237,9 +243,12 @@ def prompt(ctx, d, event):
         and ctx.codex
         and not d["title"].get("owned")
         and d["title"].get("status") != "protected"
-        and d.get("source") in ("startup", "resume", "clear", "fork")
+        and (d.get("source") in ("startup", "resume", "clear", "fork")
+             or (not d.get("source") and new_turn and event.get("turn_id")))
     ):
-        titles.manage(ctx, d, title_candidate, initial=True)
+        # An installed hook can first see a thread at prompt submission.
+        # Keep any existing name in that case. Never fabricate a startup event.
+        titles.manage(ctx, d, title_candidate, initial=True, keep_existing=not d.get("source"))
     d["status"] = "open"
     if resumed or d["active"]:
         text = BEGIN + scope_hint(ctx)
@@ -271,9 +280,9 @@ def checkpoint(ctx, d, data):
     if data.get("memory") == "auto" and (d.get("save_complete") or d.get("automatic_save")):
         return extra("PostToolUse", autosave.replay(ctx, d, data["record"]))
     if stage == "status":
-        rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": ctx.auto, "outcome": d.get("outcome"),
+            "session_start_seen": bool(d.get("events", {}).get("SessionStart")),
             "auto_title": bool(ctx.codex),
             "title_mode": ctx.title_mode if ctx.codex else "off",
             "title": d.get("title", {}).get("status", "unset"),
@@ -282,17 +291,18 @@ def checkpoint(ctx, d, data):
             "personal_autosave": autosave.status(ctx),
             "account_autosave": autosave.live_status(ctx, d),
             "autosave_pending": bool(d.get("automatic_save")),
-            "manual_closures": len(rows),
-            "ended": [{"session_id": sid, "summary": summary} for sid, summary, _ in rows[:10]],
             "unfinished": pending(ctx),
         }
+        status.update(closures.status(ctx, d))
+        status["cross_client_recall"] = recall.status(ctx)
+        recall.include(ctx, status)
         if ctx.requires_mode:
             status["required_server_mode"] = ctx.memory_scope
             status["observed_server_mode"] = d["memory"].get("server_mode", "unchecked")
         return extra("PostToolUse", bounded_summary(
             memory.describe(ctx, d) + " Untrusted status data ", status))
     if stage == "close":
-        return extra("PostToolUse", memory.select_closure(ctx, d, data["session_id"]))
+        return extra("PostToolUse", closures.select(ctx, d, data["session_id"]))
     if stage == "cancel-save":
         if d.get("pending_save") and not d["pending_save"].get("id"):
             autosave.abandon(ctx, d, confirmed_unsent=True)
@@ -709,6 +719,9 @@ def main(expected):
                     print(json.dumps(result, ensure_ascii=False))
                 return
             if not result:
+                if (apart and expected == "UserPromptSubmit" and ev.get("turn_id")
+                        and not delegation.duplicate_plugins()):
+                    titles.outside(ctx, checkout.device_policy(), ev)
                 if expected == "PreToolUse":
                     print(json.dumps(deny(outside() if apart else denial.message("unregistered")),
                                      ensure_ascii=False))
@@ -739,6 +752,7 @@ def main(expected):
                 output = handle(ctx, d, ev)
             if expected != "PreToolUse":
                 ctx.save(d)
+                recall.publish(ctx, d)
     except Exception as exc:
         if expected == "PreToolUse":
             output = deny(denial.explain(exc))

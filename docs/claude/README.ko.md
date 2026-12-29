@@ -2,12 +2,14 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**버전 `0.4.1`** · Claude Code 2.1.357+, Git, Python 3.11 이상
+**버전 `0.5.0`** · Claude Code 2.1.357+, Git, Python 3.11 이상
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하고
 저장소를 기존 프로젝트에 연결하세요. 기본 프로필에서는 새 기기도 이 규칙을
 따릅니다. 별도 프로필은 아래에서 직접 등록하세요.
+
+[다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [자동 저장과 파일 경로](../personal-autosave.ko.md)
 
 ## 설치하기
 

@@ -14,6 +14,8 @@ from state import (AGENT, CODEX, ENV, HOME, ID, atomic, digest, lock, read_json,
                    start_key, subject_hash, trusted_executable, trusted_file)
 import account
 import artifacts
+import closures
+from closures import PUBLIC_SUMMARY
 import denial
 import revision
 from checkpoint import MEM_ID, SESSION, clean
@@ -58,13 +60,6 @@ TYPES = {
     "procedure",
     "task",
     "episode",
-}
-PUBLIC_SUMMARY = {
-    "complete": "Work complete.",
-    "blocked": "Work blocked.",
-    "interrupted": "Work interrupted.",
-    "idle": "Session ended.",
-    "pending": "Work pending.",
 }
 
 
@@ -287,76 +282,6 @@ def require_readback(d):
         d["checks"].pop("memory", None)
 
 
-def closure_records(record):
-    for row in record.get("close_queue", []):
-        yield row
-    if record.get("status") == "ended":
-        yield record
-
-
-def manual_closures(ctx, d):
-    """Only the same binding's explicit SessionEnd markers qualify."""
-    if ctx.auto or ctx.mode != "write":
-        return
-
-    def entries(record):
-        for row in closure_records(record):
-            m = row["memory"]
-            sid = m.get("id")
-            if sid and SESSION.fullmatch(sid) and not m.get("closed"):
-                yield sid, PUBLIC_SUMMARY.get(row.get("outcome"), PUBLIC_SUMMARY["pending"]), record["session"]
-
-    yield from entries(d)
-    for directory in ctx.bucket.iterdir():
-        if directory == ctx.directory or directory.is_symlink() or not ID.fullmatch(directory.name):
-            continue
-        try:
-            old = read_json(directory / "state.json")
-            if old.get("scope") == ctx.scope and old.get("session") == directory.name:
-                yield from entries(old)
-        except ERRORS:
-            continue
-
-
-def select_closure(ctx, d, sid):
-    d.pop("selected_close", None)
-    for target, summary, owner in manual_closures(ctx, d):
-        if sid == target and d.get("turn"):
-            d["selected_close"] = {"session_id": sid, "summary": summary, "owner": owner}
-            return f"Selected {target} for this turn. Use only the fixed summary: {summary}"
-    return "No matching ended manual session. Do not send a close request."
-
-
-def confirm_closure(ctx, d):
-    selected = d["selected_close"]
-
-    def update(record):
-        for row in closure_records(record):
-            if row["memory"].get("id") == selected["session_id"]:
-                if row is record:
-                    record["memory"].update(closed=True, health="closed")
-                else:
-                    record["close_queue"].remove(row)
-                return
-        raise ValueError
-
-    owner = selected["owner"]
-    if owner == ctx.sid:
-        update(d)
-    else:
-        if not ID.fullmatch(owner):
-            raise ValueError
-        directory = ctx.bucket / owner
-        with lock(directory):
-            path = directory / "state.json"
-            old = read_json(path)
-            if old.get("scope") != ctx.scope or old.get("session") != owner:
-                raise ValueError
-            update(old)
-            atomic(path, old)
-    d.pop("selected_close")
-
-
 def read_refusal(tool, args, shared=False):
     """Return a fixed reason key, or None for valid read arguments."""
     if set(args) - READ_ARGS[tool]:
@@ -546,8 +471,7 @@ def refusal(ctx, d, tool, args):
         fields = {"project", "agent", "session_id", "summary"}
         selected = d.get("selected_close")
         if selected and not ctx.auto:
-            return None if (args.get("session_id") == selected["session_id"]
-                            and args.get("summary") == selected["summary"] and set(args) == fields) else "close"
+            return None if set(args) == fields and closures.matches(ctx, d, args) else "close"
         if not mem.get("id") or args.get("session_id") != mem.get("id"):
             return "session"
         if args.get("summary") not in PUBLIC_SUMMARY.values():
@@ -735,7 +659,7 @@ def observe(ctx, d, tool, args, response):
             if obj["session_id"] != args["session_id"]:
                 raise ValueError
             if obj["session_id"] == d.get("selected_close", {}).get("session_id"):
-                confirm_closure(ctx, d)
+                closures.check(ctx, d, confirm=True)
             elif obj["session_id"] == mem.get("id"):
                 mem.update(closed=True, health="closed")
     except ERRORS:

@@ -4,6 +4,7 @@ The conversation names a registered personal project once. Hooks then treat
 its events as if they came from that checkout, with every usual check.
 """
 import os
+import re
 from pathlib import Path
 import time
 
@@ -42,6 +43,23 @@ def projects(policy):
 
 def names(policy):
     return ", ".join(sorted(name for name, roots in projects(policy).items() if len(roots) == 1))
+
+
+def named_title(policy, text):
+    """Identify one personal label from the first line without selecting a project."""
+    import prompts
+    info = prompts.classify(text)
+    if not info.title or info.opt_out_title:
+        return None
+    line = text.strip().splitlines()[0][:200]
+    named = [roots for project, roots in projects(policy).items()
+             if re.search(rf"(?<![\w.-]){re.escape(project)}(?![A-Za-z0-9_-]|\.[A-Za-z0-9])", line, re.I)]
+    if len(named) != 1 or len(named[0]) != 1:
+        return None
+    root = Path(named[0][0])
+    if not root.is_absolute() or root.resolve() != root or not root.is_dir():
+        return None
+    return root, policy["repositories"][str(root)], info.title
 
 
 def record(sid):

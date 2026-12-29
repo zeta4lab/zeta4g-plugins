@@ -12,6 +12,7 @@ import delegation
 import enrollment
 import memory
 import registrations
+import recall
 import revision
 from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
 
@@ -128,6 +129,7 @@ def doctor(args):
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), account_autosave=autosave.account_status(ctx),
+                  cross_client_recall=recall.status(ctx),
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   automatic_sessions=False, auto_title=ctx.auto_title,
                   title_mode=ctx.title_mode if ctx.auto_title else "off",
@@ -188,6 +190,7 @@ def main():
     revision.arguments(commands, configure_updates)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
+    recall.arguments(commands, binding, guard=delegation.check_installation)
     registrations.arguments(commands, check, binding, guard=delegation.check_installation,
                             configured=connection.configured)
     check.set_defaults(run=doctor)
