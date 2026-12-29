@@ -90,7 +90,7 @@ def atomic(path, data):
     atomic_bytes(path, raw)
 
 
-def atomic_bytes(path, raw, *, replace=True):
+def atomic_bytes(path, raw, *, replace=True, expected=None):
     if len(raw) > 65536:
         raise ValueError
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".zp-")
@@ -100,6 +100,12 @@ def atomic_bytes(path, raw, *, replace=True):
             out.flush()
             os.fsync(out.fileno())
         if replace:
+            if expected is not None:
+                # Check as late as possible, after the temporary file is durable.
+                current = path.lstat()
+                if (not os.path.samestat(current, expected) or current.st_ctime_ns != expected.st_ctime_ns
+                        or current.st_mtime_ns != expected.st_mtime_ns):
+                    raise FileExistsError
             os.replace(tmp, path)
         else:
             # An existing skill or recovery copy must never be clobbered.

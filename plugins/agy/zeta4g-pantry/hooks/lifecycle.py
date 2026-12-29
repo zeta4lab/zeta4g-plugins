@@ -146,14 +146,13 @@ def invocation(ctx, d, ev):
     if not ready:
         details = memory.CONNECTION_CHANGED
     info = prompts.classify(prompt, continuing=bool(previous["last"].get("goal")))
-    if info.dev and info.opt_out_title:
+    if info.opt_out_title:
         d["title"] = {"status": "protected", "explicit": True}
+    elif first:
+        titles.initial(ctx, d, info.title, ev)
     extra = ""
-    if (first and ctx.auto_title and info.title and not info.opt_out_title
-            and titles.installed() and titles.endpoint() and not d["title"].get("owned")):
-        titles.manage(ctx, d, info.title, initial=True)
     if (ctx.auto_title and d.get("title", {}).get("status") not in ("managed", "protected")
-            and not info.opt_out_title and info.tier in ("lookup", "analysis")):
+            and info.tier in ("lookup", "analysis")):
         suggested = info.title or ("질문 확인" if info.lang == "ko" else "Question Check")
         extra += (f" Question or analysis turn (no begin or finish needed unless editing files): "
                   f"set the conversation title once in the user's language via stage=title "

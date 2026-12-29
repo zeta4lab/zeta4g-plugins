@@ -2,12 +2,28 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.5.0`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Version `0.5.1`** · Antigravity CLI (`agy`) 1.6.5, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)
+
+## Install the release
+
+Download `zeta4g-pantry-agy-0.5.1.zip` and `SHA256SUMS` from the
+[0.5.1 release](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.5.1)
+into a new directory. In that directory, verify the archive and install the
+extracted folder. Existing checkout settings stay in place.
+
+```sh
+umask 022
+shasum -a 256 -c SHA256SUMS &&
+  unzip -q zeta4g-pantry-agy-0.5.1.zip &&
+  agy plugin validate zeta4g-pantry --strict &&
+  agy plugin install zeta4g-pantry &&
+  agy plugin list
+```
 
 ## Install from this checkout
 
@@ -37,18 +53,32 @@ python3 -I -B "$PANTRY/hooks/manage.py" setup --project alpha --label Example --
 python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
-Repeat with `--apply` after review. Add `--auto-title` (or run
-`manage.py titles --auto --apply` on an existing checkout) to let `begin` and
-lightweight `stage="title"` set `[<label>] <title>` in the user's prompt
-language over the local loopback `ConversationService`, while `pivot` updates
-a Pantry-owned title and `begin` refines a lightweight `title`-stage title.
-Default `title_mode="replace"` claims an unowned host-generated title once,
-while explicit `stage="protect"` and any later user rename after Pantry owns
-the title stay protected (`--preserve` protects all pre-existing titles).
-Because `ConversationService` has no compare-and-swap, Pantry re-checks the
-current title right before updating to narrow the race window and fails closed
-to protected if a concurrent edit is observed. When you explicitly ask to
-rename a session to a Pantry title, `/zeta4g-handoff` can use `stage="rename"`.
+Repeat with `--apply` after review. Add `--auto-title` or run
+`manage.py titles --auto --apply` on an existing checkout. When the first
+prompt in a new conversation describes a recognizable task or question,
+Pantry sets `[<label>] <title>` in the prompt language before the model
+responds. This needs no extra command or tool call.
+For example, start a new conversation with `Check the release plan` and
+look for `[Example] Release Plan Check` in `/resume` if your label is `Example`.
+
+agy CLI 1.6.5 can omit the local title service details from the first hook.
+In that case, Pantry verifies the new conversation ID and artifact directory
+and stores the title under `~/.gemini/antigravity-cli/annotations/`. The
+interactive CLI can write a title first. Its files lack author information,
+so `replace` treats a new title-only file seen by the first hook within two
+seconds of conversation creation as host-generated. Use `--preserve` to keep
+even a manual title set in that interval. Pantry skips files with other
+metadata and resumed conversations. This operation never reads or modifies
+the transcript or conversation database.
+
+When the local `ConversationService` is available, `begin` can refine the
+first title and `pivot` updates a Pantry-owned title. The default `replace`
+mode can claim a host-generated title once. Use `--preserve` to keep all
+existing titles. Pantry respects `stage="protect"` and later user edits.
+The service has no compare-and-swap, so Pantry checks again just before
+updating and stops if it detects a concurrent edit. Only an explicit rename
+request permits `/zeta4g-handoff` to use `stage="rename"`.
+
 The policy is `~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay
 in `agy-sessions` beside it. A linked worktree follows its main checkout's
 registration. Use `--worktree-of` only to register different settings for it.
@@ -61,10 +91,9 @@ is read-only. Pantry accepts an HTTPS `/oauth/mcp` address or a private local
 entry in workspace `.agents`, `.agent`, `_agents` or `_agent` MCP files, or in
 plugin `mcp_config.json` files.
 
-If automatic titles are enabled, the first recognized prompt can name a
-conversation when the local title service is available. Outside Git, mention
-one registered personal project to fill an empty title. This leaves the
-project unselected and memory closed. An existing name is preserved.
+Outside Git, with automatic titles enabled, mention one registered personal
+project to fill an empty title. This leaves the project unselected and memory
+closed. An existing name is preserved.
 
 ## Use it
 

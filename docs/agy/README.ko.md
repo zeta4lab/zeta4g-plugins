@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**개발판 `0.5.0`** · Antigravity CLI(`agy`) 1.6.4, Git, POSIX 셸, Python 3.11 이상
+**버전 `0.5.1`** · Antigravity CLI(`agy`) 1.6.5, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -10,7 +10,22 @@
 
 [다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [자동 저장과 파일 경로](../personal-autosave.ko.md)
 
-## 설치하기
+## 공식 배포본 설치하기
+
+[0.5.1 릴리스](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.5.1)에서
+`zeta4g-pantry-agy-0.5.1.zip`과 `SHA256SUMS`를 새 폴더에 내려받으세요. 그 폴더에서
+파일을 검증한 뒤 압축을 풀어 설치합니다. 기존 작업 경로 설정은 유지됩니다.
+
+```sh
+umask 022
+shasum -a 256 -c SHA256SUMS &&
+  unzip -q zeta4g-pantry-agy-0.5.1.zip &&
+  agy plugin validate zeta4g-pantry --strict &&
+  agy plugin install zeta4g-pantry &&
+  agy plugin list
+```
+
+## 저장소에서 직접 설치하기
 
 이 CLI에는 문서로 공개된 사용자 마켓플레이스 등록 방법이 없어 폴더를 직접
 설치합니다. CLI가 원본의 파일 권한을 그대로 옮기므로 저장소를 받고 설치하기
@@ -39,15 +54,28 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
 확인한 뒤 `--apply`를 추가합니다. `--auto-title`을 붙이거나 기존 등록 경로에서
-`manage.py titles --auto --apply`를 실행하면 `begin`과 경량 `stage="title"`(질문·분석
-전용)이 로컬 루프백 `ConversationService`를 통해 사용자 언어로 `[<라벨>] <작업 제목>`을
-지정하고, `pivot`은 Pantry 소유 제목을 갱신합니다(`begin`은 경량 `title` 제목을
-다듬을 수 있음). 기본 `replace` 모드는 호스트가 먼저 붙인 미소유 제목을 1회 교체하며,
-명시적 `stage="protect"`나 Pantry 소유 이후 사용자가 직접 바꾼 제목은 보호됩니다
-(`--preserve`로 기존 제목 전체 보호 선택 가능). `ConversationService`에 원자적 CAS가
-없어 갱신 직전 재조회로 경쟁 구간(race)을 축소하고 동시 변경이 감지되면 `protected`로
-중단합니다. 사용자가 명시적으로 Pantry 제목 변경을 요청한 경우에만 `stage="rename"`을
-사용합니다. 정책은 `~/.config/zeta4g-pantry/agy-policy.json`, 진행 기록은 같은 폴더의
+`manage.py titles --auto --apply`를 실행하세요. 새 대화의 첫 요청에서 작업이나 질문을
+인식하면 응답 전에 `[<라벨>] <작업 제목>`을 사용자 언어로 지정합니다. 별도 명령이나
+모델의 도구 호출은 필요 없습니다.
+예를 들어 라벨이 `Example`인 프로젝트에서 `배포 계획 확인해 줘`로 새 대화를
+시작하면 `/resume` 목록에 `[Example] 배포 계획 확인`이 표시됩니다.
+
+agy CLI 1.6.5는 첫 훅에 로컬 제목 서비스 정보를 전달하지 않을 수 있습니다. 이때는
+새 대화의 ID와 작업 경로를 확인한 뒤 `~/.gemini/antigravity-cli/annotations/`에
+짧은 제목만 저장합니다. agy가 먼저 제목을 붙일 수도 있습니다. CLI 파일에는 작성자가
+표시되지 않아 기본 `replace` 모드에서는 대화 시작 후 2초 안에 첫 훅이 확인한 새
+제목 전용 파일을 자동 생성으로 간주합니다. 이 짧은 시간에 직접 지정한 제목까지
+보호하려면 `--preserve`를 사용하세요. 다른 정보가 든 파일과 재개한 대화는 건너뛰며
+대화 원문과 데이터베이스는 읽거나 수정하지 않습니다.
+
+로컬 `ConversationService`를 사용할 수 있으면 `begin`은 첫 제목을 다듬고 `pivot`은
+Pantry가 붙인 제목을 갱신합니다. 기본 `replace` 모드는 호스트가 붙인 제목을 한 번
+교체할 수 있습니다. `--preserve`는 기존 제목을 모두 보호합니다. `stage="protect"`로
+보호한 제목과 이후 사용자가 직접 바꾼 제목은 유지합니다. 갱신 직전에 제목을 다시
+확인해 동시 변경이 감지되면 중단합니다. `stage="rename"`은 사용자가 명시적으로
+제목 변경을 요청한 경우에만 사용합니다.
+
+정책은 `~/.config/zeta4g-pantry/agy-policy.json`, 진행 기록은 같은 폴더의
 `agy-sessions`에 저장합니다. 연결된 작업 트리는 주 저장소의 등록을 따릅니다. 설정을
 다르게 할 때만 `--worktree-of`로 등록하세요.
 
@@ -58,9 +86,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 `.agents`·`.agent`·`_agents`·`_agent` 또는 플러그인 `mcp_config.json`에 있는
 `my-zeta4g`는 거부합니다.
 
-자동 제목을 켜면 로컬 제목 서비스를 사용할 수 있을 때 첫 요청으로도 제목을
-지정합니다. Git 저장소 밖에서 등록한 개인 프로젝트 하나를 지목하면 빈 제목만
-채웁니다. 기존 제목을 유지하며 프로젝트를 선택하거나 메모리에 연결하지 않습니다.
+자동 제목을 켜고 Git 저장소 밖에서 등록한 개인 프로젝트 하나를 지목하면 빈 제목만
+채웁니다. 이때 프로젝트를 선택하거나 메모리에 연결하지 않습니다.
 
 ## 사용하기
 

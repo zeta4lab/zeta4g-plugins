@@ -1,7 +1,7 @@
 # Zeta4G Pantry for Antigravity CLI
 
-Development preview `0.5.0`. Requires Git, Python 3.11+, a POSIX shell
-and Antigravity CLI. Tested with `agy` 1.6.4 on Linux and macOS.
+Version `0.5.1`. Requires Git, Python 3.11+, a POSIX shell and Antigravity CLI.
+The first-prompt title checks use `agy` 1.6.5.
 
 Install this folder with `agy plugin install`. Review the four hook events in
 `/hooks`. In the desired Git checkout ask `/zeta4g-setup` for a preview. Setup
@@ -19,13 +19,20 @@ explicit personal or shared policy. Each prompt requires a fresh account mode
 and project grant. A denied call names its cause and next step. Review the
 project, audience and exact content before approving a save.
 
-Optional automatic conversation titles (`--auto-title` or `manage.py titles --auto`)
-set `[<label>] <title>` in the user's language on root conversations via the
-local loopback `ConversationService`. Default `replace` mode claims an unowned
-host-generated title once while protecting explicit `protect` choices and user
-edits made after Pantry owns the title (`--preserve` protects all pre-existing
-titles). Lightweight `title` handles questions and analysis turns without
-starting development checks, and explicit user-requested renames use `rename`.
+Enable `--auto-title` or run `manage.py titles --auto --apply` to set
+`[<label>] <title>` in the user's language when a new conversation starts
+with a recognizable request. No extra command or tool call is needed.
+When agy CLI omits the local service details, the first hook can store a
+title in `~/.gemini/antigravity-cli/annotations/` for the verified new
+conversation. The CLI records no author. In `replace` mode, a title-only
+file created and seen within the first two seconds is presumed to be
+host-generated. Use `--preserve` to protect even a title set during startup.
+Pantry skips other metadata and never edits a transcript.
+With the local `ConversationService`, default `replace` mode can claim a
+host-generated title once. Pantry respects explicit `protect` choices and
+user edits after Pantry owns the title. Use `--preserve` to keep all existing
+titles. Only explicit user requests permit `rename`.
+
 Verified personal autosave is enabled by default for registered personal write
 checkouts (opt out with `manage.py autosave --disable --apply`), while shared
 and read-only checkouts stay manual. Account-wide repository registration and

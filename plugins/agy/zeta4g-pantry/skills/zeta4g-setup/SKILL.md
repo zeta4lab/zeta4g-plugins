@@ -21,9 +21,13 @@ user wants different settings there.
 python3 -I -B "HELPER" setup --project alpha --label Example --device agy-workstation --memory-scope local
 ```
 
-Add `--auto-title` to let `begin` and lightweight `stage="title"` set
-`[<label>] <title>` in the user's language over the local loopback
-`ConversationService`. By default (`replace` title mode) Pantry claims an
+Add `--auto-title` to set `[<label>] <title>` in the user's language on a
+recognizable first request without another command. When the CLI omits
+the local service details, the hook can store a title for a verified new
+conversation. In `replace` mode it treats a title-only file created and seen
+within the first two seconds as host-generated. Use `--preserve` to protect
+even manual titles set during startup.
+With the local `ConversationService`, default `replace` mode can claim an
 unowned host-generated title once while still protecting explicit
 `stage="protect"` choices and any later user edits after Pantry owns the title.
 Add `--preserve` to keep any pre-existing non-Pantry title untouched.

@@ -179,21 +179,23 @@ write `title` in the user's prompt language. First
 protect a user-set title with `{"stage":"protect"}` when the user wants to keep
 an existing conversation title. Still supply a short, safe task title (1–54
 characters including Korean or English letters; use only letters, digits,
-spaces and `+#_.()·-`). When the checkout enables `--auto-title`, `begin` and
-lightweight `stage="title"` set `[<label>] <title>` over the local loopback
-`ConversationService` (in the default `replace` title mode this replaces an
-unowned host-generated title once; in `preserve` mode any pre-existing title
-stays protected). Any explicit `protect` or later user edit after Pantry owns
-the title stays protected (Pantry re-checks right before updating to narrow the
-race window when the host API has no compare-and-swap). `pivot` updates only a
-Pantry-owned title, and `begin` refines a lightweight `title`-stage title.
+spaces and `+#_.()·-`). With `--auto-title`, the first hook can set
+`[<label>] <title>` before the model responds. No separate title step is
+needed. When agy omits the local service details, the hook can store a title
+for a verified new CLI conversation. In `replace` mode it treats a title-only
+file created and seen within the first two seconds as host-generated.
+Never edit these files yourself. With the local `ConversationService`, `replace` mode
+can claim a host-generated title once. In `preserve` mode any existing title
+stays protected. Pantry respects explicit `protect` and later user edits.
+`pivot` updates a Pantry-owned title and `begin` can refine the first title.
 Limit `goal` to 220 characters and `plan` to 250. Use `pivot` when the main
 objective changes. For work on the same goal, send `progress` with a `progress`
 summary. Omit `title` on every stage except `begin`, `pivot`, `rename` and `title`.
 
-For a substantive question, look-up or analysis turn where no files are edited
-and automatic titles are enabled, send `{"stage":"title","title":"..."}` once
-in the user's language without starting a development `begin`/`finish` loop.
+For a question, lookup or analysis with no file edits, send
+`{"stage":"title","title":"..."}` once in the user's language only if the
+current Pantry hook explicitly asks for `stage=title`. Skip `begin` and
+`finish` for these turns.
 
 Only when the user explicitly asks to set or change the current conversation's
 title to a Pantry title, send `{"stage":"rename","title":"..."}` with a short,
