@@ -38,18 +38,18 @@ def context(name, message):
     return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": message}}
 
 
-def check_runtime(p, base, automatic):
+def check_runtime(p, base, automatic, cwd=None):
     require(delegation.status() in (("linked", "absent") if automatic else ("linked",))
             and delegation.compatible_handoff())
-    delegation.check_runtime(p, base, automatic)
+    delegation.check_runtime(p, base, automatic, cwd=cwd)
 
 
 def prepare_workspace(ctx, policy, base):
     root, gitdir = repository(ctx.cwd)
     require(root == ctx.repo)
     connection = memory.repository_connection(root, True)
-    start, proposed = workspaces.start(root, gitdir, policy, connection)
-    check_runtime(checkout.profile(proposed), base, True)
+    start, proposed = workspaces.start(root, gitdir, policy, connection, cwd=ctx.cwd)
+    check_runtime(checkout.profile(proposed), base, True, cwd=ctx.cwd)
     return start
 
 
@@ -58,8 +58,8 @@ def block(path, row):
     atomic(path, dict(phase="blocked", recent=row["recent"]))
 
 
-def identify(row, root, gitdir, effective):
-    proof, _, _ = github.verify(root, gitdir, effective)
+def identify(row, root, gitdir, effective, cwd=None):
+    proof, _, _ = github.verify(root, gitdir, effective, cwd=cwd)
     row.update(**proof, phase="ready")
     fields = "repository=" + row["repository"]
     if row.get("automatic"):
@@ -71,7 +71,7 @@ def identify(row, root, gitdir, effective):
             "checkpoint call. If missing or rejected, keep work local. Do not repeat discovery.")
 
 
-def resolve(path, row, info, ev, name, op, root, gitdir, policy):
+def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
     tool = ev["tool_name"]
     first = op == workspaces.TOOL
     ready, sent = workspaces.PENDING if first else ("ready", "sent")
@@ -106,9 +106,9 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy):
     data = memory.result(ev["tool_response"])
     if first:
         try:
-            effective = workspaces.accept(root, gitdir, policy, row, data)
-            check_runtime(checkout.profile(effective), Path(row["base"]), True)
-            notice = identify(row, root, gitdir, effective)
+            effective = workspaces.accept(root, gitdir, policy, row, data, cwd=cwd)
+            check_runtime(checkout.profile(effective), Path(row["base"]), True, cwd=cwd)
+            notice = identify(row, root, gitdir, effective, cwd=cwd)
             require(checkout.device_policy() == policy
                     and memory.repository_connection(root, True) == row["connection"])
         except (subprocess.SubprocessError, SystemExit, *memory.ERRORS):
@@ -128,16 +128,52 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy):
     return None
 
 
+def title_settings(policy):
+    clis = {e["title_cli"] for e in policy["repositories"].values()
+            if isinstance(e.get("title_cli"), str) and e["title_cli"]}
+    if len(clis) != 1:
+        return None
+    modes = {e.get("title_mode", "replace") for e in policy["repositories"].values()
+             if isinstance(e.get("title_cli"), str) and e["title_cli"]}
+    return next(iter(clis)), (next(iter(modes)) if len(modes) == 1 else "replace")
+
+
 def entry(root, policy, p, info, row):
     value = dict(label=row["project"], project=row["project"], device=p["device"],
                  mode="write", memory_scope="personal")
     if PRIMARY:
         value.update(url=p["connection"]["url"], automatic_sessions=False)
+        configured = title_settings(policy)
+        if configured:
+            value["title_cli"], value["title_mode"] = configured
     else:
-        value.update(connection=p["connection"], auto_title=False)
+        value.update(connection=p["connection"], auto_title=True, title_mode="replace")
     if root != info["primary"]:
         value["worktree_of"] = str(info["primary"])
     return root, value, row["binding"], policy
+
+
+def prompt_title(ev, continuing):
+    text = ev.get("prompt")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    info = prompts.classify(text, continuing=bool(continuing))
+    if info.opt_out_memory or info.opt_out_title or not info.dev:
+        return None
+    return info.title
+
+
+def attach_title(reply, ev, previous, candidate):
+    if PRIMARY or not candidate or previous.get("titled"):
+        return reply
+    project = previous.get("project") if previous.get("phase") == "active" else None
+    if not project or not NAME.fullmatch(project):
+        return reply
+    existing = ev.get("session_title")
+    if existing and existing.startswith(f"[{project}] "):
+        return reply
+    reply["hookSpecificOutput"]["sessionTitle"] = f"[{project}] {candidate}"
+    return reply
 
 
 def route(ctx, ev, base):
@@ -152,7 +188,11 @@ def route(ctx, ev, base):
         if (not workspaces.eligible(policy) or not root.is_relative_to(HOME)
                 or POLICY.is_relative_to(root) or POLICY.parent != HOME / ".config/zeta4g-pantry"):
             return None
-    elif not any(root.is_relative_to(path) for path in checkout.profile(policy)["roots"]):
+    elif not any(
+        candidate.is_relative_to(path)
+        for path in checkout.profile(policy)["roots"]
+        for candidate in (root, ctx.primary) if candidate
+    ):
         return None
     require(not base.is_relative_to(root) and base.is_absolute() and base.resolve() == base)
     path = checkout.record_path(root, sid)
@@ -191,29 +231,40 @@ def route(ctx, ev, base):
             if key is None:
                 return {}
             row.update(prompt=key)
+            candidate = prompt_title(ev, previous.get("phase") == "active")
+            if candidate:
+                row["title"] = candidate
+            if previous.get("titled"):
+                row["titled"] = True
         elif not os.path.lexists(path) or read_json(path).get("phase") == "blocked":
             return None
         try:
             if name == "UserPromptSubmit" and automatic:
                 row.update(start or prepare_workspace(ctx, policy, base))
                 require(checkout.device_policy() == policy)
+                reply = attach_title(context(name, workspaces.NOTICE), ev, previous, row.get("title"))
+                if "sessionTitle" in reply["hookSpecificOutput"]:
+                    row["titled"] = True
                 atomic(path, row)
-                return context(name, workspaces.NOTICE)
+                return reply
             root2, gitdir = repository(ctx.cwd)
             require(root2 == root)
             connection = memory.repository_connection(root, automatic)
             if name == "UserPromptSubmit":
                 p = checkout.profile(policy)
                 require(p["connection"] == connection)
-                check_runtime(p, base, False)
-                notice = identify(row, root, gitdir, policy)
+                check_runtime(p, base, False, cwd=ctx.cwd)
+                notice = identify(row, root, gitdir, policy, cwd=ctx.cwd)
                 require(checkout.device_policy() == policy)
+                reply = attach_title(context(name, notice), ev, previous, row.get("title"))
+                if "sessionTitle" in reply["hookSpecificOutput"]:
+                    row["titled"] = True
                 atomic(path, row)
-                return context(name, notice)
-            row, info, effective = checkout.observed(root, gitdir, policy, sid)
+                return reply
+            row, info, effective = checkout.observed(root, gitdir, policy, sid, cwd=ctx.cwd)
             p = checkout.profile(effective)
             require(row["base"] == str(base) and p["connection"] == connection)
-            check_runtime(p, base, automatic)
+            check_runtime(p, base, automatic, cwd=ctx.cwd)
             activation = False
             if name in EVENTS and ev.get("tool_name", "").startswith(NATIVE):
                 if not turn or row["turn"] != turn:
@@ -225,7 +276,7 @@ def route(ctx, ev, base):
                 op = ev["tool_name"][len(NATIVE[0]):]
                 if op in (LOOKUP, workspaces.TOOL):
                     try:
-                        output = resolve(path, row, info, ev, name, op, root, gitdir, policy)
+                        output = resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=ctx.cwd)
                     except memory.ERRORS:
                         raise Refused("lookup") from None
                     if output is not None:

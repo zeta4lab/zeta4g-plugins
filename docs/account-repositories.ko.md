@@ -86,7 +86,9 @@ python3 -I -B "$PANTRY/hooks/manage.py" repository --project alpha --verify-curr
    확인하기 전이라도 후보 소유자와 저장소 이름을 GitHub에 보냅니다.
    `github.com`의 HTTPS 또는 SSH `origin` 한 개와 기본 브랜치의 최근
    커밋 100개 중 하나가 포함된 로컬 HEAD 이력 4,096개를 확인합니다.
-   연결된 작업 트리와 원본 경로 모두 조건을 충족해야 합니다.
+   연결된 작업 트리와 원본 경로 모두 조건을 충족해야 합니다(검증된 호스트 관리
+   링크 워크트리 `<원본>/.claude/worktrees/<이름>` 및 `~/.codex/worktrees/<id>/<이름>`은
+   제외 규칙을 유지하면서 원본 경로의 개인 폴더 규칙을 따릅니다).
 3. `scope=discovery`에서 훅이 제시한 저장소와 폴더 규칙의 식별값으로
    `pantry_repository`를 한 번 조회합니다. 현재 요청에 대응하는 응답만
    적용합니다. 이후 매번 `repository_binding`을 포함하고 `memory_projects`로

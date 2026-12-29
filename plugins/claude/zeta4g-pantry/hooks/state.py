@@ -282,11 +282,13 @@ def eligible(repo, git_dir, entry):
 class Binding:
     """Validate the same checkout and policy for read-only diagnostics and hooks."""
     def __init__(self, cwd, policy):
+        # Claude Code can launch hooks from the original project directory even
+        # when the session runs in a linked worktree or subdirectory.
         self.cwd = Path(cwd)
         if (
             not self.cwd.is_absolute()
             or self.cwd.resolve(strict=True) != self.cwd
-            or self.cwd != Path.cwd()
+            or not self.cwd.is_dir()
         ):
             raise PermissionError
         self.repo, git_dir = repository(self.cwd)

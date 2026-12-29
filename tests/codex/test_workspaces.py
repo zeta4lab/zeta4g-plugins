@@ -428,3 +428,93 @@ class AccountWorkspaces(unittest.TestCase):
             data = json.loads(reg.read_bytes())
             self.assertEqual(data.get("phase"), "blocked")
             self.assertEqual(set(data), {"phase", "recent"})
+
+    def test_worktree_and_subdirectory_exclusions_honor_session_cwd_over_hook_cwd(self):
+        x, c = automatic(self)
+        protected = selector("~/personal/app/private", "exclude")
+        root = x.lab.repo
+        linked = x.lab.home / "trees/linked"
+        git(x.lab, "worktree", "add", "--detach", str(linked))
+        both = [selector("~/trees example"), selector()]
+        for client in (x, c):
+            lab = client.lab
+            # Excluded subdirectory under main checkout or linked worktree must stay blocked even when hook runs in root.
+            for base in (root, linked):
+                blocked_dir = base / "private/src"
+                blocked_dir.mkdir(parents=True, exist_ok=True)
+                if client.x:
+                    lab.turn = str(uuid.uuid4())
+                else:
+                    lab.prompt = str(uuid.uuid4())
+                prompt = lab.event("UserPromptSubmit", prompt="Fix the memory bug", cwd=blocked_dir, process_cwd=root)
+                self.assertIn("pantry_workspaces once with no arguments", str(prompt))
+                meta = client.metadata()
+                lab.event("PreToolUse", cwd=blocked_dir, process_cwd=root, **meta)
+                notice = lab.event("PostToolUse", cwd=blocked_dir, process_cwd=root, **meta,
+                                   tool_response={"structuredContent": client.policy(rules=both, excluded=[protected])})
+                self.assertNotIn("pantry_repository", str(notice))
+            # Allowed subdirectory under linked worktree completes discovery even when hook process runs in main checkout.
+            ok_dir = linked / "allowed/src"
+            ok_dir.mkdir(parents=True, exist_ok=True)
+            if client.x:
+                lab.turn = str(uuid.uuid4())
+            else:
+                lab.prompt = str(uuid.uuid4())
+            prompt = lab.event("UserPromptSubmit", prompt="Fix the search bug", cwd=ok_dir, process_cwd=root)
+            self.assertIn("pantry_workspaces once with no arguments", str(prompt))
+            meta = client.metadata()
+            lab.event("PreToolUse", cwd=ok_dir, process_cwd=root, **meta)
+            notice = lab.event("PostToolUse", cwd=ok_dir, process_cwd=root, **meta,
+                               tool_response={"structuredContent": client.policy(rules=both, excluded=[protected])})
+            key = selector("~/trees example")
+            self.assertIn("workspace=" + key, str(notice))
+            lookup = client.lookup(tool_input=dict(repository=KEY, workspace=key))
+            lab.event("PreToolUse", cwd=ok_dir, process_cwd=root, **lookup)
+            active = lab.event("PostToolUse", cwd=ok_dir, process_cwd=root, **lookup,
+                               tool_response={"structuredContent": client.response(workspace=key)})
+            self.assertIn("Check account autosave", str(active))
+            # Subsequent memory_projects call with repository_binding also works with mismatched process_cwd.
+            check = client.envelope("projects", {})
+            pre = lab.event("PreToolUse", cwd=ok_dir, process_cwd=root, **check)
+            self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
+        self.assertEqual((root.parents[1] / "github-log").read_text().splitlines(), ["lookup", "lookup"])
+
+    def test_host_managed_worktrees_and_account_auto_title(self):
+        x, c = automatic(self)
+        root = x.lab.repo
+        claude_wt = root / ".claude/worktrees/feat"
+        codex_wt = x.lab.home / ".codex/worktrees/wt-1/app"
+        git(x.lab, "worktree", "add", "--detach", str(claude_wt))
+        git(x.lab, "worktree", "add", "--detach", str(codex_wt))
+        # Copied .git file in a host-managed worktree path must still be rejected.
+        fake_wt = root / ".claude/worktrees/fake"
+        fake_wt.mkdir(parents=True)
+        (fake_wt / ".git").write_bytes((claude_wt / ".git").read_bytes())
+        self.assertNotIn("pantry_workspaces", str(c.lab.event(
+            "UserPromptSubmit", prompt="Fix the bug", cwd=fake_wt, process_cwd=root)))
+        for client, wt in ((x, codex_wt), (c, claude_wt)):
+            lab = client.lab
+            prompt = lab.event("UserPromptSubmit", prompt="Fix the memory bug", cwd=wt, process_cwd=root)
+            self.assertIn("pantry_workspaces once with no arguments", str(prompt))
+            meta = client.metadata()
+            lab.event("PreToolUse", cwd=wt, process_cwd=root, **meta)
+            notice = lab.event("PostToolUse", cwd=wt, process_cwd=root, **meta,
+                               tool_response={"structuredContent": client.policy()})
+            self.assertIn("workspace=" + selector(), str(notice))
+            lookup = client.lookup(tool_input=dict(repository=KEY, workspace=selector()))
+            lab.event("PreToolUse", cwd=wt, process_cwd=root, **lookup)
+            active = lab.event("PostToolUse", cwd=wt, process_cwd=root, **lookup,
+                               tool_response={"structuredContent": client.response(workspace=selector())})
+            self.assertIn("Check account autosave", str(active))
+            check = client.envelope("projects", {})
+            pre = lab.event("PreToolUse", cwd=wt, process_cwd=root, **check)
+            self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
+        # Turn 2 in Claude account-discovered worktree sets sessionTitle once the project is verified.
+        c.lab.prompt = str(uuid.uuid4())
+        turn2 = c.lab.event("UserPromptSubmit", prompt="메모리 버그 수정해 줘", cwd=claude_wt, process_cwd=root)
+        self.assertEqual(turn2["hookSpecificOutput"].get("sessionTitle"), "[alpha] 메모리 오류 수정")
+        # Turn 3 must not overwrite an already-titled session.
+        c.lab.prompt = str(uuid.uuid4())
+        turn3 = c.lab.event("UserPromptSubmit", prompt="테스트 수정해 줘", cwd=claude_wt, process_cwd=root,
+                            session_title="User renamed")
+        self.assertNotIn("sessionTitle", turn3["hookSpecificOutput"])

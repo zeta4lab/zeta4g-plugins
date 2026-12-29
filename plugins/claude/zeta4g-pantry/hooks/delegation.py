@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import stat
 
-from state import CLAUDE, atomic_bytes, digest, lock, repository, trusted_file
+from state import CLAUDE, atomic_bytes, digest, eligible, lock, repository, trusted_file
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "zeta4g-pantry"
@@ -31,12 +31,23 @@ def read_project_settings(path, limit=1024 * 1024):
     return path.read_bytes().decode("utf-8")
 
 
-def active_plugins():
+def checkout_roots(cwd=None):
+    current = Path(cwd) if cwd is not None else Path.cwd()
+    root, gitdir = repository(current)
+    if not root:
+        return []
+    from checkout import primary_of
+    primary = primary_of(root, gitdir)
+    if primary and primary != root and eligible(root, gitdir, {"worktree_of": str(primary)}):
+        return [primary, root]
+    return [root]
+
+
+def active_plugins(cwd=None):
     """Inspect settings. A cache directory by itself does not enable a plugin."""
     result = set()
-    root, _ = repository(Path.cwd())
     paths = [(CLAUDE / "settings.json", True)]
-    if root:
+    for root in checkout_roots(cwd):
         paths.extend(((root / ".claude/settings.json", False), (root / ".claude/settings.local.json", False)))
     for path, strict in paths:
         if not os.path.lexists(path):
@@ -59,9 +70,9 @@ def active_plugins():
     return result
 
 
-def duplicate_plugins():
+def duplicate_plugins(cwd=None):
     try:
-        enabled = active_plugins()
+        enabled = active_plugins(cwd)
     except (OSError, ValueError, AttributeError, TypeError):
         # Keep existing offline/local checkpoint behavior on config errors.
         return False
@@ -119,34 +130,34 @@ def status():
         return "unsafe"
 
 
-def check_installation(installation=ROOT):
+def check_installation(installation=ROOT, cwd=None):
     """A checkout or --plugin-dir must never install a personal skill."""
-    repo, _ = repository(Path.cwd())
+    roots = checkout_roots(cwd)
     version = json.loads(read(installation / ".claude-plugin/plugin.json"))["version"]
     if (installation.name != version or installation.parent.name != NAME
             or installation.parents[2] != CLAUDE / "plugins/cache"
-            or (repo and any(p.is_relative_to(repo) for p in (ROOT, installation, DIRECTORY)))):
+            or any(p.is_relative_to(repo) for repo in roots for p in (ROOT, installation, DIRECTORY))):
         raise SystemExit("Use the installed user plugin outside project control.")
     plugin = NAME + "@" + installation.parents[1].name
     settings = json.loads(read(CLAUDE / "settings.json", 1024 * 1024))
     records = json.loads(read(CLAUDE / "plugins/installed_plugins.json", 4 * 1024 * 1024))
     rows = records["plugins"].get(plugin, [])
-    if (active_plugins() != {plugin} or settings["enabledPlugins"].get(plugin) is not True
+    if (active_plugins(cwd) != {plugin} or settings["enabledPlugins"].get(plugin) is not True
             or len(rows) != 1 or rows[0].get("scope") != "user"
             or rows[0].get("installPath") != str(installation) or rows[0].get("version") != version):
         raise SystemExit("Enable exactly one user installation of Pantry first.")
 
 
-def check_runtime(profile, base, automatic=False):
+def check_runtime(profile, base, automatic=False, cwd=None):
     """A directory marketplace can execute its source even after a user install."""
     if (base.parent != CLAUDE / "plugins/data" or not base.name.startswith(NAME + "-")
             or any(ROOT.is_relative_to(path) for path in profile["roots"])):
         raise PermissionError
     if ROOT.is_relative_to(CLAUDE / "plugins/cache"):
-        check_installation()
+        check_installation(cwd=cwd)
         return
     markets = json.loads(read(CLAUDE / "plugins/known_marketplaces.json", 4 * 1024 * 1024))
-    plugin, = active_plugins()
+    plugin, = active_plugins(cwd)
     market = plugin.partition("@")[2]
     if not re.fullmatch("[A-Za-z0-9_-]{1,80}", market):
         raise PermissionError
@@ -159,7 +170,7 @@ def check_runtime(profile, base, automatic=False):
     if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+[-.a-z0-9]*", version):
         raise PermissionError
     installed = CLAUDE / "plugins/cache" / market / NAME / version
-    check_installation(installed)
+    check_installation(installed, cwd=cwd)
     # A stale directory, partial update or extra executable must not participate.
     def names(root):
         return {p.name for p in (root / "hooks").iterdir()}

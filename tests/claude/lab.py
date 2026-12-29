@@ -73,7 +73,7 @@ class Lab:
     def oauth(self, url=URL, **options):
         write_json(self.home / ".claude.json", {"mcpServers": {SERVER: dict(type="http", url=url, **options)}})
 
-    def event(self, name, *, cwd=None, **fields):
+    def event(self, name, *, cwd=None, process_cwd=None, **fields):
         cwd = cwd or self.repo
         hooks = json.loads((self.plugin / "hooks/hooks.json").read_text())["hooks"]
         spec, = hooks[name][0]["hooks"]
@@ -83,7 +83,7 @@ class Lab:
         event.update(fields)
         env = dict(self.env, CLAUDE_CODE_SESSION_ID=self.sid, CLAUDE_PLUGIN_ROOT=str(self.plugin),
                    CLAUDE_PLUGIN_DATA=str(self.data))
-        result = self.run("/bin/sh", "-c", spec["command"], env=env, cwd=cwd,
+        result = self.run("/bin/sh", "-c", spec["command"], env=env, cwd=process_cwd or cwd,
                           data=json.dumps(event), timeout=spec["timeout"])
         return json.loads(result or "{}")
 

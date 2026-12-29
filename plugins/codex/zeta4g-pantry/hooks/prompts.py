@@ -60,7 +60,7 @@ TOPICS = (
 PLAN = r"계획|로드맵|\bplans?\b|\broadmap\b"
 
 DEV_FRAMING = re.compile(
-    r"(?:해|해주세요|해줘|바랍니다|진행|하라|한다|하자|합니다|하세요|줘|부탁|만들|고쳐|바꿔|바꾸|적용|배포|갱신|싶어|했으면|해주|넣어|올려|켜줘|꺼줘)"
+    r"(?:해|해주세요|해줘|바랍니다|진행|하라|한다|하자|합니다|하세요|줘|부탁|만들|고쳐|바꿔|바꾸|적용|배포|갱신|싶어|했으면|해주|넣어|올려|켜줘|꺼줘|돌려|실행)"
     r"|(?:^\s*(?:please\s+|let['’]?s\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|i\s+(?:want|would\s+like)\s+to\s+|we\s+(?:should|need\s+to)\s+)?|\b(?:and|then|also|please)\s+)"
     r"(?:add|fix|repair|resolve|review|audit|refactor|implement|build|develop|create|test|verify|validate|migrate|update|change|modify|patch|apply|replace|remove|delete|debug|improve|optimi[sz]e|enhance|expand|extend|deploy|release|publish|ship|set\s*up|configure)\b"
     r"|(?:구축|검증|점검|수정|변경|리뷰|전환|구현|개발|개선|리팩터링|분석|추가|확장|배포|적용|갱신)\s*$",
@@ -190,7 +190,8 @@ def opt_out_title(text):
     if not isinstance(text, str):
         return False
     head = " ".join(text[:480].split())
-    return bool(OPT_OUT_TITLE.search(head))
+    tail = " ".join(text[-480:].split()) if len(text) > 480 else ""
+    return bool(OPT_OUT_TITLE.search(head) or (tail and OPT_OUT_TITLE.search(tail)))
 
 
 def issue_number(line):
@@ -256,10 +257,11 @@ def _chat(lang="en", no_mem=False, no_save=False, no_title=False):
     )
 
 
-def classify(text, continuing=False):
+def classify(text, continuing=False, _tail=True):
     """Classify a prompt into chat, lookup, analysis or dev with a safe bilingual title."""
     if not isinstance(text, str) or not text.strip():
         return _chat()
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     prefix = text[:480].strip()
     head = " ".join(prefix.split())
     first_line = " ".join(prefix.splitlines()[0][:200].split())
@@ -272,15 +274,15 @@ def classify(text, continuing=False):
         return _chat(lang, no_mem, no_save, no_title)
     if is_prompt_draft(text) or is_inspection(text) or PROHIBITED_HEAD.search(first_line):
         return _chat(lang, no_mem, no_save, no_title)
-    # Bare greeting with no follow-up work (e.g. "안녕하세요", "alpha 안녕?").
-    if GREETING_PREFIX.search(first_line) and not (DEV_FRAMING.search(first_line) or LOOK_CUE.search(first_line)):
+    # Bare single-line greeting with no follow-up work (e.g. "안녕하세요", "alpha 안녕?").
+    if len(lines) <= 1 and GREETING_PREFIX.search(first_line) and not (DEV_FRAMING.search(first_line) or LOOK_CUE.search(first_line)):
         return _chat(lang, no_mem, no_save, no_title)
-    if re.search(r"(?:^|\s)(?:안녕|hello|hi|thanks)\s*[?!.]*$", first_line, re.I):
+    if len(lines) <= 1 and re.search(r"(?:^|\s)(?:안녕|hello|hi|thanks)\s*[?!.]*$", first_line, re.I):
         return _chat(lang, no_mem, no_save, no_title)
 
     topic_line = OPT_OUT_AUTOSAVE.sub("", OPT_OUT_MEMORY.sub("", first_line))
     issue = issue_number(first_line)
-    domain = _pick(DOMAINS, topic_line, lang) or _pick(DOMAINS, first_line, lang)
+    domain = _pick(DOMAINS, topic_line, lang)
     action = _pick(VERBS, topic_line, lang) or _pick(VERBS, first_line, lang)
     no_edits = bool(NO_EDITS.search(head))
     is_question = bool(re.search(r"[?？]\s*$", first_line))
@@ -319,7 +321,7 @@ def classify(text, continuing=False):
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
                                    opt_out_title=no_title, continuation=False)
-        if action in ("리팩터링", "Refactor", "구현", "Implementation", "배포", "Release", "변경", "Update"):
+        if action in ("오류 수정", "Bug Fix", "리팩터링", "Refactor", "구현", "Implementation", "배포", "Release", "변경", "Update"):
             name = None if no_title else action
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
@@ -349,6 +351,20 @@ def classify(text, continuing=False):
             return SimpleNamespace(tier="lookup", lang=lang, title=name, dev=False,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
                                    opt_out_title=no_title, continuation=False)
+
+    # Multi-line prompt with pasted context first and an explicit request on the final line.
+    if _tail and len(lines) > 1:
+        tail = classify(lines[-1], continuing=continuing, _tail=False)
+        if tail.tier != "chat":
+            return SimpleNamespace(
+                tier=tail.tier, lang=tail.lang,
+                title=None if no_title else tail.title,
+                dev=tail.dev,
+                opt_out_memory=no_mem or tail.opt_out_memory,
+                opt_out_autosave=no_save or tail.opt_out_autosave,
+                opt_out_title=no_title or tail.opt_out_title,
+                continuation=tail.continuation,
+            )
 
     return _chat(lang, no_mem, no_save, no_title)
 

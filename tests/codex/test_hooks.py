@@ -417,6 +417,12 @@ cases = [
     ("네가 추천하는 순서대로 위 3개 모두 구현후 배포해.", "dev", "ko", True, "배포"),
     ("Fix the auth bug. PRIVATE-TOKEN", "dev", "en", True, "Auth Bug Fix"),
     ("메모리 버그를 수정해 줘. PRIVATE-SECRET", "dev", "ko", True, "메모리 오류 수정"),
+    ("pantry 저장소에서 고쳐", "dev", "ko", True, "오류 수정"),
+    ("이거 고쳐줘", "dev", "ko", True, "오류 수정"),
+    ("테스트 돌려봐", "dev", "ko", True, "테스트 검증"),
+    ("훅 프로세스 관찰 결과입니다.\\n\\npantry 저장소에서 고쳐", "dev", "ko", True, "오류 수정"),
+    ("안녕하세요\\n메모리 버그 고쳐줘", "dev", "ko", True, "메모리 오류 수정"),
+    ("Optimize this prompt:\\nFix the memory bug", "chat", "en", False, None),
 ]
 for text, tier, lang, dev, title in cases:
     info = prompts.classify(text)
@@ -424,6 +430,40 @@ for text, tier, lang, dev, title in cases:
     assert "PRIVATE" not in str(info.title)
 opt = prompts.classify("Keep the existing title and fix the auth bug without saving")
 assert opt.dev and opt.opt_out_title and opt.opt_out_autosave and opt.title is None, opt
+tail_opt = prompts.classify("관찰 로그입니다.\\n\\n이거 고쳐줘. 메모리 저장은 하지 마")
+assert tail_opt.dev and tail_opt.opt_out_autosave and tail_opt.title == "오류 수정", tail_opt
 """
         subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
                        env=self.lab.env, check=True)
+
+    def test_codex_title_same_checkout_accepts_worktree_and_subdir(self):
+        import sys
+        lab = self.lab
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=t@example.invalid",
+                        "commit", "--allow-empty", "-qm", "Init"], cwd=lab.repo, env=lab.env, check=True)
+        wt = lab.home / "wt"
+        subprocess.run(["git", "worktree", "add", "-q", "--detach", str(wt)], cwd=lab.repo, env=lab.env, check=True)
+        sub = wt / "sub"
+        sub.mkdir()
+        other = lab.home / "other"
+        lab.git_init(other)
+        code = """
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+import titles
+repo, wt, sub, other, home = map(Path, sys.argv[2:7])
+ctx = SimpleNamespace(cwd=sub, repo=wt, primary=repo)
+assert titles.same_checkout(sub, ctx)
+assert titles.same_checkout(wt, ctx)
+assert titles.same_checkout(repo, ctx)
+assert not titles.same_checkout(other, ctx)
+assert not titles.same_checkout(home, ctx)
+away_ctx = SimpleNamespace(cwd=repo, repo=repo, primary=None, outside=home)
+assert titles.same_checkout(home, away_ctx)
+assert not titles.same_checkout(repo, away_ctx)
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(lab.plugin / "hooks"),
+                        str(lab.repo), str(wt), str(sub), str(other), str(lab.home)],
+                       env=lab.env, check=True)

@@ -228,3 +228,39 @@ class AccountRepositories(unittest.TestCase):
                 notice = client.call("projects", {}, dict(grant, **change))
                 self.assertNotIn("Personal autosave approved", str(notice))
                 client.denied("context", dict(project="alpha", shared=False))
+
+    def test_worktree_device_profile_when_hook_runs_in_main_checkout(self):
+        x, c = prepare(self)
+        root = x.lab.repo
+        linked = root.parent / "linked-mismatch"
+        git(x.lab, "worktree", "add", "--detach", str(linked))
+        sub = linked / "sub"
+        sub.mkdir()
+        for client in (x, c):
+            lab = client.lab
+            prompt = lab.event("UserPromptSubmit", prompt="Fix the memory bug", cwd=sub, process_cwd=root)
+            self.assertIn("pantry_repository once with repository=", str(prompt))
+            lookup = client.lookup()
+            pre = lab.event("PreToolUse", cwd=sub, process_cwd=root, **lookup)
+            self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
+            active = lab.event("PostToolUse", cwd=sub, process_cwd=root, **lookup,
+                               tool_response={"structuredContent": client.response()})
+            self.assertIn("Check account autosave", str(active))
+            check = client.envelope("projects", {})
+            pre_mem = lab.event("PreToolUse", cwd=sub, process_cwd=root, **check)
+            self.assertNotEqual(pre_mem.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
+        # Host-managed worktrees under ~/.codex/worktrees/<id>/<repo> and <primary>/.claude/worktrees/<name>.
+        codex_wt = x.lab.home / ".codex/worktrees/wt-1/app"
+        claude_wt = root / ".claude/worktrees/feat"
+        git(x.lab, "worktree", "add", "--detach", str(codex_wt))
+        git(x.lab, "worktree", "add", "--detach", str(claude_wt))
+        for client, wt in ((x, codex_wt), (c, claude_wt)):
+            lab = client.lab
+            prompt = lab.event("UserPromptSubmit", prompt="Fix the search bug", cwd=wt, process_cwd=root)
+            self.assertIn("pantry_repository once with repository=", str(prompt))
+            lookup = client.lookup()
+            pre = lab.event("PreToolUse", cwd=wt, process_cwd=root, **lookup)
+            self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
+            active = lab.event("PostToolUse", cwd=wt, process_cwd=root, **lookup,
+                               tool_response={"structuredContent": client.response()})
+            self.assertIn("Check account autosave", str(active))

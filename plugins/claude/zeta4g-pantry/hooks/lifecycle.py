@@ -652,7 +652,7 @@ def main(expected, base):
         if expected in ("UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop") and not ID.fullmatch(
                 ev.get("prompt_id", "")):
             raise denial.Refused("turn")
-        if delegation.duplicate_plugins():
+        if delegation.duplicate_plugins(ctx.cwd):
             problem = "Conflicting Pantry plugins. Enable only one copy and restart Claude Code."
             if expected == "PreToolUse":
                 print(json.dumps(deny(problem)))
