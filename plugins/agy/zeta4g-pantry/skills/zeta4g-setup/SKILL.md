@@ -21,14 +21,18 @@ user wants different settings there.
 python3 -I -B "HELPER" setup --project alpha --label Example --device agy-workstation --memory-scope local
 ```
 
-Add `--auto-title` to let `begin` set `[<label>] <title>` on an untitled root
-conversation and `pivot` update only a Pantry-owned title over the local
-loopback `ConversationService`. Existing or user-renamed titles stay protected.
+Add `--auto-title` to let `begin` and lightweight `stage="title"` set
+`[<label>] <title>` in the user's language over the local loopback
+`ConversationService`. By default (`replace` title mode) Pantry claims an
+unowned host-generated title once while still protecting explicit
+`stage="protect"` choices and any later user edits after Pantry owns the title.
+Add `--preserve` to keep any pre-existing non-Pantry title untouched.
 For an already registered checkout, preview or toggle automatic titles without
 re-registering:
 
 ```sh
 python3 -I -B "HELPER" titles --auto
+python3 -I -B "HELPER" titles --auto --preserve
 python3 -I -B "HELPER" titles --off
 ```
 
@@ -51,8 +55,18 @@ enabled, its hooks deny `my-zeta4g` memory calls from unregistered and
 local-only paths. After approval repeat the same command with `--apply`.
 Review the four hook events in `/hooks` and run doctor in a new conversation.
 
-Personal autosave, account-wide repository registration and automatic sessions
-are not available in this client. Request individual approval for every save.
+Personal autosave is enabled by default for registered personal write
+checkouts (sharing the local deduplication ledger in `~/.config/zeta4g-pantry/autosave/`).
+Shared, read-only and local checkouts never autosave. To opt out or re-enable
+for a checkout, preview and apply:
+
+```sh
+python3 -I -B "HELPER" autosave --disable
+python3 -I -B "HELPER" autosave --enable
+```
+
+Account-wide repository registration and automatic sessions are not available
+in this client. Request individual approval for shared saves.
 
 ## Automatic approval of record updates
 

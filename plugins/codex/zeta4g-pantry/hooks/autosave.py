@@ -15,6 +15,7 @@ import account
 from account import fingerprint, normalized
 import delegation
 import memory
+import prompts
 from checkpoint import MEM_ID, SESSION, title
 from state import (AGENT, HOME, POLICY, atomic, digest, lock, private_dir, read_json,
                    repository, worktree_stamp)
@@ -179,18 +180,20 @@ def grant(ctx):
     if getattr(ctx, "account_entry", None):
         return None
     ctx, profiles = choice(ctx)
-    row = profiles.get(POLICY.name)
-    if not row:
+    if POLICY.name in profiles and profiles[POLICY.name] is None:
         return None
+    row = profiles.get(POLICY.name)
     entry, endpoint, pin = profile(ctx, POLICY.name)
-    if (pin != row["binding"] or entry["device"] != ctx.device
+    if (entry["device"] != ctx.device
             or endpoint != connection_url(ctx) or delegation.status() not in ("linked", "absent")):
+        raise ValueError
+    if row is not None and pin != row["binding"]:
         raise ValueError
     # Once this device has seen an account decision, a downgraded server
     # or an absent claim cannot silently resurrect an older checkout grant.
     if oauth_endpoint(ctx) and os.path.lexists(account_marker(ctx)):
         return None
-    return row["approval"]
+    return row["approval"] if row is not None else fingerprint(["default", pin])
 
 
 def account_marker(ctx):
@@ -258,33 +261,17 @@ def status(ctx):
 
 def inspection(head):
     """Setup and connection checks grant neither discovery nor automatic saving."""
-    return re.search(
-        r"(?i)(?:연결|접속|상태|설치).{0,8}(?:점검|테스트|시험|확인)\s*(?:만)?\s*(?:해|$)|"
-        r"\b(?:test|verify|check) (?:the )?(?:connection|status|setup|login)\b|"
-        r"\b(?:setup-global|doctor|autosave --(?:enable|disable|account|inherit))\b", head) is not None
+    return prompts.is_inspection(head)
 
 
 def prompt_key(prompt, recognized, continuing=False):
     """Recognize development follow-ups independently of automatic title ownership."""
     if not isinstance(prompt, str) or not prompt.strip():
         return ""
-    head = prompt.strip().splitlines()[0][:480]
-    if not recognized:
-        # A short continuation needs prior work on this same thread, or a version target.
-        if (not (continuing or re.search(r"(?i)\b(?:beta\.|v|\d+\.\d+\.)\d+", head))
-                or not re.search(r"(?i)(?:추천|제안|앞서|이어서|계속|그대로|그럼).{0,50}"
-                                 r"(?:진행|개발|구현|적용)해\s*(?:줘|주세요|라)|"
-                                 r"^(?:please )?(?:continue|implement) (?:the |your )?(?:plan|fix|recommendation)\b",
-                                 head)
-                or re.search(r"(?i)^(?:/|\$)|제목|프롬프트|설명|질문|[?？]|\b(?:prompt|explain|title)\b", head)):
-            return ""
-    if inspection(head):
+    info = prompts.classify(prompt, continuing=bool(continuing))
+    if not (recognized or info.dev):
         return ""
-    # Asking to avoid duplicates is distinct from opting out of memory.
-    text = re.sub(r"중복(?:된)?\s*(?:저장|실행|기록|호출)?\s*없이", "", " ".join(prompt.split()))
-    if re.search(r"(?i)\b(?:read[- ]only|local[- ]only|no (?:autosave|memory|saving)|"
-                 r"(?:never|do not|don['’]t) (?:save|store|autosave)|without saving)\b|읽기\s*전용|로컬(?:에)?서?만|"
-                 r"(?:저장|기억|기록|메모리).{0,14}(?:금지|말고|하지\s*마|제외|꺼\s*줘|없이)", text):
+    if prompts.is_inspection(prompt) or info.opt_out_autosave or info.opt_out_memory:
         return ""
     return digest(normalized(prompt))
 

@@ -2,10 +2,12 @@
 
 [English](personal-autosave.md) · [Codex](codex/README.ko.md) · [Claude Code](claude/README.ko.md)
 
-Pantry 0.3.4에서는 개인 계정에 **한 번** 승인하면 여러 기기의 Codex와
-Claude Code가 같은 결정을 따릅니다. 현재 및 이후에 등록하는 개인 프로젝트 중
-쓰기 권한이 있는 곳에 적용됩니다. 기본값은 꺼짐입니다. 업그레이드만으로
-기존 경로별 승인이 계정 전체로 확대되지는 않습니다.
+Pantry 0.4.0에서는 **Codex**, **Claude Code**, **Antigravity CLI** 모두
+등록된 개인 쓰기(`personal` + `write`) 체크아웃에서 검증된 개인 메모리 자동 저장이
+**기본으로 활성화**됩니다(`manage.py autosave --disable --apply`로 경로별 해제 가능).
+계정 승인을 지원하는 Zeta4G 서버에서는 Codex와 Claude Code가 브라우저의 계정 단위
+승인과 프로젝트 제외 목록(`autosave --account`)을 함께 따릅니다. 공유·읽기 전용·로컬
+경로는 자동 저장하지 않습니다.
 
 ## 처음 한 번 승인하기
 

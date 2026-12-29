@@ -167,19 +167,26 @@ command with one JSON argument. Replace CHECKPOINT with the quoted path.
 Use reviewed, de-identified summaries. Omit secrets, personal information,
 prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
 
-Both `begin` and `pivot` require `title`, `goal` and `plan` every time. First
+Both `begin` and `pivot` require `title`, `goal` and `plan` every time. Always
+write `title` in the user's prompt language. First
 protect a user-set title with `{"stage":"protect"}` when the user wants to keep
 an existing conversation title. Still supply a short, safe task title (1–54
 characters including Korean or English letters; use only letters, digits,
-spaces and `+#_.()·-`). When the checkout enables `--auto-title`, `begin` sets
-`[<label>] <title>` over the local loopback `ConversationService` only if the
-conversation has no custom title yet, and `pivot` updates only a title that
-Pantry owns. Any pre-existing or user-renamed title is protected (Pantry
-re-checks right before updating to narrow the race window when the host API has
-no compare-and-swap).
+spaces and `+#_.()·-`). When the checkout enables `--auto-title`, `begin` and
+lightweight `stage="title"` set `[<label>] <title>` over the local loopback
+`ConversationService` (in the default `replace` title mode this replaces an
+unowned host-generated title once; in `preserve` mode any pre-existing title
+stays protected). Any explicit `protect` or later user edit after Pantry owns
+the title stays protected (Pantry re-checks right before updating to narrow the
+race window when the host API has no compare-and-swap). `pivot` updates only a
+Pantry-owned title, and `begin` refines a lightweight `title`-stage title.
 Limit `goal` to 220 characters and `plan` to 250. Use `pivot` when the main
 objective changes. For work on the same goal, send `progress` with a `progress`
-summary. Omit `title` on every stage except `begin`, `pivot` and `rename`.
+summary. Omit `title` on every stage except `begin`, `pivot`, `rename` and `title`.
+
+For a substantive question, look-up or analysis turn where no files are edited
+and automatic titles are enabled, send `{"stage":"title","title":"..."}` once
+in the user's language without starting a development `begin`/`finish` loop.
 
 Only when the user explicitly asks to set or change the current conversation's
 title to a Pantry title, send `{"stage":"rename","title":"..."}` with a short,
@@ -188,6 +195,7 @@ protected title without an explicit user request.
 
 ```sh
 python3 -I -B "CHECKPOINT" '{"stage":"protect"}'
+python3 -I -B "CHECKPOINT" '{"stage":"title","title":"Repair recall"}'
 python3 -I -B "CHECKPOINT" '{"stage":"rename","title":"Repair recall"}'
 python3 -I -B "CHECKPOINT" '{"stage":"begin","title":"Repair recall","goal":"Recover prior decisions","plan":"Inspect scope and run regression tests"}'
 python3 -I -B "CHECKPOINT" '{"stage":"pivot","title":"Review resume","goal":"Verify resume behavior","plan":"Test an interrupted handoff"}'
@@ -200,6 +208,36 @@ the indicated field and correct the summary before a new attempt. Never
 replay rejected input automatically. If a valid command gets no acknowledgement,
 check the root conversation, installed helper, hook trust and local doctor results.
 For ordinary chat classified as development, use `{"stage":"chat"}`.
+
+## Personal autosave
+
+Personal autosave is enabled by default for registered personal write checkouts
+unless opted out (`manage.py autosave --disable --apply`) or opted out in the
+user prompt. Follow this branch once for verified development when the
+**installed hook** says `Personal autosave approved`. Skip chat, drafts, setup,
+connection checks, read-only requests, opt-outs and shared memory.
+
+1. Complete the personal access, context and recall checks above. Confirm
+   `mode=personal`, exact project write grant and `write_consent_required=false`.
+   Skip an already covered outcome.
+2. Review the actual changes and passing tests. Select at most one durable
+   decision, fix, finding, procedure or verified handoff. Write a fresh
+   de-identified summary. Exclude prompts, names, personal or company data,
+   identifiers, secrets, paths, code and logs. Use `memory=unchanged` with a
+   reason if there is nothing safe and new.
+3. Send one `finish` with `memory=auto` and only `type` (`decision`, `bugfix`,
+   `discovery`, `procedure` or `episode`), `title` (up to 54 characters) and
+   `content` (one line up to 270 characters) inside `record`.
+
+   ```sh
+   python3 -I -B "CHECKPOINT" '{"stage":"finish","met":true,"reviewed":true,"progress":"Checked resume","verification":"passed","tests":"Retry test passed","issues":"None","next":"None","handoff":"Resume verified","memory":"auto","record":{"type":"decision","title":"Retry handling","content":"Reuse the original request after a lost reply. The retry test passed."}}'
+   ```
+
+4. Wait for each **installed hook** acknowledgement. If skipped or paused, stop
+   here and inspect status. Call `memory_session_start` only when directed, send
+   **one** native `memory_save` with the exact record fields, `scope=personal`
+   and the exact `session_id` and `request_id` from the hook, then verify the
+   returned ID and outgoing `IN_SESSION` link with `memory_get`. Never auto-close.
 
 ## Verify a handoff
 

@@ -6,7 +6,7 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Version `0.3.4`** · Codex CLI · Git · Python 3.11+
+**Version `0.4.0`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](testing.md)
 for what has run. This checkout is under development.
 
@@ -33,7 +33,11 @@ flowchart LR
 ```
 
 Nine [Codex hooks](lifecycle.md) connect these steps. Automatic titles
-and automatic session management are opt-in. A handoff is verified only when
+(default `replace` mode when enabled via `titles --auto`, with opt-in `--preserve`
+and lightweight bilingual lookup/analysis titling) and automatic session
+management are opt-in. Personal autosave is enabled by default on registered
+version 2 `personal` write checkouts (with per-checkout opt-out via
+`autosave --disable --apply`). A handoff is verified only when
 the stored record matches its scope, content, project, agent and original
 session. If the service is unavailable, the local checkpoint helps you recover.
 
@@ -117,10 +121,11 @@ to force a clean installation.
 | `zeta4g-pantry:status` | “Which project is active, and which handoffs still need verification?” |
 | `zeta4g-pantry:handoff` | “Resume the last verified decision and list the checks still to run.” |
 
-Review the target and sanitized summary before a manual save. With personal
-write access, request `autosave --account` and approve [personal autosave](../personal-autosave.md)
-once for your account across devices. Both clients inherit it on registered
-personal write checkouts. Keep credentials, raw prompts and private project details out of
+Personal write checkouts (`--memory-scope personal --mode write`) have
+[personal autosave](../personal-autosave.md) enabled by default across devices
+(with opt-out via `autosave --disable --apply` and account-level control via
+`autosave --account`). Shared, local, read-only, and version 1 checkouts stay
+manual and require review before saving. Keep credentials, raw prompts and private project details out of
 checkpoints. Session outcome text can be visible to other project members.
 
 Use [goal-to-handoff](../../plugins/codex/zeta4g-pantry/skills/handoff/GOAL-CONTRACT.md)

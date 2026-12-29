@@ -1,0 +1,365 @@
+"""Shared bilingual (Korean/English) prompt classification and fixed-vocabulary titles.
+
+Keep this module identical in every package. Only fixed vocabulary and an
+explicit single issue/PR number may leave the prompt. Never echo user prose.
+"""
+
+import re
+from types import SimpleNamespace
+
+# Ordered from most specific to most general. Each row is (pattern, ko_label, en_label).
+DOMAINS = (
+    (r"자동\s*제목|\bauto[- ]?titles?\b", "자동제목", "Auto Title"),
+    (r"자동\s*저장|\bauto[- ]?save\b", "자동저장", "Autosave"),
+    (r"메모리|\bmemory\b|\bmemories\b", "메모리", "Memory"),
+    (r"인증|로그인|권한|\bauth(?:entication|orization)?\b|\boauth\b|\bpermissions?\b", "인증", "Auth"),
+    (r"후킹|훅|\bhooks?\b|\blifecycle\b", "훅", "Hooks"),
+    (r"제목|\btitles?\b|\brename\b", "제목", "Title"),
+    (r"프롬프트|\bprompts?\b", "프롬프트", "Prompt"),
+    (r"위키|\bwiki\b|문서|\bdocs?\b|\bdocumentation\b|\breadme\b", "문서", "Docs"),
+    (r"테스트|\btests?\b|\btesting\b|\bci\b", "테스트", "Tests"),
+    (r"버그|오류|에러|장애|\bbugs?\b|\berrors?\b|\bcrash(?:es|ing)?\b|\bfail(?:ure|ing|s)?\b", "버그", "Bug"),
+    (r"세션|스레드|대화|인수인계|\bsessions?\b|\bthreads?\b|\bconversations?\b|\bhandoffs?\b", "세션", "Session"),
+    (r"플러그인|스킬|패키지|마켓플레이스|\bplugins?\b|\bskills?\b|\bpackages?\b|\bmarketplaces?\b", "플러그인", "Plugin"),
+    (r"설정|정책|\bconfig(?:uration)?\b|\bpolicy\b|\bpolicies\b|\bsettings?\b", "설정", "Config"),
+    (r"보안|개인정보|\bsecurity\b|\bprivacy\b", "보안", "Security"),
+    (r"성능|캐시|\bperformance\b|\blatency\b|\bcache\b", "성능", "Performance"),
+    (r"워크트리|브랜치|커밋|병합|\bworktrees?\b|\bbranch(?:es)?\b|\bcommits?\b|\bmerge\b|\bgit\b", "Git", "Git"),
+    (r"데이터베이스|스키마|\bdatabase\b|\bdb\b|\bschema\b|\bsql\b|\bstorage\b", "DB", "DB"),
+    (r"화면|레이아웃|\bui\b|\bfrontend\b|\bcomponents?\b", "UI", "UI"),
+    (r"\bMCP\b|브리지|\bbridge\b", "MCP", "MCP"),
+    (r"\bAPI\b|서버|\bserver\b|\bendpoint\b|\brpc\b", "API", "API"),
+    (r"\bCLI\b|터미널|\bterminal\b", "CLI", "CLI"),
+    (r"코드|로직|구조|아키텍처|설계|파서|검색|\bcode\b|\blogic\b|\barchitecture\b|\bdesign\b|\bparser\b|\bsearch\b", "코드", "Code"),
+)
+
+# Development action verbs: (pattern, ko_label, en_label).
+VERBS = (
+    (r"코드\s*리뷰|리뷰|\breview\b|\baudit\b", "코드 리뷰", "Code Review"),
+    (r"리팩터링|\brefactor\b|\bclean\s*up\b", "리팩터링", "Refactor"),
+    (r"(?:오류|버그|에러)(?:\s*(?:를|을))?\s*수정|고쳐|고치|해결|\bfix\b|\brepair\b|\bresolve\b|\bhotfix\b", "오류 수정", "Bug Fix"),
+    (r"(?:배포|릴리스|출시)(?!\s*(?:계획|문서|노트|일정|상태|이력|내역|버전|절차|현황))|\b(?:deploy|release)(?!\s+(?:plan|notes?|docs?|documentation|status|schedule|history|process|guide|checklist)\b)\b|\bpublish\b|\bship\b", "배포", "Release"),
+    (r"전환|마이그레이션|이관|\bmigrate\b|\btransition\b|\bswitch\b", "전환", "Migration"),
+    (r"구축|구성해|세팅|\bset\s*up\b|\bconfigure\b|\bbootstrap\b", "구축", "Setup"),
+    (r"구현|개발|\bimplement\b|\bbuild\b|\bdevelop\b|\bcreate\b", "구현", "Implementation"),
+    (r"확장|추가|도입|지원|\bexpand\b|\bextend\b|\badd\b|\bintroduce\b", "확장", "Expansion"),
+    (r"개선|최적화|고도화|\bimprove\b|\boptimi[sz]e\b|\benhance\b|\bupgrade(?!\s+(?:plan|notes?|docs?|status|schedule|guide|checklist)\b)\b", "개선", "Improvement"),
+    (r"수정|변경|바꿔|바꾸|패치|갱신|업데이트|적용|제거|삭제|\bupdate\b|\bchange\b|\bmodify\b|\bpatch\b|\bapply\b|\breplace\b|\bremove\b|\bdelete\b", "변경", "Update"),
+    (r"검증|점검|테스트(?!\s*(?:결과|상태|현황|목록|계획|설명))|\bverify\b|\bvalidate\b|\btest(?!\s+(?:plan|results?|status|report|docs?|suite)\b)\b", "검증", "Verification"),
+    (r"분석|디버깅|추적|\bdebug\b|\banaly[sz]e\b|\bdiagnose\b|\binvestigate\b", "분석", "Analysis"),
+)
+
+# Look-up / planning topics: (pattern, ko_label, en_label).
+TOPICS = (
+    (r"업그레이드|\bupgrades?\b", "업그레이드", "Upgrade"),
+    (r"릴리스|\breleases?\b", "릴리스", "Release"),
+    (r"배포|\bdeploy(?:ment)?s?\b", "배포", "Deployment"),
+    (r"백업|\bbackups?\b", "백업", "Backup"),
+)
+
+PLAN = r"계획|로드맵|\bplans?\b|\broadmap\b"
+
+DEV_FRAMING = re.compile(
+    r"(?:해|해주세요|해줘|바랍니다|진행|하라|한다|하자|합니다|하세요|줘|부탁|만들|고쳐|바꿔|바꾸|적용|배포|갱신|싶어|했으면|해주|넣어|올려|켜줘|꺼줘)"
+    r"|(?:^\s*(?:please\s+|let['’]?s\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+|i\s+(?:want|would\s+like)\s+to\s+|we\s+(?:should|need\s+to)\s+)?|\b(?:and|then|also|please)\s+)"
+    r"(?:add|fix|repair|resolve|review|audit|refactor|implement|build|develop|create|test|verify|validate|migrate|update|change|modify|patch|apply|replace|remove|delete|debug|improve|optimi[sz]e|enhance|expand|extend|deploy|release|publish|ship|set\s*up|configure)\b"
+    r"|(?:구축|검증|점검|수정|변경|리뷰|전환|구현|개발|개선|리팩터링|분석|추가|확장|배포|적용|갱신)\s*$",
+    re.I,
+)
+
+LOOK_CUE = re.compile(
+    r"(?:확인|점검|파악|조사|정리|요약|보고)\s*(?:해|하|부탁|바랍|해줘|해주세요)"
+    r"|(?:^|\s)(?:please\s+)?(?:check|summari[sz]e|report|inspect|look\s+up|find\s+out|show\s+me)\b",
+    re.I,
+)
+
+ANALYSIS_CUE = re.compile(
+    r"(?:의견|생각|어때|어떻게\s*생각|검토|장단점|비교|설계\s*논의|판단)\s*(?:줘|해|어때|부탁|바랍|\?|$)"
+    r"|\b(?:what\s+do\s+you\s+think|thoughts\s+on|opinion|pros\s+and\s+cons|trade-?offs?|compare|evaluate|advise)\b",
+    re.I,
+)
+
+EXPLAIN_CUE = re.compile(
+    r"(?:설명해|설명\s*부탁|알려\s*줘|알려줘|알려\s*주세요|무슨\s*뜻|어떻게\s*(?:동작|작동|되어|돼|하)|왜\s*(?:그래|안|생겨|발생|그렇|이런)|고정되어\s*있|되어\s*있니|인가요|인지|뭐야|무엇)"
+    r"|\b(?:explain|how\s+does|how\s+do|how\s+is|how\s+are|why\s+does|why\s+is|why\s+did|is\s+it|are\s+they|what\s+is|what\s+are|what\s+causes|does\s+it|can\s+it)\b",
+    re.I,
+)
+
+NO_EDITS = re.compile(
+    r"(?:코드|파일)\s*(?:변경|수정)\s*없이|(?:변경|수정)\s*없이\s*(?:의견|설명|답변|검토|분석|보고)|의견만|코드\s*(?:는|은)\s*(?:건드리지|수정하지|바꾸지)\s*마"
+    r"|\b(?:without\s+(?:changing|modifying|editing)\s+(?:any\s+)?code|no\s+code\s+changes?|don['’]?t\s+(?:edit|modify|change)\s+(?:any\s+)?(?:code|files)|opinion\s+only|just\s+(?:give\s+me\s+)?(?:your\s+)?(?:thoughts|opinion|feedback))\b",
+    re.I,
+)
+
+CASUAL = re.compile(
+    r"^(?:/|\$|(?:안녕(?:하세요|하십니까)?|하이|고마워(?:요)?|감사(?:합니다|해요)?|수고(?:했어|하세요)?|오케이|알겠(?:어|습니다)|좋아(?:요)?|네|예|응|ㅇㅋ|hello|hi|hey|thanks|thank\s+you|ok|okay|got\s+it|sounds\s+good|nice|great|bye|goodbye)[!.,?~\s]*$)",
+    re.I,
+)
+
+GREETING_PREFIX = re.compile(
+    r"^(?:안녕(?:하세요|하십니까)?|고마워(?:요)?|감사(?:합니다|해요)?|thanks\b|thank\s+you\b|hello\b|hi\b)",
+    re.I,
+)
+
+PROMPT_DRAFT = re.compile(
+    r"^\$prompt-optimizer\b"
+    r"|^(?:please\s+)?(?:rewrite|optimi[sz]e|improve|refine|draft|write)\s+"
+    r"(?:(?:this|the|my|a|the\s+following)\s+)?prompt(?:\s*[:：\"'“‘]|\s+(?:for|to|only|so)\b|$)"
+    r"|(?:^(?:(?:이|아래|다음)\s+)?프롬프트를?|프롬프트(?:만|로)|(?:하는|라는)\s+프롬프트를?)"
+    r"\s*(?:(?:최적화|개선|작성|정리)해|다듬어|만들어)",
+    re.I,
+)
+
+INSPECTION = re.compile(
+    r"(?:연결|접속|상태|설치).{0,8}(?:점검|테스트|시험|확인)\s*(?:만)?\s*(?:해|$)"
+    r"|\b(?:test|verify|check)\s+(?:the\s+)?(?:connection|status|setup|login)\b"
+    r"|\bpantry\s+status\b"
+    r"|\b(?:setup-global|doctor|autosave\s+--(?:enable|disable|account|inherit))\b",
+    re.I,
+)
+
+OPT_OUT_MEMORY = re.compile(
+    r"\b(?:local[- ]only|no\s+memory|without\s+memory|do\s+not\s+(?:use|access)\s+memory|don['’]?t\s+(?:use|access)\s+memory)\b"
+    r"|로컬(?:에)?서?만|메모리.{0,8}(?:사용|조회).{0,5}(?:금지|말고|하지\s*마)",
+    re.I,
+)
+
+OPT_OUT_AUTOSAVE = re.compile(
+    r"\b(?:read[- ]only|local[- ]only|no\s+(?:autosave|memory|saving)|"
+    r"(?:never|do\s+not|don['’]?t)\s+(?:save|store|autosave)|without\s+saving)\b"
+    r"|읽기\s*전용|로컬(?:에)?서?만"
+    r"|(?:저장|기억|기록|메모리).{0,14}(?:금지|말고|하지\s*마|제외|꺼\s*줘|없이)",
+    re.I,
+)
+
+OPT_OUT_TITLE = re.compile(
+    r"(?:기존|수동|직접|현재|채팅|대화)\s*제목.{0,12}(?:유지|그대로|바꾸지\s*마|변경하지\s*마|건드리지\s*마)"
+    r"|제목(?:은|을|도)?\s*(?:바꾸지\s*마|변경하지\s*마|건드리지\s*마|유지해|그대로\s*둬)"
+    r"|(?:직접|수동으로)\s*제목(?:을)?\s*(?:지정|정할|정해)"
+    r"|제목(?:을|은)?\s*[\"'“‘\[][^\"'”’\]]{1,40}[\"'”’\]]\s*(?:으로|로)\s*(?:해|지정|바꿔)"
+    r"|/rename\b"
+    r"|\b(?:don['’]?t|do\s+not|never)\s+(?:rename|(?:change|replace)\s+(?:the\s+)?(?:session\s+|conversation\s+|thread\s+)?title)\b"
+    r"|\bkeep\s+(?:the\s+)?(?:existing|current|custom)\s+title\b",
+    re.I,
+)
+
+CONTINUATION = re.compile(
+    r"(?:추천|제안|앞서|이어서|계속|그대로|그럼|위|모두|전부).{0,50}(?:진행|개발|구현|적용|수정|배포|처리)(?:해\s*(?:줘|주세요|라)?|해|하자|합니다)"
+    r"|^(?:please\s+)?(?:continue|proceed|go\s+ahead|implement|apply|ship|deploy)\s+(?:with\s+)?(?:the\s+|your\s+|all\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:plan|fix|recommendation|above|all|changes|work|tests?|it|them)\b",
+    re.I,
+)
+
+VERSION_TARGET = re.compile(r"\b(?:beta\.|v|\d+\.\d+\.)\d+", re.I)
+
+PROHIBITED_HEAD = re.compile(
+    r"^(?:(?:수정|변경|구현|실행|작업)(?:\s*(?:은|는|을|를|도))?\s*하지\s*마|(?:don['’]?t|do\s+not)\s+(?:edit|modify|change|implement|run)\b)",
+    re.I,
+)
+
+
+def detect_lang(text):
+    return "ko" if isinstance(text, str) and re.search(r"[가-힣]", text) else "en"
+
+
+def is_inspection(text):
+    if not isinstance(text, str):
+        return False
+    head = " ".join(text.strip().splitlines()[0][:480].split()) if text.strip() else ""
+    return bool(head and INSPECTION.search(head))
+
+
+def is_prompt_draft(text):
+    if not isinstance(text, str) or not text.strip():
+        return False
+    line = " ".join(text.strip().splitlines()[0][:180].split())
+    return bool(PROMPT_DRAFT.search(line))
+
+
+def opt_out_memory(text):
+    return bool(isinstance(text, str) and OPT_OUT_MEMORY.search(" ".join(text.split())))
+
+
+def opt_out_autosave(text):
+    if not isinstance(text, str):
+        return False
+    cleaned = re.sub(r"중복(?:된)?\s*(?:저장|실행|기록|호출)?\s*없이", "", " ".join(text.split()))
+    return bool(OPT_OUT_AUTOSAVE.search(cleaned))
+
+
+def opt_out_title(text):
+    if not isinstance(text, str):
+        return False
+    head = " ".join(text[:480].split())
+    return bool(OPT_OUT_TITLE.search(head))
+
+
+def issue_number(line):
+    """An explicit issue or PR number may leave the prompt if there is exactly one."""
+    ids = set(
+        re.findall(
+            r"(?i)(?:\bPR|이슈|\bissue|pull request|풀 리퀘스트)\s*#?\s*([1-9]\d{0,6})(?!\d)|(?<!\w)#([1-9]\d{0,6})(?!\d)",
+            line,
+        )
+    )
+    numbers = {a or b for a, b in ids}
+    return ("#" + next(iter(numbers)) + " ") if len(numbers) == 1 else ""
+
+
+def _pick(table, text, lang):
+    idx = 1 if lang == "ko" else 2
+    for pattern, ko, en in table:
+        if re.search(pattern, text, re.I):
+            return ko if idx == 1 else en
+    return None
+
+
+def _compose(lang, issue, domain, action):
+    if not domain:
+        return (issue + action).strip()
+    if action.lower().startswith(domain.lower() + " "):
+        return (issue + action).strip()
+    if issue and action in ("코드 리뷰", "Code Review"):
+        return (issue + action).strip()
+    return f"{issue}{domain} {action}".strip()
+
+
+def _topic_lookup(line, lang, issue):
+    topic = _pick(TOPICS, line, lang) or ""
+    has_plan = bool(re.search(PLAN, line, re.I))
+    plan_word = ("계획" if lang == "ko" else "Plan") if has_plan else ""
+    subject = " ".join(filter(None, (topic, plan_word)))
+    if not subject and not issue:
+        return None
+    suffix = "확인" if lang == "ko" else "Check"
+    return " ".join(filter(None, (issue.strip(), subject, suffix)))
+
+
+def _inquiry_title(line, lang, issue, domain, kind):
+    if topic := _topic_lookup(line, lang, issue):
+        return topic
+    if kind == "analysis":
+        verb = "검토" if lang == "ko" else "Review"
+    elif EXPLAIN_CUE.search(line) and not LOOK_CUE.search(line) and not re.search(r"확인|고정되어\s*있|되어\s*있니|\bcheck\b", line, re.I):
+        verb = "설명" if lang == "ko" else "Explanation"
+    else:
+        verb = "확인" if lang == "ko" else "Check"
+    if domain or issue:
+        return _compose(lang, issue, domain, verb)
+    return None
+
+
+def _chat(lang="en", no_mem=False, no_save=False, no_title=False):
+    return SimpleNamespace(
+        tier="chat", lang=lang, title=None, dev=False,
+        opt_out_memory=no_mem, opt_out_autosave=no_save, opt_out_title=no_title,
+        continuation=False,
+    )
+
+
+def classify(text, continuing=False):
+    """Classify a prompt into chat, lookup, analysis or dev with a safe bilingual title."""
+    if not isinstance(text, str) or not text.strip():
+        return _chat()
+    prefix = text[:480].strip()
+    head = " ".join(prefix.split())
+    first_line = " ".join(prefix.splitlines()[0][:200].split())
+    lang = detect_lang(first_line)
+    no_mem = opt_out_memory(text)
+    no_save = opt_out_autosave(text)
+    no_title = opt_out_title(text)
+
+    if not head or CASUAL.fullmatch(head) or first_line.startswith(("/", "$")):
+        return _chat(lang, no_mem, no_save, no_title)
+    if is_prompt_draft(text) or is_inspection(text) or PROHIBITED_HEAD.search(first_line):
+        return _chat(lang, no_mem, no_save, no_title)
+    # Bare greeting with no follow-up work (e.g. "안녕하세요", "alpha 안녕?").
+    if GREETING_PREFIX.search(first_line) and not (DEV_FRAMING.search(first_line) or LOOK_CUE.search(first_line)):
+        return _chat(lang, no_mem, no_save, no_title)
+    if re.search(r"(?:^|\s)(?:안녕|hello|hi|thanks)\s*[?!.]*$", first_line, re.I):
+        return _chat(lang, no_mem, no_save, no_title)
+
+    topic_line = OPT_OUT_AUTOSAVE.sub("", OPT_OUT_MEMORY.sub("", first_line))
+    issue = issue_number(first_line)
+    domain = _pick(DOMAINS, topic_line, lang) or _pick(DOMAINS, first_line, lang)
+    action = _pick(VERBS, topic_line, lang) or _pick(VERBS, first_line, lang)
+    no_edits = bool(NO_EDITS.search(head))
+    is_question = bool(re.search(r"[?？]\s*$", first_line))
+    is_analysis = bool(ANALYSIS_CUE.search(head))
+    is_explain = bool(EXPLAIN_CUE.search(first_line))
+    is_lookup = bool(LOOK_CUE.search(first_line))
+
+    # Explicit non-editing opinion/review/discussion requests stay in analysis (Tier 2).
+    if no_edits:
+        name = None if no_title else (_inquiry_title(first_line, lang, issue, domain, "analysis")
+                                      or ("설계 검토" if lang == "ko" else "Design Review"))
+        return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
+                               opt_out_memory=no_mem, opt_out_autosave=True,
+                               opt_out_title=no_title, continuation=False)
+
+    # Pure explanation or interrogative questions (not explicit dev commands) -> lookup/analysis.
+    if (is_question or (is_explain and not re.search(r"\b(?:fix|implement|refactor|review|deploy|add|update|change)\b|수정|구현|리팩터링|배포|변경|추가", first_line, re.I))):
+        if is_analysis:
+            tier = "analysis"
+            name = None if no_title else (_inquiry_title(first_line, lang, issue, domain, "analysis")
+                                          or ("설계 검토" if lang == "ko" else "Design Review"))
+        else:
+            tier = "lookup"
+            name = None if no_title else _inquiry_title(first_line, lang, issue, domain, "lookup")
+        if name or domain or issue:
+            return SimpleNamespace(tier=tier, lang=lang, title=name, dev=False,
+                                   opt_out_memory=no_mem, opt_out_autosave=no_save,
+                                   opt_out_title=no_title, continuation=False)
+        return _chat(lang, no_mem, no_save, no_title)
+
+    # Development requests (Tier 3) take priority over look-up when both match
+    # (e.g. "Review PR #23", "PR #23 점검해 줘").
+    if action and DEV_FRAMING.search(first_line):
+        if domain or issue:
+            name = None if no_title else _compose(lang, issue, domain, action)
+            return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
+                                   opt_out_memory=no_mem, opt_out_autosave=no_save,
+                                   opt_out_title=no_title, continuation=False)
+        if action in ("리팩터링", "Refactor", "구현", "Implementation", "배포", "Release", "변경", "Update"):
+            name = None if no_title else action
+            return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
+                                   opt_out_memory=no_mem, opt_out_autosave=no_save,
+                                   opt_out_title=no_title, continuation=False)
+
+    # Development continuation ("추천한 방식으로 진행해줘", "그럼 beta.10은...", "Continue the plan").
+    if CONTINUATION.search(first_line) and (continuing or VERSION_TARGET.search(first_line)):
+        name = None
+        if not no_title and (domain or issue or action):
+            name = _compose(lang, issue, domain, action or ("작업" if lang == "ko" else "Work"))
+        return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
+                               opt_out_memory=no_mem, opt_out_autosave=no_save,
+                               opt_out_title=no_title, continuation=True)
+
+    # Analysis / design discussion without edits (Tier 2).
+    if is_analysis and (domain or issue or action):
+        name = None if no_title else (_inquiry_title(first_line, lang, issue, domain, "analysis")
+                                      or ("설계 검토" if lang == "ko" else "Design Review"))
+        return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
+                               opt_out_memory=no_mem, opt_out_autosave=no_save,
+                               opt_out_title=no_title, continuation=False)
+
+    # Look-up requests ("업그레이드 계획 확인해서 보고해", "Check the release plan", "PR #23 확인해 줘").
+    if is_lookup:
+        name = None if no_title else _inquiry_title(first_line, lang, issue, domain, "lookup")
+        if name:
+            return SimpleNamespace(tier="lookup", lang=lang, title=name, dev=False,
+                                   opt_out_memory=no_mem, opt_out_autosave=no_save,
+                                   opt_out_title=no_title, continuation=False)
+
+    return _chat(lang, no_mem, no_save, no_title)
+
+
+def dev_intent(text):
+    """Return a safe bilingual title for recognized Tier 3 development prompts, else None."""
+    info = classify(text)
+    return info.title if info.dev else None
+
+
+def lookup_title(text):
+    """Return a safe bilingual title for Tier 1/2 lookup or analysis prompts, else None."""
+    info = classify(text)
+    return info.title if info.tier in ("lookup", "analysis") else None

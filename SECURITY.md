@@ -102,17 +102,21 @@ record.
 
 ## Scoped personal autosave
 
-Use [standing approval](docs/personal-autosave.md) only for a single owner's
-trusted, registered personal write checkouts. Check the issuer before
-signing in and approving all devices. Exclude sensitive project IDs or
-disable a checkout locally before enabling account autosave. A project
-exclusion revokes autosave only. Use the host's access controls to restrict
-other reads or writes. Verify both logins before using a local `--both`
-override and review scope before switching accounts. Leave any stronger
-host or workspace restrictions in effect. Never globally approve a write tool to enable this
-feature. The host uses [Codex PermissionRequest](https://learn.chatgpt.com/docs/hooks#permissionrequest)
-or [Claude Code PreToolUse](https://code.claude.com/docs/en/hooks#pretooluse)
-for individual eligible calls. OAuth remains under the host's control.
+[Personal autosave](docs/personal-autosave.md) is enabled by default for a
+single owner's trusted, registered personal write checkouts across Codex,
+Claude Code, and Antigravity CLI, and never applies to shared, read-only,
+local-only, or unregistered paths. Disable any sensitive checkout locally with
+`manage.py autosave --disable --apply` (or exclude project IDs in your account
+settings for Codex and Claude Code). On OAuth endpoints with an account
+decision, the server's explicit disable or project exclusion always wins over
+local defaults. Check the issuer before signing in and approving all devices.
+Verify both logins before using a local `--both` override and review scope
+before switching accounts. Leave any stronger host or workspace restrictions
+in effect. Never globally approve a write tool to enable this feature. The host
+uses [Codex PermissionRequest](https://learn.chatgpt.com/docs/hooks#permissionrequest),
+[Claude Code PreToolUse](https://code.claude.com/docs/en/hooks#pretooluse), or
+Antigravity CLI's own tool permission policy alongside Pantry's per-call
+`PreToolUse` verification. OAuth remains under the host's control.
 
 Automation relies on the agent's review of the outcome and evidence.
 Format checks cannot guarantee redaction, successful tests or intent.

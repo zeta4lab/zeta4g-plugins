@@ -335,6 +335,7 @@ class Binding:
             return
         self.label = title(entry["label"])
         self.codex = entry.get("title_cli")
+        self.title_mode = entry.get("title_mode", "replace")
         self.project = entry["project"]
         self.mode = entry["mode"]
         self.device = entry["device"]
@@ -342,7 +343,7 @@ class Binding:
         self.bridge = entry.get("bridge")
         self.policy = entry.get("memory_policy")
         self.auto = entry.get("automatic_sessions", False)
-        if type(self.auto) is not bool or self.mode not in ("read", "write"):
+        if type(self.auto) is not bool or self.mode not in ("read", "write") or self.title_mode not in ("replace", "preserve"):
             raise ValueError
         if version == 1:
             if "memory_scope" in entry:

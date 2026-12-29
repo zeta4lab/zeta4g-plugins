@@ -196,14 +196,18 @@ command with one JSON argument. Replace CHECKPOINT with the quoted path.
 Use reviewed, de-identified summaries. Omit secrets, personal information,
 prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
 
-Both `begin` and `pivot` require `title`, `goal` and `plan` every time. First
+Both `begin` and `pivot` require `title`, `goal` and `plan` every time. Always
+write `title` in the user's prompt language. First
 protect a user-set title with `{"stage":"protect"}`. Still supply a short,
 safe task title (1–54 characters including Korean or English letters; use only
 letters, digits, spaces and `+#_.()·-`).
 Protection keeps the existing conversation title. Limit `goal` to 220
 characters and `plan` to 250. Use `pivot` when the main objective changes.
 For work on the same goal, send `progress` with a `progress` summary. Omit
-`title` on every stage except `begin` and `pivot`.
+`title` on every stage except `begin`, `pivot`, `rename` and `title`. Use
+`{"stage":"title","title":"..."}` for lightweight titling without starting a
+development workflow, and `{"stage":"rename","title":"..."}` only when the user
+explicitly asks to change the current thread title.
 
 ```sh
 python3 -I -B "CHECKPOINT" '{"stage":"begin","title":"Repair recall","goal":"Recover prior decisions","plan":"Inspect scope and run regression tests"}'

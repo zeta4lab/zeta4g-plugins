@@ -24,7 +24,7 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads((PLUGIN / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
         self.assertEqual(manifest["name"], PLUGIN.name)
-        self.assertEqual(manifest["version"], "0.3.4")
+        self.assertEqual(manifest["version"], "0.4.0")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         interface = manifest["extensions"]["com.openai"]["interface"]
         self.assertEqual(interface["displayName"], "Zeta4G Pantry")
@@ -75,7 +75,7 @@ class PackageTests(unittest.TestCase):
         }
         expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "account", "away", "denial", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
+            "account", "away", "denial", "prompts", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 

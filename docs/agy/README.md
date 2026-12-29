@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Development preview `0.3.4`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
+**Development preview `0.4.0`** · Antigravity CLI (`agy`) 1.6.4, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
@@ -36,17 +36,19 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
 Repeat with `--apply` after review. Add `--auto-title` (or run
-`manage.py titles --auto --apply` on an existing checkout) to let `begin` set
-`[<label>] <title>` on untitled root conversations and `pivot` update only a
-Pantry-owned title over the local loopback `ConversationService`. Existing or
-user-renamed titles stay protected (`stage="protect"`); because
-`ConversationService` has no compare-and-swap, Pantry re-checks the current
-title right before updating to narrow the race window and fails closed to
-protected if a concurrent edit is observed. When you explicitly
-ask to rename a session to a Pantry title, `/zeta4g-handoff` can use
-`stage="rename"`. The policy is
-`~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay in
-`agy-sessions` beside it. A linked worktree follows its main checkout's
+`manage.py titles --auto --apply` on an existing checkout) to let `begin` and
+lightweight `stage="title"` set `[<label>] <title>` in the user's prompt
+language over the local loopback `ConversationService`, while `pivot` updates
+a Pantry-owned title and `begin` refines a lightweight `title`-stage title.
+Default `title_mode="replace"` claims an unowned host-generated title once,
+while explicit `stage="protect"` and any later user rename after Pantry owns
+the title stay protected (`--preserve` protects all pre-existing titles).
+Because `ConversationService` has no compare-and-swap, Pantry re-checks the
+current title right before updating to narrow the race window and fails closed
+to protected if a concurrent edit is observed. When you explicitly ask to
+rename a session to a Pantry title, `/zeta4g-handoff` can use `stage="rename"`.
+The policy is `~/.config/zeta4g-pantry/agy-policy.json` and checkpoints stay
+in `agy-sessions` beside it. A linked worktree follows its main checkout's
 registration. Use `--worktree-of` only to register different settings for it.
 
 For remote memory keep your existing user-level `my-zeta4g` entry in
@@ -67,13 +69,16 @@ plugin `mcp_config.json` files.
 | `/zeta4g-handoff` | Clarify a request once and verify a handoff |
 
 Each user prompt needs `memory_projects` and `memory_context` before other
-memory calls. A denial [names its cause](../denial-reasons.md). Every save needs
-your approval of the exact content. You can also correct a personal record after
-reading it. The update creates a new ID that Pantry reads back. To approve updates
-for one checkout, run `manage.py updates --auto` once. It also covers linked
-worktrees that follow the checkout. It does not apply elsewhere or after the
-server changes. This CLI also applies
-its own permission setting.
+memory calls. A denial [names its cause](../denial-reasons.md). Registered
+personal write checkouts enable verified personal autosave by default (sharing
+the local deduplication ledger in `~/.config/zeta4g-pantry/autosave/`; opt out
+with `manage.py autosave --disable --apply`). Shared writes and opted-out
+checkouts still ask for individual approval. You can also correct a personal
+record after reading it. The update creates a new ID that Pantry reads back.
+To approve updates for one checkout, run `manage.py updates --auto` once. It
+also covers linked worktrees that follow the checkout. It does not apply
+elsewhere or after the server changes. This CLI also applies its own permission
+setting.
 
 ## Limits of this host
 
@@ -87,9 +92,9 @@ its own permission setting.
   server permissions narrow.
 - Results of a memory call reach the model as a hook message on its next step.
 - The host reports no session end. Close memory sessions manually.
-- Personal autosave, account folders and repositories and the global `pantry`
-  shortcut are not available. The server's account features recognize Codex and
-  Claude Code only.
+- Account-wide repository discovery, browser account autosave settings, and the
+  global `pantry` shortcut are not available in this host; personal autosave
+  uses checkout-level default-on policy and the shared local ledger.
 
 ## Update and remove
 

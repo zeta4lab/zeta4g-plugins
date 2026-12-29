@@ -46,15 +46,42 @@ class TitleTests(unittest.TestCase):
                 "type": "message", "role": "assistant",
                 "content": [{"type": "output_text", "text": "Isolated test fixture."}],
             }])
+            # Default title_mode="replace" claims an unowned pre-existing title once in user's language.
+            rpc.call("thread/name/set", threadId=lab.sid, name="Auto English Title")
             lab.event("SessionStart", source="startup")
+            self.assertEqual(
+                lab.event("UserPromptSubmit", prompt="현재 자동제목이 기존 제목을 못 바꾸도록 고정되어 있니?"),
+                {},
+            )
+            self.assertEqual(read(), "[Example] 자동제목 확인")
+            self.assertFalse(lab.state()["active"])
+            # Development begin refines the initial lightweight title.
             lab.begin()
             self.assertEqual(read(), "[Example] Repair memory")
             lab.checkpoint("pivot", title="Review tests", goal="Review", plan="Inspect")
             self.assertEqual(read(), "[Example] Review tests")
+            # A user rename after Pantry owns the title is protected.
             rpc.call("thread/name/set", threadId=lab.sid, name="User title")
             lab.checkpoint("pivot", title="Check scope", goal="Check", plan="Test")
             self.assertEqual(read(), "User title")
-            self.assertEqual(lab.state()["title"]["status"], "protected")
+            self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "user_edit"})
+            # Explicit stage="rename" still updates when requested.
+            lab.checkpoint("rename", title="명시적 제목 변경")
+            self.assertEqual(read(), "[Example] 명시적 제목 변경")
+            self.assertEqual(lab.state()["title"]["status"], "managed")
+
+            # Opt-in preserve mode keeps pre-existing non-Pantry titles untouched.
+            lab.manage("titles", "--auto", "--cli", codex, "--preserve", "--apply")
+            lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=False)["thread"]["id"]
+            rpc.call("thread/inject_items", threadId=lab.sid, items=[{
+                "type": "message", "role": "assistant",
+                "content": [{"type": "output_text", "text": "Isolated preserve fixture."}],
+            }])
+            rpc.call("thread/name/set", threadId=lab.sid, name="Keep This Title")
+            lab.event("SessionStart", source="startup")
+            lab.begin()
+            self.assertEqual(read(), "Keep This Title")
+            self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "existing"})
 
 
 if __name__ == "__main__":

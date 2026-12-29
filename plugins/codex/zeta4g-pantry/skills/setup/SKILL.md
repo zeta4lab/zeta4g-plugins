@@ -126,6 +126,14 @@ verify one active Pantry plugin and check the global skill with doctor.
    python3 -I -B "HELPER" setup --label Example --project alpha --device workstation --memory-scope personal
    ```
 
+   Add `--auto-title` (or run `manage.py titles --auto [--preserve] --apply` on
+   an existing checkout) to manage thread titles in the user's language via a
+   trusted Codex CLI. Default `replace` mode claims unowned titles once while
+   protecting explicit `protect` choices and post-ownership user edits.
+   Registered personal write checkouts enable verified personal autosave by
+   default (opt out with `manage.py autosave --disable --apply` or account
+   exclusions).
+
 4. Review the target and preview with the user. Only with authorization to
    register this checkout, repeat the same command with `--apply`. This adds
    a root to the private policy. Existing bindings are never overwritten.

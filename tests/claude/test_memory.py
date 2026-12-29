@@ -38,7 +38,12 @@ class Memory(unittest.TestCase):
     def call(self, tool, args, result, **kw):
         fields = self.envelope(tool, args, **kw)
         response = self.lab.event("PreToolUse", **fields)
-        if tool == "projects" and self.lab.state().get("save_probe"):
+        state = self.lab.state()
+        auto_read = (tool == "projects" and state.get("save_probe")) or (
+            tool in ("projects", "context", "search", "get") and state.get("save_grant")
+            and not state.get("automatic_save") and not state.get("pending_save")
+            and state.get("memory", {}).get("server_mode") == "personal")
+        if auto_read:
             self.assertEqual(response["hookSpecificOutput"]["permissionDecision"], "allow")
         else:
             self.assertEqual(response, {}, tool)

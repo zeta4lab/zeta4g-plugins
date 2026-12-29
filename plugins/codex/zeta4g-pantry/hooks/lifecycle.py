@@ -14,6 +14,7 @@ import delegation
 import denial
 import discovery
 import memory
+import prompts
 import revision
 import titles
 
@@ -34,7 +35,7 @@ ACTIONS = (
 COMMAND = str(Path(__file__).resolve().with_name("checkpoint.py"))
 OFFLINE = "Zeta4G unavailable or unverified. Keep the handoff local. Report the limitation."
 BEGIN = ("For development, follow the zeta4g-pantry:handoff skill and send begin or pivot. "
-         f"{START_HINT} Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
+         f"{START_HINT} Write title in the user's prompt language. Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
 Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 
 
@@ -224,25 +225,28 @@ def prompt(ctx, d, event):
             d["active"] = True
         hint = scope_hint(ctx).strip()
         return extra("UserPromptSubmit", hint) if hint else {}
-    candidate = titles.intent(event.get("prompt"))
+    info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
+    candidate = info.title if info.dev else None
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate) if new_turn and not resumed else ""
-    d["active"] = d["active"] or bool(candidate or automatic)
+    d["active"] = d["active"] or bool(info.dev or automatic)
     if d["active"]:
         d["outcome"] = "pending"
+    title_candidate = info.title if (info.dev or info.tier in ("lookup", "analysis")) else None
     if (
-        candidate
-        and not d["title"].get("status")
+        title_candidate
+        and ctx.codex
+        and not d["title"].get("owned")
+        and d["title"].get("status") != "protected"
         and d.get("source") in ("startup", "resume", "clear", "fork")
     ):
-        if titles.manage(ctx, d, candidate) == "managed":
-            d["title"]["initial"] = True
+        titles.manage(ctx, d, title_candidate, initial=True)
     d["status"] = "open"
     if resumed or d["active"]:
         text = BEGIN + scope_hint(ctx)
         # Route once using the existing turn boundary. Never echo or persist prompt text.
         if d.get("turn"):
             d["guided_turn"] = d["turn"]
-        if new_turn and (candidate or automatic) and not resumed:
+        if new_turn and (info.dev or automatic) and not resumed:
             text += automatic
             text += (" Let handoff alone clarify this request once before planning."
                      " Reuse any existing clarification. A prompt draft grants no execution permission.")
@@ -270,6 +274,9 @@ def checkpoint(ctx, d, data):
         rows = list(memory.manual_closures(ctx, d))
         status = {
             "mode": ctx.mode, "automatic": ctx.auto, "outcome": d.get("outcome"),
+            "auto_title": bool(ctx.codex),
+            "title_mode": ctx.title_mode if ctx.codex else "off",
+            "title": d.get("title", {}).get("status", "unset"),
             "registration": ("account" if ctx.repository_binding else
                              "worktree" if ctx.inherited else "checkout"),
             "personal_autosave": autosave.status(ctx),
@@ -297,8 +304,20 @@ def checkpoint(ctx, d, data):
         d["outcome"] = "idle"
         return extra("PostToolUse", "Casual chat. Skip development checks.")
     if stage == "protect":
-        d["title"] = {"status": "protected"}
+        d["title"] = {"status": "protected", "explicit": True}
         return extra("PostToolUse", "Custom title protected.")
+    if stage == "title":
+        status = titles.manage(ctx, d, data["title"], initial=True)
+        if status == "managed":
+            return extra("PostToolUse", "Title managed.")
+        if status == "protected":
+            return extra("PostToolUse", "Title protected.")
+        return extra("PostToolUse", "Title manual · configure title_cli to manage titles automatically.")
+    if stage == "rename":
+        status = titles.manage(ctx, d, data["title"], explicit=True)
+        if status == "managed":
+            return extra("PostToolUse", "Title updated · managed.")
+        return extra("PostToolUse", "Title manual · Codex App Server unavailable or unverified.")
     if stage == "begin" and d["checks"].get("begun"):
         return extra("PostToolUse", "Checkpoint received · begin already recorded. Reuse it or pivot for a new goal.")
     d["active"] = True

@@ -203,7 +203,7 @@ def stop_continuation(lab, service):
 
 
 def managed_titles(lab, service):
-    """Verify real loopback ConversationService title management on begin, pivot and rename."""
+    """Verify real loopback ConversationService title management on title, begin, pivot and rename."""
     import hashlib
     lab.manage("titles", "--auto", "--apply")
     finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
@@ -211,6 +211,7 @@ def managed_titles(lab, service):
     before = set(lab.store.glob("*/*/state.json"))
     try:
         seen = converse(lab, service, "Fix the title workflow", [
+            helper(lab, "title", title="Initial title check"),
             helper(lab, "begin", title="Repair search", goal="Manage title", plan="Check live API"),
             helper(lab, "pivot", title="Review resume", goal="Pivot title", plan="Update owned title"),
             helper(lab, "rename", title="Final handoff"),
@@ -218,9 +219,10 @@ def managed_titles(lab, service):
             helper(lab, "finish", memory="unchanged", why="Title verification only", **finish)])
     finally:
         lab.manage("titles", "--off", "--apply")
-    expect(seen[1], "Checkpoint received · begin · Title managed")
-    expect(seen[2], "Checkpoint received · pivot · Title managed")
-    expect(seen[3], "Title updated · managed.")
+    expect(seen[1], "Title managed.")
+    expect(seen[2], "Checkpoint received · begin · Title managed")
+    expect(seen[3], "Checkpoint received · pivot · Title managed")
+    expect(seen[4], "Title updated · managed.")
     path, = set(lab.store.glob("*/*/state.json")) - before
     state = json.loads(path.read_text())
     expected_owned = hashlib.sha256(b"[Example] Final handoff").hexdigest()
@@ -228,7 +230,41 @@ def managed_titles(lab, service):
         raise AssertionError(("Unexpected managed title state", state.get("outcome"), state.get("title")))
     if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
         raise AssertionError("Unexpected memory calls during managed titles check")
-    print("Antigravity managed, pivoted and renamed the live conversation title via ConversationService")
+    print("Antigravity managed, refined, pivoted and renamed the live conversation title via ConversationService")
+
+
+def personal_autosave(lab, service):
+    """Verify default-on personal autosave end to end with the live Antigravity CLI."""
+    record = dict(type="decision", title="Autosave check", content="Default personal autosave verified on Antigravity.")
+    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
+                  tests="Autosave session passed", issues="None", next="None", handoff="Verified",
+                  memory="auto", record=record)
+    before = set(lab.store.glob("*/*/state.json"))
+
+    def auto_save(payload):
+        req, = set(re.findall(r"request_id=(pa-[a-f0-9]{32})", payload))
+        return lazy("memory_save", dict(project="alpha", agent="agy", device="workstation", scope="personal",
+                                        session_id=SESSION, request_id=req, **record))
+
+    seen = converse(lab, service, "Implement the autosave feature", [
+        helper(lab, "begin", title="Autosave check", goal="Verify default autosave", plan="Run live loop"),
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
+        helper(lab, "finish", **finish),
+        start, auto_save,
+        lambda payload: lazy("memory_get", dict(project="alpha", id=saved_id(payload)))])
+    expect(seen[0], "Personal autosave approved")
+    expect(seen[4], "memory_session_start once")
+    expect(seen[5], "memory_save once")
+    expect(seen[6], "Now call memory_get")
+    expect(seen[7], "Personal autosave verified with memory_get")
+    names = [line.split()[0] for line in calls(lab)]
+    if names != ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_get"]:
+        raise AssertionError(("Unexpected autosave memory calls", names))
+    path, = set(lab.store.glob("*/*/state.json")) - before
+    state = json.loads(path.read_text())
+    if state["outcome"] != "complete" or "automatic_save" in state or "pending_save" in state:
+        raise AssertionError(("Incomplete autosave state", state.get("outcome"), state.get("checks")))
+    print("Antigravity completed default-on personal autosave with verified memory_get readback")
 
 
 def verify(lab, service):
@@ -240,6 +276,7 @@ def verify(lab, service):
     revise(lab, service)
     stop_continuation(lab, service)
     managed_titles(lab, service)
+    personal_autosave(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
                     [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])

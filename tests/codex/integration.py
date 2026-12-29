@@ -95,7 +95,7 @@ class CodexMemory(unittest.TestCase):
                 lab.begin()
 
             def call(tool, *, expect_personal=False, **args):
-                event = dict(tool_name=TOOLS + tool, tool_input=args)
+                event = dict(tool_name=TOOLS + tool, tool_input=args, tool_use_id=str(uuid.uuid4()))
                 self.assertEqual(lab.event("PreToolUse", **event), {})
                 result = rpc.call("mcpServer/tool/call", threadId=lab.sid,
                                   server="my-zeta4g", tool=tool, arguments=args)

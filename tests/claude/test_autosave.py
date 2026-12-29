@@ -55,9 +55,10 @@ class PersonalAutosave(unittest.TestCase):
 
     def test_pr_review_starts_development_but_a_pr_look_up_only_gets_a_title(self):
         lab = self.c.lab
-        for text, name, develops in (("Review PR #23", "#23 코드 리뷰", True),
+        for text, name, develops in (("Review PR #23", "#23 Code Review", True),
                                      ("PR #23 점검해 줘", "#23 검증", True),
-                                     ("PR #23 확인해 줘", "#23 확인", False)):
+                                     ("PR #23 확인해 줘", "#23 확인", False),
+                                     ("Check PR #23", "#23 Check", False)):
             with self.subTest(text):
                 lab.sid = str(uuid.uuid4())
                 lab.event("SessionStart", source="startup")
