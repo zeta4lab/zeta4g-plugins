@@ -55,7 +55,16 @@ jobs:
           npm install --global --no-audit --no-fund "@openai/codex@$CODEX_CLI_VERSION"
           codex --version
       - name: Check package, setup, worktrees and recovery
-        run: python3 -B -m unittest discover -s tests/codex -t . -v
+        # Each module uses its own temporary homes. Keep the macOS job within its time limit.
+        shell: bash
+        run: |
+          find tests/codex -type f -name 'test*.py' -print0 |
+            xargs -0 -n 1 -P 3 sh -c '
+              rc=0
+              output=$(python3 -B -m unittest -v "$1" 2>&1) || rc=$?
+              printf "%s\n" "$output"
+              exit "$rc"
+            ' unittest
       - name: Check installation, discovery, update and removal
         run: python3 -B -m tests.codex.install
       - name: Check title ownership with a disposable App Server
