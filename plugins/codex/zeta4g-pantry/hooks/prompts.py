@@ -155,11 +155,20 @@ CONTINUATION = re.compile(
 )
 
 # A request can precede another clause. Don't split 진행해도 or stop at 해 in 해 주지 마.
-REQUEST_END_KO = r"(?:해\s*(?:줘요?|주세요|라)|하세요|하자|해(?!\s+(?:주|줘|줄)))\b"
-REVIEW_EDIT = re.compile(r"리뷰.{0,58}?(?:수정|변경)(?:을|도)?\s*(?:진행\s*)?" + REQUEST_END_KO)
+REQUEST_SUFFIX_KO = r"(?:\s*(?:줘요?|주세요|라)|(?!\s+(?:주|줘|줄)))\b"
+REQUEST_END_KO = rf"(?:해{REQUEST_SUFFIX_KO}|(?:하세요|하자)\b)"
+
+# Capture only the requested edit, so a review subject such as "a fix" cannot set the action.
+REVIEW_EDIT_KO = re.compile(
+    r"리뷰.{0,58}?"
+    rf"(고쳐{REQUEST_SUFFIX_KO}|(?:수정|변경)(?:을|도)?\s*(?:진행\s*)?{REQUEST_END_KO})"
+)
+REVIEW_EDIT_EN = re.compile(
+    r"\breview\b.{0,58}?\b(?:and|then)\s+(?:please\s+)?(fix|repair|resolve|change|modify|update|patch)\b", re.I
+)
 HANDOFF_REQUEST = re.compile(
-    rf"{HANDOFF_KO}(?:를)?\s*{REQUEST_END_KO}"
-    r"|^(?:please\s+)?prepare\s+(?:(?:a|the)\s+)?hand[- ]?off\b",
+    rf"{HANDOFF_KO}(?:를)?\s*(?:(?:문서(?:를)?\s*)?(?:작성|저장|준비)\s*)?{REQUEST_END_KO}"
+    r"|^(?:please\s+)?(?:prepare|write|create|save)\s+(?:(?:a|the)\s+)?hand[- ]?off\b",
     re.I,
 )
 
@@ -340,7 +349,7 @@ def classify(text, continuing=False, _tail=True):
         if resume:
             name = "인수인계 작업 재개" if lang == "ko" else "Resume Work"
         else:
-            name = "인수인계" if lang == "ko" else "Handoff"
+            name = "핸드오프 작성" if lang == "ko" else "Prepare Handoff"
         return SimpleNamespace(tier="dev", lang=lang, title=None if no_title else name, dev=True,
                                opt_out_memory=no_mem, opt_out_autosave=no_save,
                                opt_out_title=no_title, continuation=resume)
@@ -368,9 +377,10 @@ def classify(text, continuing=False, _tail=True):
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
                                    opt_out_title=no_title, continuation=False)
-        # A review can be followed by an edit command, but a change can also be the review subject.
-        if action == "코드 리뷰" and REVIEW_EDIT.search(first_line):
-            action = "변경"
+        if action in ("코드 리뷰", "Code Review"):
+            edit = REVIEW_EDIT_KO.search(first_line) or REVIEW_EDIT_EN.search(first_line)
+            if edit:
+                action = _pick(VERBS, edit[1], lang)
         if action in ("오류 수정", "Bug Fix", "리팩터링", "Refactor", "구현", "Implementation", "배포", "Release", "변경", "Update"):
             name = None if no_title else action
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
