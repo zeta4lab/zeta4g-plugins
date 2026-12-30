@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/agy/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**버전 `0.5.3`** · Antigravity CLI(`agy`) 1.6.5, Git, POSIX 셸, Python 3.11 이상
+**버전 `0.6.0`** · Antigravity CLI(`agy`) 1.6.5, Git, POSIX 셸, Python 3.11 이상
 
 [기본 플러그인 형식](https://antigravity.google/docs/build-plugins)인 루트의
 `plugin.json`과 `hooks.json`을 사용합니다. Codex나 Claude Code용 패키지는
@@ -12,14 +12,14 @@
 
 ## 공식 배포본 설치하기
 
-[0.5.3 릴리스](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.5.3)에서
-`zeta4g-pantry-agy-0.5.3.zip`과 `SHA256SUMS`를 새 폴더에 내려받으세요. 그 폴더에서
+[0.6.0 릴리스](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.6.0)에서
+`zeta4g-pantry-agy-0.6.0.zip`과 `SHA256SUMS`를 새 폴더에 내려받으세요. 그 폴더에서
 파일을 검증한 뒤 압축을 풀어 설치합니다. 기존 작업 경로 설정은 유지됩니다.
 
 ```sh
 umask 022
 shasum -a 256 -c SHA256SUMS &&
-  unzip -q zeta4g-pantry-agy-0.5.3.zip &&
+  unzip -q zeta4g-pantry-agy-0.6.0.zip &&
   agy plugin validate zeta4g-pantry --strict &&
   agy plugin install zeta4g-pantry &&
   agy plugin list

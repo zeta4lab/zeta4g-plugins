@@ -13,7 +13,7 @@ class Package(unittest.TestCase):
         manifest = json.loads((PACKAGE / "plugin.json").read_text())
         self.assertEqual(manifest["$schema"], "https://antigravity.google/schemas/v1/plugin.json")
         self.assertEqual(manifest["name"], "zeta4g-pantry")
-        self.assertEqual(VERSION, "0.5.3")
+        self.assertEqual(VERSION, "0.6.0")
         self.assertEqual(manifest["license"], "LicenseRef-Zeta4G-Workflow-1.0")
         self.assertTrue((PACKAGE / manifest["logo"]).is_file())
 
