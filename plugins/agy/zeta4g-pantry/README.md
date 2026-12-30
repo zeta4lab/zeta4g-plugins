@@ -1,6 +1,6 @@
 # Zeta4G Pantry for Antigravity CLI
 
-Version `0.5.1`. Requires Git, Python 3.11+, a POSIX shell and Antigravity CLI.
+Version `0.5.2`. Requires Git, Python 3.11+, a POSIX shell and Antigravity CLI.
 The first-prompt title checks use `agy` 1.6.5.
 
 Install this folder with `agy plugin install`. Review the four hook events in
