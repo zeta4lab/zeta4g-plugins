@@ -59,9 +59,11 @@ class FirstTitle(unittest.TestCase):
         lab.run("/usr/bin/git", "config", "extensions.worktreeConfig", "true")
         lab.run("/usr/bin/git", "config", "--worktree", "core.untrackedCache", "true", cwd=tree)
         for prompt, title, dev in (("리뷰후, 수정진행해.", "변경", True),
-                                   ("핸드오프해.", "인수인계", True),
+                                   ("리뷰 후 고쳐줘", "오류 수정", True),
+                                   ("핸드오프해.", "핸드오프 작성", True),
+                                   ("핸드오프를 저장해줘", "핸드오프 작성", True),
                                    ("핸드오프 받고 진행해", "인수인계 작업 재개", True),
-                                   ("Prepare a handoff", "Handoff", True),
+                                   ("Prepare a handoff", "Prepare Handoff", True),
                                    ("핸드오프 내용을 확인해 줘", "세션 확인", False),
                                    ("리뷰해줘. 수정은 하지 마", None, False)):
             with self.subTest(prompt=prompt):
