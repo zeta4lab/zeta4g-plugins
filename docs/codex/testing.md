@@ -43,7 +43,7 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
 | Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
 | Installation | Actual Codex install and discovery, one global setup, reinstall, changed handoff at a new version with an unchanged global entry, and plugin removal |
-| Title ownership | Actual App Server thread creation, managed rename and protection of a user-set title |
+| Title ownership | Actual App Server threads, later edits, opt-in protection, switching modes and explicit renames |
 | Simulated round trip | Actual App Server tool calls with the synthetic MCP process, interrupted save, resumed readback, closure and manual checks across two threads |
 
 The [CI workflow](../../.github/workflows/ci.yml) runs these checks on Linux

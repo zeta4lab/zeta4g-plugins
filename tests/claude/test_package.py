@@ -30,7 +30,7 @@ class Package(unittest.TestCase):
                  "skills/setup/global-pantry.md", "README.md"}
         files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
         files.update(f"hooks/{name}.py" for name in ("account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "checkpoint", "connection", "delegation",
-                                                     "lifecycle", "manage", "memory", "run", "state", "titles"))
+                                                     "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
             self.assertFalse(path.is_symlink())

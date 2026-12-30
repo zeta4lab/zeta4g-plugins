@@ -94,6 +94,7 @@ actually receives the Pantry startup context. Trust alone cannot establish that
 a hook ran or that memory is reachable.
 
 
-If the first observed event is a prompt, automatic naming may fill an empty
-title. Existing names are protected. Status reports `session_start_seen=false`.
+If the first observed event is a prompt, automatic naming uses the selected
+title policy. Choose `--preserve` to keep existing names and later edits.
+Status reports `session_start_seen=false`.
 A title alone cannot prove that startup ran or that memory is available.

@@ -19,6 +19,7 @@ import memory
 import prompts
 import references
 import revision
+import title_policy
 import titles
 
 TAG = "zeta4g-pantry"
@@ -231,7 +232,7 @@ def prompt(ctx, d, event):
         hint = scope_hint(ctx).strip()
         return extra("UserPromptSubmit", hint) if hint else {}
     info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
-    if info.dev and info.opt_out_title:
+    if info.opt_out_title:
         d["title"] = {"status": "protected", "explicit": True}
     candidate = info.title if info.dev else None
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate) if new_turn and not resumed else ""
@@ -243,13 +244,12 @@ def prompt(ctx, d, event):
         title_candidate
         and ctx.codex
         and not d["title"].get("owned")
-        and d["title"].get("status") != "protected"
+        and not title_policy.protected(ctx, d["title"])
         and (d.get("source") in ("startup", "resume", "clear", "fork")
              or (not d.get("source") and new_turn and event.get("turn_id")))
     ):
-        # An installed hook can first see a thread at prompt submission.
-        # Keep any existing name in that case. Never fabricate a startup event.
-        titles.manage(ctx, d, title_candidate, initial=True, keep_existing=not d.get("source"))
+        # A first prompt can name the verified root without fabricating a startup event.
+        titles.manage(ctx, d, title_candidate, initial=True)
     d["status"] = "open"
     if resumed or d["active"]:
         text = BEGIN + scope_hint(ctx)
@@ -742,7 +742,7 @@ def main(expected):
             if activation:
                 message = discovery.activate(ctx, d, row, clear_turn, BEGIN, scope_hint(ctx))
                 if (ctx.codex and row.get("title") and not d["title"].get("owned")
-                        and d["title"].get("status") != "protected"):
+                        and not title_policy.protected(ctx, d["title"])):
                     titles.manage(ctx, d, row["title"], initial=True)
                 output = extra(expected, message)
             elif chosen:

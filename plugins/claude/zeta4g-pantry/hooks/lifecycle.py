@@ -221,6 +221,7 @@ def prompt(ctx, d, event):
             d.update(turn=turn, active=True)
         return {}
     d["recent_prompts"] = (recent + [turn])[-32:]
+    titles.observe(ctx, d, event)
     resumed = d["status"] == "interrupted"
     clear_turn(ctx, d)
     if d["memory"].get("closed"):
@@ -232,7 +233,7 @@ def prompt(ctx, d, event):
         # The conversation may have started elsewhere, without a session start here.
         d["memory"].setdefault("request", start_key())
     info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
-    if info.dev and info.opt_out_title:
+    if info.opt_out_title:
         d["title"] = {"status": "protected", "explicit": True}
     candidate = info.title if info.dev else None
     automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
@@ -299,6 +300,8 @@ def checkpoint(ctx, d, data):
         d["outcome"] = "idle"
         return extra("PostToolUse", "Casual chat. Skip development checks.")
     if stage == "protect":
+        if ctx.repository_binding:
+            discovery.protect_title(ctx, d["turn"])
         d["title"] = {"status": "protected", "explicit": True}
         return extra("PostToolUse", "Custom title protected.")
     if stage == "begin" and d["checks"].get("begun"):
@@ -508,8 +511,6 @@ def refusal(ctx, d, op, ev):
 
 def handle(ctx, d, ev):
     name = ev["hook_event_name"]
-    if name in ("SessionStart", "UserPromptSubmit"):
-        titles.observe(ctx, d, ev)
     if name in ("PreToolUse", "PostToolUse") and ev.get("tool_name", "").startswith(Z4):
         source = ev.get("mcp_server") or {}
         if source.get("name") != memory.SERVER or source.get("source") != "user":
@@ -556,6 +557,7 @@ def handle(ctx, d, ev):
         source = ev.get("source")
         if source not in ("startup", "resume", "compact", "clear", "fork"):
             raise ValueError
+        titles.observe(ctx, d, ev)
         ctx.cleanup()
         return prepare(ctx, d, source)
     if name == "UserPromptSubmit":

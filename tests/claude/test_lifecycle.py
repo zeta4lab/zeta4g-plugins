@@ -118,20 +118,48 @@ class Lifecycle(unittest.TestCase):
             self.assertIn("Checkpoint received", lab.checkpoint("progress", progress="Resuming checks"))
         old, lab.prompt = lab.prompt, str(uuid.uuid4())
         self.assertIn("Let handoff alone", str(submit(0)))
-        self.assertFalse(lab.submit(prompt_id=old))
+        current_title = lab.state()["title"]
+        self.assertFalse(lab.submit(prompt_id=old, session_title="Outdated name"))
         self.assertEqual(lab.state()["turn"], lab.prompt)
+        self.assertEqual(lab.state()["title"], current_title)
         self.assertNotIn("PRIVATE-EXAMPLE", str(lab.state()) + str(answers))
         self.assertEqual(len(list(lab.data.rglob("state.json"))), 1)
+
+    def test_explicit_title_choice_in_a_question_survives_the_next_task(self):
+        lab = self.lab
+        lab.setup("local", "--auto-title")
+        lab.event("SessionStart", source="startup")
+        self.assertFalse(lab.submit("배포 계획 확인해 줘. 기존 제목 유지."))
+        self.assertFalse(lab.state()["active"])
+        lab.prompt = str(uuid.uuid4())
+        self.assertNotIn("sessionTitle", lab.submit(session_title="User choice")["hookSpecificOutput"])
+        self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
 
     def test_renamed_mid_session_and_incompatible_handoff(self):
         lab = self.lab
         lab.setup("local", "--auto-title")
         lab.manage("setup-global", "--apply")
         lab.event("SessionStart", source="startup")
-        self.assertIn("sessionTitle", lab.submit()["hookSpecificOutput"])
+        initial = lab.submit()["hookSpecificOutput"]["sessionTitle"]
+        lab.prompt = str(uuid.uuid4())
+        self.assertNotIn("sessionTitle", lab.submit(session_title=initial)["hookSpecificOutput"])
+        lab.prompt = str(uuid.uuid4())
+        result = lab.submit("Check the release plan", session_title="Later host title")
+        self.assertEqual(result, {"hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit", "sessionTitle": "[Example] Release Plan Check"}})
+        self.assertEqual(lab.state()["title"]["status"], "managed")
+        self.assertNotIn("Later host title", str(lab.state()))
+        lab.manage("titles", "--auto", "--preserve", "--apply")
         lab.prompt = str(uuid.uuid4())
         self.assertNotIn("sessionTitle", lab.submit(session_title="User choice")["hookSpecificOutput"])
         self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "user_edit"})
+        lab.manage("titles", "--auto", "--replace", "--apply")
+        lab.prompt = str(uuid.uuid4())
+        self.assertEqual(lab.submit(session_title="User choice")["hookSpecificOutput"]["sessionTitle"], initial)
+        lab.checkpoint("protect")
+        lab.prompt = str(uuid.uuid4())
+        self.assertNotIn("sessionTitle", lab.submit(session_title="Custom title")["hookSpecificOutput"])
+        self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
         handoff = lab.plugin / "skills/handoff/SKILL.md"
         handoff.write_text(handoff.read_text().replace("pantry-delegation: v1", "pantry-delegation: v2"))
         self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_skill"], "incompatible")
@@ -220,7 +248,7 @@ class Lifecycle(unittest.TestCase):
         text = "Check the release plan"
         lab.event("SessionStart", source="startup")
         self.assertEqual(lab.submit(text), {})
-        # Default replace mode replaces an unowned pre-existing title once via manage.py titles.
+        # Default replace mode can change a pre-existing title.
         lab.manage("titles", "--auto", "--apply")
         self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "replace")
         lab.prompt = str(uuid.uuid4())

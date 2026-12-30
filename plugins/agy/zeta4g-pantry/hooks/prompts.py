@@ -302,7 +302,10 @@ def classify(text, continuing=False, _tail=True):
 
     if not head or CASUAL.fullmatch(head) or first_line.startswith(("/", "$")):
         return _chat(lang, no_mem, no_save, no_title)
-    if is_prompt_draft(text) or is_inspection(text) or PROHIBITED_HEAD.search(first_line):
+    if is_prompt_draft(text):
+        # A title instruction inside a draft applies to its recipient.
+        return _chat(lang, no_mem, no_save, False)
+    if is_inspection(text) or PROHIBITED_HEAD.search(first_line):
         return _chat(lang, no_mem, no_save, no_title)
     # Bare single-line greeting with no follow-up work (e.g. "안녕하세요", "alpha 안녕?").
     if len(lines) <= 1 and GREETING_PREFIX.search(first_line) and not (DEV_FRAMING.search(first_line) or LOOK_CUE.search(first_line)):

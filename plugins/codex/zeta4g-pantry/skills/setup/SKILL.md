@@ -128,8 +128,9 @@ verify one active Pantry plugin and check the global skill with doctor.
 
    Add `--auto-title` (or run `manage.py titles --auto [--preserve] --apply` on
    an existing checkout) to manage thread titles in the user's language via a
-   trusted Codex CLI. Default `replace` mode claims unowned titles once while
-   protecting explicit `protect` choices and post-ownership user edits.
+   trusted Codex CLI. Default `replace` mode can overwrite existing titles
+   and later edits. Use `--preserve` to keep both or `--replace` to switch back.
+   Explicit `protect` requests apply in either mode.
    Registered personal write checkouts enable verified personal autosave by
    default (opt out with `manage.py autosave --disable --apply` or account
    exclusions).

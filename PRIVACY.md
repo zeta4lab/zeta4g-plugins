@@ -64,7 +64,9 @@ Default profiles share a private random device value in
 pinned alias takes precedence. Keep this file on the device. Under
 `repository-sessions` beside it, the hook keeps private thread state
 including turn IDs, a prompt fingerprint, policy selectors, a common commit,
-the plugin data location, connection details and lookup identifiers. A
+the plugin data location, connection details and lookup identifiers. For
+automatic titles this can include a fixed-vocabulary suggestion, a hash of
+the title Pantry proposed and an explicit protection preference. A
 completed session end discards the selection and keeps replay protection.
 Interrupted records can persist. Explicit device profiles retain configured
 folder limits, owners, exclusions, aliases, CLI paths and connection
@@ -74,7 +76,9 @@ Existing logins and memories stay intact.
 ## Work from outside a checkout
 
 An eligible prompt that names one registered personal project can supply a
-title when automatic titles are enabled. This leaves memory access unchanged.
+title when automatic titles are enabled. The default `replace` policy can
+overwrite a title you edited. Use `--preserve` to keep existing titles and
+later edits. Titling alone leaves memory access unchanged.
 Pantry stores the chosen project name under `~/.config/zeta4g-pantry/away/` with
 the conversation ID as the file name. A later choice removes files older than 30
 days.

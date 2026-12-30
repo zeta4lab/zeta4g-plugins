@@ -26,7 +26,7 @@ the manual instructions below for local, read-only, shared or individual grants.
 
 ```mermaid
 flowchart LR
-    Start["1 · Start<br/>Check the project and resume"] --> Title["2 · Title<br/>Keep user-set titles"]
+    Start["1 · Start<br/>Check the project and resume"] --> Title["2 · Title<br/>Apply the chosen title policy"]
     Title --> Work["3 · Develop<br/>Implement, test, review"]
     Work <--> Context["4 · Checkpoint<br/>Recover after interruption"]
     Work --> End["6 · Finish<br/>Check results and hand off"]
@@ -34,10 +34,12 @@ flowchart LR
     End -->|Approved save and readback| Memory
 ```
 
-Nine [Codex hooks](lifecycle.md) connect these steps. Automatic titles
-(default `replace` mode when enabled via `titles --auto`, with opt-in `--preserve`
-and lightweight bilingual lookup/analysis titling) and automatic session
-management are opt-in. Personal autosave is enabled by default on registered
+Nine [Codex hooks](lifecycle.md) connect these steps. Automatic titles and
+automatic session management are opt-in. With `titles --auto`, the default
+`replace` mode can replace existing titles and later edits by you or Codex.
+Add `--preserve` to protect both or `--replace` to switch back. A question
+or analysis request can get a title without starting development.
+Personal autosave is enabled by default on registered
 version 2 `personal` write checkouts (with per-checkout opt-out via
 `autosave --disable --apply`). A handoff is verified only when
 the stored record matches its scope, content, project, agent and original
@@ -84,11 +86,16 @@ already registered device. Review the proposed change before applying it.
 The global skill keeps existing device checks and delegates the workflow
 to one active `zeta4g-pantry:handoff`. It adds no hooks.
 
-For later compatible releases, update only the plugin. Review changed hooks
+For most compatible releases, update only the plugin. Review changed hooks
 in `/hooks` and reopen Codex. The global file stays in place. The
 [doctor skill](lifecycle.md#global-delegation) checks the link and
 flags duplicate enabled plugins. Each device keeps its own permissions,
 credentials and checkpoint data.
+
+If you already use the optional Codex global path checker for account
+discovery, [refresh that checker](../account-repositories.md#existing-profiles-and-removal)
+to pick up the new linked worktree rules. An older checker can still report
+`ready`. Plugin-only setups need no global installation. Keep your OAuth login.
 
 ## Move from the Workflow preview
 

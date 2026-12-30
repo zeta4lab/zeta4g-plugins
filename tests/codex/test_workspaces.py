@@ -588,8 +588,45 @@ class AccountWorkspaces(unittest.TestCase):
         c.lab.prompt = str(uuid.uuid4())
         turn2 = c.lab.event("UserPromptSubmit", prompt="메모리 버그 수정해 줘", cwd=claude_wt, process_cwd=root)
         self.assertEqual(turn2["hookSpecificOutput"].get("sessionTitle"), "[alpha] 메모리 오류 수정")
-        # Turn 3 must not overwrite an already-titled session.
+        # Pending discovery cannot name the thread from an unverified project.
         c.lab.prompt = str(uuid.uuid4())
         turn3 = c.lab.event("UserPromptSubmit", prompt="테스트 수정해 줘", cwd=claude_wt, process_cwd=root,
                             session_title="User renamed")
         self.assertNotIn("sessionTitle", turn3["hookSpecificOutput"])
+
+    def test_verified_account_titles_follow_later_edits_and_explicit_protection(self):
+        _, c = automatic(self)
+        c.resolve()
+
+        def submit(existing, text="Fix the memory bug"):
+            c.lab.prompt = str(uuid.uuid4())
+            output = c.lab.submit(text, session_title=existing)["hookSpecificOutput"]
+            meta = c.metadata()
+            c.pre(meta)
+            c.post(meta, c.policy())
+            lookup = c.lookup()
+            c.pre(lookup)
+            c.post(lookup, c.response())
+            return output.get("sessionTitle")
+
+        proposed = submit("Initial name")
+        self.assertEqual(proposed, "[alpha] Memory Bug Fix")
+        self.assertIsNone(submit(proposed, "Refactor the parser"))
+        self.assertEqual(submit("Later host title", "Refactor the parser"), "[alpha] Code Refactor")
+        self.assertNotIn("Later host title", str(c.lab.state()))
+        c.lab.checkpoint("protect")
+        self.assertIsNone(submit("Protected name"))
+        self.assertEqual(c.lab.state()["title"], {"status": "protected", "explicit": True})
+
+    def test_account_title_opt_out_survives_activation(self):
+        for client in automatic(self):
+            with self.subTest(agent=client.identity["agent"]):
+                client.submit("Keep the existing title and fix the memory bug")
+                meta = client.metadata()
+                client.pre(meta)
+                client.post(meta, client.policy())
+                lookup = client.lookup()
+                client.pre(lookup)
+                client.post(lookup, client.response())
+                client.lab.checkpoint("begin", title="Repair memory", goal="Fix", plan="Test")
+                self.assertEqual(client.lab.state()["title"], {"status": "protected", "explicit": True})

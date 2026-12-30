@@ -1,8 +1,7 @@
 """Rename only the root thread identified by a real hook.
 
-Default title_mode="replace" claims an unowned (e.g. host-generated) title once
-while protecting explicit stage="protect" choices and any later user rename after
-Pantry owns the title. title_mode="preserve" keeps any pre-existing title untouched.
+By default a host or user edit can be replaced at the next title update.
+Use preserve for existing names and later edits, or protect one conversation.
 """
 
 import json
@@ -17,6 +16,7 @@ import away
 
 from checkpoint import title
 import prompts
+import title_policy
 from state import HOME, CODEX, ENV, digest, repository, trusted_executable
 from transport import Unix, Stdio, RPCError
 
@@ -78,20 +78,20 @@ def current(client, ctx):
 
 
 def outside(ctx, policy, event):
-    """Only name an empty root thread. Do not create a project binding or session."""
+    """Use the named project's title policy without creating a binding or session."""
     match = away.named_title(policy, event.get("prompt"))
     if not match:
         return
     root, entry, candidate = match
     if entry.get("title_cli"):
-        target = SimpleNamespace(root=root, outside=ctx.cwd, sid=ctx.sid, codex=entry["title_cli"],
-                                 label=title(entry["label"]), title_mode="preserve")
+        target = SimpleNamespace(root=root, outside=ctx.cwd, label_only=True, sid=ctx.sid, codex=entry["title_cli"],
+                                 label=title(entry["label"]), title_mode=entry.get("title_mode", "replace"))
         manage(target, {"title": {}}, candidate, initial=True)
 
 
-def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False, keep_existing=False):
+def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False):
     t = d["title"]
-    if not explicit and t.get("status") == "protected":
+    if not explicit and title_policy.protected(ctx, t):
         return "protected"
     wanted = f"[{ctx.label}] {title(requested)}"
     if not ctx.codex:
@@ -122,13 +122,10 @@ def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False, kee
                     raise RPCError
                 old = current(client, ctx)
                 if not explicit:
-                    if t.get("owned") and digest(old or "") != t["owned"]:
-                        t.clear()
-                        t.update(status="protected", reason="user_edit")
-                        return "protected"
-                    if not t.get("owned") and old and (keep_existing or ctx.title_mode == "preserve"):
-                        t.clear()
-                        t.update(status="protected", reason="existing")
+                    if getattr(ctx, "label_only", False) and old and old.startswith(f"[{ctx.label}] "):
+                        return "managed"
+                    title_policy.observe(ctx, t, old)
+                    if title_policy.protected(ctx, t):
                         return "protected"
                     if t.get("owned") and not pivot and t["owned"] != digest(wanted):
                         # The skill must explicitly identify a change of primary purpose.

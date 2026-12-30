@@ -59,7 +59,10 @@ def named_title(policy, text):
     root = Path(named[0][0])
     if not root.is_absolute() or root.resolve() != root or not root.is_dir():
         return None
-    return root, policy["repositories"][str(root)], info.title
+    entry = policy["repositories"][str(root)]
+    if entry.get("title_mode", "replace") not in ("replace", "preserve"):
+        return None
+    return root, entry, info.title
 
 
 def record(sid):

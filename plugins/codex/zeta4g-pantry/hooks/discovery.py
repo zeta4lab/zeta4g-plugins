@@ -14,7 +14,7 @@ import memory
 import prompts
 import titles
 import workspaces
-from state import AGENT, HOME, ID, NAME, POLICY, atomic, lock, private_dir, read_json, repository
+from state import AGENT, HOME, ID, NAME, POLICY, atomic, digest, lock, private_dir, read_json, repository
 
 NATIVE = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 LOOKUP = "pantry_repository"
@@ -31,7 +31,8 @@ def intent(ev, continuing):
     info = prompts.classify(text, continuing=bool(continuing))
     if info.opt_out_memory or not info.dev:
         return None
-    return "" if info.opt_out_autosave else autosave.prompt_key(text, info.title, continuing)
+    key = "" if info.opt_out_autosave else autosave.prompt_key(text, info.title, continuing)
+    return key, info.title, info.opt_out_title
 
 
 def context(name, message):
@@ -153,27 +154,35 @@ def entry(root, policy, p, info, row):
     return root, value, row["binding"], policy
 
 
-def prompt_title(ev, continuing):
-    text = ev.get("prompt")
-    if not isinstance(text, str) or not text.strip():
-        return None
-    info = prompts.classify(text, continuing=bool(continuing))
-    if info.opt_out_memory or info.opt_out_title or not info.dev:
-        return None
-    return info.title
+def protect_title(ctx, turn):
+    """The prompt hook must honor a protected title before the next lookup completes."""
+    path = checkout.record_path(ctx.repo, ctx.sid)
+    with lock(path.parent):
+        row = read_json(path)
+        require(row["phase"] == "active" and row["session"] == ctx.sid and row["turn"] == turn
+                and row["binding"] == ctx.repository_binding)
+        row["protect_title"] = True
+        atomic(path, row)
 
 
-def attach_title(reply, ev, previous, candidate):
-    if PRIMARY or not candidate or previous.get("titled"):
-        return reply
+def attach_title(reply, ev, previous, row):
+    if PRIMARY or not row.get("title") or row.get("protect_title"):
+        return
     project = previous.get("project") if previous.get("phase") == "active" else None
     if not project or not NAME.fullmatch(project):
-        return reply
+        return
     existing = ev.get("session_title")
-    if existing and existing.startswith(f"[{project}] "):
-        return reply
-    reply["hookSpecificOutput"]["sessionTitle"] = f"[{project}] {candidate}"
-    return reply
+    if existing is not None and not isinstance(existing, str):
+        return
+    owned = previous.get("titled")
+    # Older versions stored only a boolean. An omitted title is not evidence of a change.
+    if owned and (not isinstance(existing, str) or owned == digest(existing)):
+        return
+    if not isinstance(owned, str) and existing and existing.startswith(f"[{project}] "):
+        return
+    wanted = f"[{project}] {row['title']}"
+    reply["hookSpecificOutput"]["sessionTitle"] = wanted
+    row["titled"] = digest(wanted)
 
 
 def route(ctx, ev, base):
@@ -197,12 +206,12 @@ def route(ctx, ev, base):
     require(not base.is_relative_to(root) and base.is_absolute() and base.resolve() == base)
     path = checkout.record_path(root, sid)
     turn = ev.get(TURN)
-    start = first_key = None
+    start = first_intent = None
     if not os.path.lexists(path):
         if name != "UserPromptSubmit":
             return None
-        first_key = intent(ev, False)
-        if first_key is None:
+        first_intent = intent(ev, False)
+        if first_intent is None:
             return None
         if automatic:
             # Do not create settings or records for ineligible or unconfigured checkouts.
@@ -227,24 +236,25 @@ def route(ctx, ev, base):
             row = dict(version=1, agent=AGENT, phase="blocked", turn=turn, session=sid,
                        base=str(base), recent=(recent + [turn])[-32:])
             block(path, row)
-            key = first_key if first_key is not None and not previous else intent(ev, previous.get("phase") == "active")
-            if key is None:
+            request = first_intent if first_intent and not previous else intent(ev, previous.get("phase") == "active")
+            if request is None:
                 return {}
+            key, candidate, keep = request
             row.update(prompt=key)
-            candidate = prompt_title(ev, previous.get("phase") == "active")
-            if candidate:
+            if keep or (not PRIMARY and previous.get("protect_title")):
+                row["protect_title"] = True
+            elif candidate:
                 row["title"] = candidate
             if previous.get("titled"):
-                row["titled"] = True
+                row["titled"] = previous["titled"]
         elif not os.path.lexists(path) or read_json(path).get("phase") == "blocked":
             return None
         try:
             if name == "UserPromptSubmit" and automatic:
                 row.update(start or prepare_workspace(ctx, policy, base))
                 require(checkout.device_policy() == policy)
-                reply = attach_title(context(name, workspaces.NOTICE), ev, previous, row.get("title"))
-                if "sessionTitle" in reply["hookSpecificOutput"]:
-                    row["titled"] = True
+                reply = context(name, workspaces.NOTICE)
+                attach_title(reply, ev, previous, row)
                 atomic(path, row)
                 return reply
             root2, gitdir = repository(ctx.cwd)
@@ -256,9 +266,8 @@ def route(ctx, ev, base):
                 check_runtime(p, base, False, cwd=ctx.cwd)
                 notice = identify(row, root, gitdir, policy, cwd=ctx.cwd)
                 require(checkout.device_policy() == policy)
-                reply = attach_title(context(name, notice), ev, previous, row.get("title"))
-                if "sessionTitle" in reply["hookSpecificOutput"]:
-                    row["titled"] = True
+                reply = context(name, notice)
+                attach_title(reply, ev, previous, row)
                 atomic(path, row)
                 return reply
             row, info, effective = checkout.observed(root, gitdir, policy, sid, cwd=ctx.cwd)
@@ -315,6 +324,12 @@ def route(ctx, ev, base):
 def activate(ctx, d, row, clear_turn, begin, hint):
     """Join the normal checkpoint workflow once, without storing or replaying a prompt."""
     clear_turn(ctx, d)
+    if row.get("protect_title"):
+        d["title"] = {"status": "protected", "explicit": True}
+    elif not PRIMARY and d["title"].get("explicit"):
+        protect_title(ctx, row["turn"])
+    elif not PRIMARY and isinstance(row.get("titled"), str):
+        d["title"] = {"status": "managed", "owned": row["titled"]}
     ctx.count(d, "UserPromptSubmit")
     details = memory.start(ctx, d)
     d.update(turn=row["turn"], repository_binding=row["binding"], status="open",

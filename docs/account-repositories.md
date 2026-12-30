@@ -116,9 +116,11 @@ skip discovery.
   stops on conflicting custom code. A different Python path on the first
   line of the older checker is not a conflict. Codex `doctor --json` reports
   `global_path_gate=review` when the helper needs attention. Other states
-  include `absent` for plugin-only use, `ready` for the current checker and
-  `device-only` for a previous checker. Configure separate Claude profiles
-  manually.
+  include `absent` for plugin-only use and `device-only` for a previous checker.
+  `ready` means the installed files match their receipt. An older checker can
+  still report `ready` and reject linked worktrees with safe Git settings.
+  Refresh it to use the new rules. The command also resumes discovery, so
+  skip it if discovery should stay paused. Configure separate Claude profiles manually.
 - For a device profile, keep using `setup-global` with `--personal-root`,
   `--github-owner`, `--device`, `--gh` and any `--exclude-root` paths.
   To pause discovery on one client, preview `setup-global --disable-repositories`.

@@ -5,7 +5,7 @@ description: Use Zeta4G Pantry for development, review, recovery, handoffs and P
 
 # Zeta4G Pantry
 
-Use the user's language. Protect existing titles. Preserve all device and
+Use the user's language. Follow the selected title policy. Preserve all device and
 workspace restrictions. Never commit, push, open a PR, merge, deploy or end a
 session without authorization. A missing required path check means local work
 only. Never infer memory access from skill availability.

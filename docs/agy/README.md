@@ -72,9 +72,9 @@ metadata and resumed conversations. This operation never reads or modifies
 the transcript or conversation database.
 
 When the local `ConversationService` is available, `begin` can refine the
-first title and `pivot` updates a Pantry-owned title. The default `replace`
-mode can claim a host-generated title once. Use `--preserve` to keep all
-existing titles. Pantry respects `stage="protect"` and later user edits.
+first title and `pivot` can update it. The default `replace` mode can replace
+existing titles and later edits by you or the host. Use `--preserve` to keep
+both or `--replace` to switch back. `stage="protect"` protects one conversation.
 The service has no compare-and-swap, so Pantry checks again just before
 updating and stops if it detects a concurrent edit. Only an explicit rename
 request permits `/zeta4g-handoff` to use `stage="rename"`.
@@ -92,8 +92,8 @@ entry in workspace `.agents`, `.agent`, `_agents` or `_agent` MCP files, or in
 plugin `mcp_config.json` files.
 
 Outside Git, with automatic titles enabled, mention one registered personal
-project to fill an empty title. This leaves the project unselected and memory
-closed. An existing name is preserved.
+project to use its title policy. This leaves the project unselected and memory
+closed.
 
 ## Use it
 

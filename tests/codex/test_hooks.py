@@ -38,6 +38,15 @@ class HookTests(unittest.TestCase):
         self.assertEqual((state["status"], state["outcome"]), ("ended", "complete"))
         self.assertNotIn("Fix the memory bug", json.dumps(state))
 
+    def test_explicit_title_choice_in_a_question_survives_the_next_task(self):
+        lab = self.lab
+        lab.event("SessionStart", source="startup")
+        lab.event("UserPromptSubmit", prompt="배포 계획 확인해 줘. 기존 제목 유지.")
+        self.assertFalse(lab.state()["active"])
+        lab.turn = str(uuid.uuid4())
+        self.assertIn("Title protected", str(lab.begin()))
+        self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
+
     def test_refused_title_executable_names_the_fix(self):
         lab = self.lab
         codex = lab.home / "codex"
@@ -72,6 +81,7 @@ class HookTests(unittest.TestCase):
         lab.event("SessionStart", source="startup")
         for request in (
             "Optimize this prompt: Fix the memory bug and run tests",
+            "Optimize this prompt: Keep the existing title and fix the tests",
             'Optimize this prompt "fix the API bug"',
             "Improve this prompt to fix a bug in the tests",
             "Improve my prompt for a code review",

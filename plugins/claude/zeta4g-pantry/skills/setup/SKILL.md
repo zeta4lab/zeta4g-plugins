@@ -78,9 +78,10 @@ conflicting local limits. Never start discovery during setup.
 From the selected Git checkout use the user's project, label and device alias.
 Preview before writing. Local checkpoints need no server. Titles are manual
 unless the user requests `--auto-title` (or later toggles them with
-`manage.py titles --auto [--preserve] --apply`; default `replace` mode claims
-unowned titles once while protecting explicit `protect` and post-ownership user
-edits). A linked worktree already
+`manage.py titles --auto [--preserve] --apply`). Default `replace` mode can
+overwrite existing titles and later edits. Use `--preserve` to keep both or
+`--replace` to switch back. Explicit `protect` requests apply in either mode.
+A linked worktree already
 follows its registered main checkout. Register it with `--worktree-of` and the
 approved main checkout only when the user wants different settings there.
 
