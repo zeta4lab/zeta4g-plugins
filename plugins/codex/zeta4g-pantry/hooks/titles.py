@@ -27,6 +27,32 @@ REFUSED = ("The title_cli executable is missing, owned by another user or writab
            "Reinstall Codex with umask 022 or choose a trusted executable.")
 
 
+def default_cli(root, primary):
+    """Discover a user or system installation without searching a checkout's PATH."""
+    for path in (HOME / ".local/bin/codex", HOME / ".npm-global/bin/codex", HOME / ".codex/bin/codex",
+                 Path("/opt/homebrew/bin/codex"), Path("/usr/local/bin/codex"), Path("/usr/bin/codex"),
+                 Path("/home/linuxbrew/.linuxbrew/bin/codex"), Path("/Applications/Codex.app/Contents/Resources/codex")):
+        if not os.path.lexists(path):
+            continue
+        try:
+            for folder in (root, primary):
+                trusted_executable(path, folder, "codex")
+            for candidate in (path, path.resolve(strict=True)):
+                if candidate.is_relative_to(HOME):
+                    if repository(candidate.parent)[0]:
+                        return None
+                    for folder in candidate.parents:
+                        if folder == HOME:
+                            break
+                        meta = folder.lstat()
+                        if folder.is_symlink() or meta.st_uid != os.getuid() or meta.st_mode & 0o022:
+                            return None
+            return str(path)
+        except ERRORS:
+            return None
+    return None
+
+
 def connect(mode, left, executable):
     # npm's Codex entry point uses /usr/bin/env node. Homebrew and CI
     # install node beside the CLI rather than in /usr/bin.

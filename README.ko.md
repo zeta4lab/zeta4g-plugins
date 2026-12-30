@@ -38,8 +38,9 @@ python3 -B -m tests.agy.install
 
 [개인 폴더와 GitHub 소유자](docs/account-repositories.ko.md)를 계정에서
 한 번 승인하세요. `~/github/example example`처럼 입력하면 각 기기의 홈을
-기준으로 적용됩니다. 저장소도 기존 개인 프로젝트에 한 번만 연결하면 Codex와
-Claude Code가 복제본과 연결된 작업 트리를 자동으로 확인합니다. 각 앱에서
+기준으로 적용됩니다. `pantry_connect`를 지원하는 환경에서 Codex, Claude Code,
+agy는 첫 개발 요청부터 세션 제목을 갱신하고 기존 연결을 사용합니다.
+연결이 없는 저장소는 빈 개인 프로젝트를 만들어 연결합니다. 각 앱에서
 플러그인 한 개와 검토한 훅, 기존 OAuth·GitHub 로그인을 유지하세요.
 기기에서 직접 지정한 제한이 우선합니다.
 

@@ -22,7 +22,8 @@ class Package(unittest.TestCase):
                  "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
         files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "lifecycle", "manage",
-                                                     "memory", "run", "state", "title_policy", "titles"))
+                                                     "memory", "run", "state", "title_policy", "titles",
+                                                     "checkout", "github", "workspaces", "discovery"))
         actual = set()
         for path in PACKAGE.rglob("*"):
             self.assertFalse(path.is_symlink())
@@ -30,8 +31,12 @@ class Package(unittest.TestCase):
                 actual.add(path.relative_to(PACKAGE).as_posix())
                 if path.suffix in (".md", ".py", ".json", ".sh"):
                     text = path.read_text()
+                    if path == PACKAGE / "hooks/checkout.py":
+                        names = 'PROFILES = ("policy.json", "claude-policy.json", "agy-policy.json")'
+                        self.assertEqual(text.splitlines().count(names), 1)
+                        text = text.replace(names, "", 1)
                     if path == PACKAGE / "hooks/registrations.py":
-                        # Offline policy inventory is the only cross-client naming exception here.
+                        # Only policy inventory and checkout constraints name sibling policies.
                         names = 'CLIENTS = {"codex": "policy.json", "claude": "claude-policy.json", "agy": "agy-policy.json"}'
                         self.assertEqual(text.splitlines().count(names), 1)
                         text = text.replace(names, "", 1)

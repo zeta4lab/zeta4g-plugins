@@ -41,8 +41,12 @@ workspaces**. Saving replaces the list. **Clear personal workspaces** stops
 this route. A change affects the next check. Reopen the page to make any
 other change. Never submit a browser decision from a tool.
 
-Skip registration for existing links. For a new link, verify the requested
-existing personal project ID. Review the exact checkout and confirm the
+A verified repository in an approved account folder can connect on its
+first development request. If no link exists, the hook can request
+`pantry_connect` for one empty personal project. This does not authorize
+a memory save. Keep the current OAuth scopes and tool restrictions.
+Use the following optional preview only to map a repository to a specific
+existing personal project. Review the exact checkout and confirm the
 owner authorized a GitHub query for it before running this one-time preview.
 
 ```sh
@@ -59,8 +63,9 @@ Never copy credentials, sessions or device data.
 ### Local limits and optional global link
 
 Keep explicit checkout registrations and configured device folders in force.
-A device profile uses its own approved parents and skips account folder
-discovery. Omit `--verify-current` when previewing its eligible repositories.
+A device profile checks existing links first. A new project must also
+match a current account folder rule. Omit `--verify-current` when
+previewing eligible repositories with this profile.
 Only for a requested device profile, preview `setup-global` with
 `--personal-root ABSOLUTE_PARENT --github-owner OWNER --device ALIAS --gh ABSOLUTE_GH`.
 Repeat the folder and owner flags as needed and supply all

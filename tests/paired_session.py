@@ -20,9 +20,13 @@ class PairedSession(unittest.TestCase):
     def test_account_workspace_independent_profiles(self):
         self.check_account(True, workspace=True)
 
-    def check_account(self, registered, workspace=False):
-        from tests.codex.test_workspaces import REVISION, selector
+    def test_new_folder_project_first_prompt(self):
+        self.check_account(True, workspace=True, missing=True)
+
+    def check_account(self, registered, workspace=False, missing=False):
+        from tests.codex.test_workspaces import PROJECT, REVISION, selector
         from tests.repositories import clone, profile, BINDING, KEY
+        project = PROJECT if missing else "alpha"
         x = codex.Lab()
         self.addCleanup(x.close)
         c = claude.Lab(install=False)
@@ -45,13 +49,20 @@ class PairedSession(unittest.TestCase):
                         if name == "pantry_workspaces" and args == {}:
                             return dict(version=1, agent=self.identity["agent"], mode="personal",
                                         revision=REVISION, rules=[rule], excluded=[])
-                    if name == "pantry_repository" and args == registration:
-                        return dict(version=1, **registration, binding=BINDING, project="alpha",
+                    if missing and name == "pantry_repository" and args == registration:
+                        return dict(version=1, **registration, binding=None, project=None,
+                                    agent=self.identity["agent"], mode="personal")
+                    if name == ("pantry_connect" if missing else "pantry_repository") and args == registration:
+                        return dict(version=1, **registration, binding=BINDING, project=project,
                                     agent=self.identity["agent"], mode="personal")
                     if args.get("repository_binding") != BINDING:
                         raise AssertionError("Missing repository selection")
+                    if name != "memory_projects" and args.get("project") != project:
+                        raise AssertionError("Wrong project")
                 if name == "memory_projects":
-                    return dict(approval(self), **args)
+                    grant = dict(approval(self), projects=[project], **args)
+                    grant["project_access"][0]["project"] = project
+                    return grant
                 if name == "memory_context":
                     return {"memories": []}
                 if name == "memory_save":
@@ -66,10 +77,13 @@ class PairedSession(unittest.TestCase):
                         receipts.append(receipt)
                         return receipt
                 if name == "memory_get" and args["id"] == MID:
-                    return readback(receipts[0])
+                    detail = readback(receipts[0])
+                    detail["memory"]["project"] = project
+                    return detail
                 raise AssertionError("Unexpected account operation")
 
         left_peer, right_peer = Account(c, barrier), Account(c, barrier)
+        right_peer.check_first_title = missing
         left_peer.identity = dict(project="alpha", agent="codex", device="lab")
         left_peer.registered = right_peer.registered = registered
         left_peer.workspace = right_peer.workspace = workspace
@@ -106,9 +120,12 @@ class PairedSession(unittest.TestCase):
         if workspace:
             expected["pantry_workspaces"] = 2
             self.assertFalse(x.policy.exists() or c.policy.exists())
+            self.assertEqual(right["title"]["status"], "managed")
+        if missing:
+            expected["pantry_connect"] = 2
         self.assertEqual(Counter(log.read_text().splitlines()), expected)
         self.assertEqual([r["duplicate"] for r in receipts], [False, True])
-        self.assertEqual(approvals, 4 + int(registered) + int(workspace))
+        self.assertEqual(approvals, 4 + int(registered) + int(workspace) + int(missing))
         for agent, lab, data in (("codex", x, left), ("claude", c, right)):
             self.assertFalse(list((lab.policy.parent / "autosave").glob("consent-*.json")))
             self.assertEqual(data["outcome"], "complete")

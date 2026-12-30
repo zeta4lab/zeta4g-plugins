@@ -97,6 +97,8 @@ def binding_pin(ctx):
 
 def grant(ctx):
     """Default ON for registered personal write checkouts unless explicitly disabled."""
+    if getattr(ctx, "repository_binding", None):
+        return None
     if not ctx.requires_mode or ctx.memory_scope != "personal" or ctx.mode != "write":
         return None
     ctx, row = choice(ctx)

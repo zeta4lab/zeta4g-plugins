@@ -42,6 +42,14 @@ The files are copied to `~/.gemini/config/plugins/zeta4g-pantry`. Review the
 four hook events in `/hooks` and open a new conversation. No MCP server is
 installed.
 
+## Connect from an approved personal folder
+
+[Approve a folder and GitHub owner](../account-repositories.md) and keep the
+existing user-level OAuth connection. With `pantry_connect`, a development
+prompt can connect a new repository to an empty personal project. The first
+invocation can set the task title before the account check. Offline
+`registration=check-at-runtime` means the account check is still pending.
+
 ## Bind one checkout
 
 Ask `/zeta4g-setup` for a preview from the target Git checkout. The
@@ -134,9 +142,9 @@ file name may identify a local account. Keep file contents and secrets out.
 - Results of a memory call reach the model as a hook message on its next step.
 - The host reports no session end. After seven idle days, status can show
   a previous session for explicit manual closure. Check the exact ID first.
-- Account-wide repository discovery, browser account autosave settings, and the
-  global `pantry` shortcut are not available in this host; personal autosave
-  uses checkout-level default-on policy and the shared local ledger.
+- Account discovery grants no autosave. Personal autosave uses an explicit
+  checkout registration and the shared local ledger. The global `pantry`
+  shortcut is unavailable in this host.
 
 ## Update and remove
 

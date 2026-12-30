@@ -113,6 +113,14 @@ def check_files(native, automatic):
     return "ready" if "workspaces.py" in receipt else "device-only"
 
 
+def check_creation():
+    """An optional older global checker cannot report the new write operation."""
+    if os.path.lexists(SCRIPTS):
+        receipt = read_json(SCRIPTS / ".repository-gate.json")
+        for name in ("checkout.py", "global_gate.py", "workspaces.py"):
+            require(receipt.get(name) == digest(Path(__file__).with_name(name).read_text()))
+
+
 def observe(report, base, bucket, sid, binding=None, turn=None):
     path = base / "sessions" / bucket / sid / "state.json"
     if not os.path.lexists(path):
@@ -176,10 +184,12 @@ def status(legacy=False):
                 report = dict(scope="workspace", project=None, policy="ok", server=SERVER,
                               session_owner="plugin", mcp_checked_live=False, memory_scope="local",
                               reason="account_workspace_pending")
-                if "repository" in row:
+                if "repository" in row and not row.get("check_device"):
                     report.update(scope="discovery", reason="account_repository_pending",
                                   repository=row["repository"])
-                    if automatic:
+                    if row.get("connecting"):
+                        report.update(operation="pantry_connect", reason="account_project_pending")
+                    if "workspace" in row:
                         report["workspace"] = row["workspace"]
                 return report
             binding, turn = row["binding"], row["turn"]
@@ -226,7 +236,7 @@ def status(legacy=False):
                       policy="ok", registration="account" if binding else "checkout")
         if binding:
             report["repository_binding"] = binding
-            if automatic:
+            if "workspace" in row:
                 report["workspace"] = row["workspace"]
         if base is None:
             return dict(report, session_status="awaiting_hook")

@@ -1,4 +1,4 @@
-"""One policy check and one identity lookup at most per development prompt. The host owns all OAuth traffic."""
+"""Pair workspace discovery and optional project creation. The host owns all OAuth traffic."""
 import os
 from pathlib import Path
 import re
@@ -6,7 +6,7 @@ import subprocess
 
 import autosave
 import checkout
-from checkout import HEX, PROFILE, PROFILES, RUNTIME, fingerprint, require
+from checkout import PROFILE, PROFILES, RUNTIME, fingerprint, require
 import delegation
 from denial import Refused
 import github
@@ -14,13 +14,12 @@ import memory
 import prompts
 import titles
 import workspaces
-from state import AGENT, HOME, ID, NAME, POLICY, atomic, digest, lock, private_dir, read_json, repository
+from state import AGENT, HOME, ID, POLICY, atomic, digest, lock, private_dir, read_json, repository
 
 NATIVE = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
-LOOKUP = "pantry_repository"
 PRIMARY = POLICY.name == PROFILES[0]
 TURN = "turn_id" if PRIMARY else "prompt_id"
-BLOCKED = "No verified account repository for this turn. Keep work local."
+BLOCKED = workspaces.BLOCKED
 EVENTS = ("PreToolUse", "PostToolUse", "PermissionRequest")
 
 
@@ -55,8 +54,11 @@ def prepare_workspace(ctx, policy, base):
 
 
 def block(path, row):
-    # Keep only replay protection after rejection, cancellation or session end.
-    atomic(path, dict(phase="blocked", recent=row["recent"]))
+    # Revoke access without forgetting an explicit request to preserve this thread's name.
+    keep = dict(phase="blocked", recent=row["recent"])
+    if row.get("protect_title"):
+        keep["protect_title"] = True
+    atomic(path, keep)
 
 
 def identify(row, root, gitdir, effective, cwd=None):
@@ -69,16 +71,26 @@ def identify(row, root, gitdir, effective, cwd=None):
     return ("Trusted personal workspace. For development only. " + gate +
             "Use native my-zeta4g pantry_repository once with " + fields +
             ". This checks the account registration only. Wait for the paired hook before any memory or "
-            "checkpoint call. If missing or rejected, keep work local. Do not repeat discovery.")
+            "checkpoint call. Follow a paired folder or project creation request if supplied. "
+            "On failure keep work local. Do not repeat discovery.")
+
+
+def check_creation(root, row, policy):
+    if PRIMARY:
+        import global_gate
+        global_gate.check_creation()
+        expected = row["connection"] if row.get("automatic") else checkout.profile(policy)["connection"]
+        require(memory.repository_connection(root, creating=True) == expected)
 
 
 def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
     tool = ev["tool_name"]
     first = op == workspaces.TOOL
-    ready, sent = workspaces.PENDING if first else ("ready", "sent")
-    args = {} if first else {"repository": row["repository"]}
-    if not first and row.get("automatic"):
-        args["workspace"] = row["workspace"]
+    ready, sent = workspaces.PENDING if row["phase"] in workspaces.PENDING else ("ready", "sent")
+    expected, args = workspaces.request(row)
+    require(op == expected)
+    if op == workspaces.CONNECT or row.get("check_device"):
+        check_creation(root, row, policy)
     key = ev.get("tool_use_id")
     if name == "PermissionRequest":
         if (not PRIMARY or not row.get("eligible") or row["phase"] != sent
@@ -97,6 +109,8 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
         if PRIMARY:
             return {}
         reason = "Account workspace policy only." if first else "Verified account repository lookup."
+        if op == workspaces.CONNECT:
+            reason = "Connect this verified repository in the approved personal folder."
         return {"hookSpecificOutput": {"hookEventName": name, "permissionDecision": "allow",
                                        "permissionDecisionReason": reason}}
     require(name == "PostToolUse" and row["phase"] == sent
@@ -107,26 +121,24 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
     data = memory.result(ev["tool_response"])
     if first:
         try:
-            effective = workspaces.accept(root, gitdir, policy, row, data, cwd=cwd)
-            check_runtime(checkout.profile(effective), Path(row["base"]), True, cwd=cwd)
-            notice = identify(row, root, gitdir, effective, cwd=cwd)
-            require(checkout.device_policy() == policy
-                    and memory.repository_connection(root, True) == row["connection"])
+            if row.get("check_device"):
+                notice = workspaces.device_match(row, root, gitdir, policy, data, cwd)
+            else:
+                effective = workspaces.accept(root, gitdir, policy, row, data, cwd=cwd)
+                check_runtime(checkout.profile(effective), Path(row["base"]), True, cwd=cwd)
+                notice = identify(row, root, gitdir, effective, cwd=cwd)
+                require(memory.repository_connection(root, True) == row["connection"])
+            require(checkout.device_policy() == policy)
         except (subprocess.SubprocessError, SystemExit, *memory.ERRORS):
             return context(name, BLOCKED)
         atomic(path, row)
         return context(name, notice)
-    require(set(data) == {"version", "agent", "mode", "binding", "project", *args}
-            and type(data["version"]) is int and data["version"] == 1
-            and data["agent"] == AGENT and data["mode"] == "personal"
-            and all(data[k] == v for k, v in args.items()))
-    if data["project"] is None and data["binding"] is None:
-        return context(name, BLOCKED)
-    require(HEX.fullmatch(data["binding"]) and NAME.fullmatch(data["project"])
-            and info["project"] in (None, data["project"]))
-    row.update(phase="active", binding=data["binding"], project=data["project"])
-    atomic(path, row)
-    return None
+    notice = workspaces.resolve(row, info, data, policy)
+    if notice != BLOCKED:
+        if notice:
+            check_creation(root, row, policy)
+        atomic(path, row)
+    return context(name, notice) if notice else None
 
 
 def title_settings(policy):
@@ -140,13 +152,15 @@ def title_settings(policy):
 
 
 def entry(root, policy, p, info, row):
-    value = dict(label=row["project"], project=row["project"], device=p["device"],
+    value = dict(label=workspaces.label(row, info), project=row["project"], device=p["device"],
                  mode="write", memory_scope="personal")
     if PRIMARY:
         value.update(url=p["connection"]["url"], automatic_sessions=False)
         configured = title_settings(policy)
         if configured:
             value["title_cli"], value["title_mode"] = configured
+        elif cli := titles.default_cli(root, info["primary"]):
+            value.update(title_cli=cli, title_mode="replace")
     else:
         value.update(connection=p["connection"], auto_title=True, title_mode="replace")
     if root != info["primary"]:
@@ -168,19 +182,30 @@ def protect_title(ctx, turn):
 def attach_title(reply, ev, previous, row):
     if PRIMARY or not row.get("title") or row.get("protect_title"):
         return
-    project = previous.get("project") if previous.get("phase") == "active" else None
-    if not project or not NAME.fullmatch(project):
-        return
     existing = ev.get("session_title")
     if existing is not None and not isinstance(existing, str):
         return
+    row["title_local"] = row["local"]
+    if not previous or previous.get("phase") == "blocked":
+        # The host accepts sessionTitle on this event, before any account call.
+        # Use only the local fixed vocabulary. Never label a pending checkout
+        # with a repository, folder, account or guessed project.
+        reply["hookSpecificOutput"]["sessionTitle"] = row["title"]
+        row["titled"] = digest(row["title"])
+        return
+    if (previous.get("phase") != "active" or previous.get("title_local") != row["local"]
+            or not checkout.NAME.fullmatch(previous.get("project", ""))):
+        return
+    project = previous["project"]
+    generated = project == workspaces.project_id(previous)
     owned = previous.get("titled")
-    # Older versions stored only a boolean. An omitted title is not evidence of a change.
-    if owned and (not isinstance(existing, str) or owned == digest(existing)):
+    # Only a manually named project can refine the initial task with a prefix.
+    if owned and (generated or owned != digest(previous.get("title", ""))) and (
+            not isinstance(existing, str) or owned == digest(existing)):
         return
     if not isinstance(owned, str) and existing and existing.startswith(f"[{project}] "):
         return
-    wanted = f"[{project}] {row['title']}"
+    wanted = row["title"] if generated else f"[{project}] {row['title']}"
     reply["hookSpecificOutput"]["sessionTitle"] = wanted
     row["titled"] = digest(wanted)
 
@@ -235,13 +260,17 @@ def route(ctx, ev, base):
                 return {}
             row = dict(version=1, agent=AGENT, phase="blocked", turn=turn, session=sid,
                        base=str(base), recent=(recent + [turn])[-32:])
+            if previous.get("protect_title"):
+                row["protect_title"] = True
             block(path, row)
             request = first_intent if first_intent and not previous else intent(ev, previous.get("phase") == "active")
             if request is None:
                 return {}
             key, candidate, keep = request
             row.update(prompt=key)
-            if keep or (not PRIMARY and previous.get("protect_title")):
+            if previous.get("phase") == "active" and "workspace" not in previous:
+                row["previous_binding"] = True
+            if keep:
                 row["protect_title"] = True
             elif candidate:
                 row["title"] = candidate
@@ -283,7 +312,7 @@ def route(ctx, ev, base):
                     if source.get("name") != memory.SERVER or source.get("source") != "user":
                         raise Refused("source")
                 op = ev["tool_name"][len(NATIVE[0]):]
-                if op in (LOOKUP, workspaces.TOOL):
+                if op in workspaces.TOOLS:
                     try:
                         output = resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=ctx.cwd)
                     except memory.ERRORS:

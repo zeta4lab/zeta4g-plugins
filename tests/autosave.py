@@ -34,6 +34,10 @@ def native_step(helper, author, number, payload, barrier=None):
             if workspace:
                 args["workspace"] = repository[2].decode()
             return "pantry_repository", args
+        if b"pantry_connect once with repository=" in payload:
+            if number == 1:
+                return "pantry_connect", dict(repository=repository[1].decode(), workspace=repository[2].decode())
+            number -= 1
         if workspace:
             target = re.search(rb"current account project ([a-z0-9_-]+) and device ([a-z]+-[a-f0-9]{32})", payload)
             if not target:

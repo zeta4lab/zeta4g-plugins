@@ -53,11 +53,20 @@ before Pantry knows if the account has a matching repository. The hook
 compares recent commit IDs locally. It does not upload local commits,
 files or prompts to GitHub.
 
-The owner's browser submits numeric GitHub owner and repository IDs and an
-existing project ID for encrypted account storage. A single repository
-lookup sends a fingerprint of the numeric pair and, for account folders,
-the matching rule fingerprint. The service can return a project and an
-opaque binding for later requests.
+An optional manual registration stores numeric GitHub owner and repository
+IDs and the chosen project ID in encrypted account settings. Removing one
+retains its fingerprint to prevent automatic reconnection. The hook sends a
+fingerprint of the numeric pair and, for account folders, the matching rule
+fingerprint. For an unlinked repository in an approved folder, the first
+development request can send both fingerprints to `pantry_connect`. The
+server stores the repository fingerprint on an empty personal project
+under the account namespace. Repeated requests reuse that project.
+Changing folder rules invalidates the previous binding. It does not delete
+projects or records. Creating a project grants no autosave consent.
+
+Claude Code and agy can set a local task title before an account reply.
+It uses fixed vocabulary. Codex can include a verified repository or project
+label in a local thread title. Ask to keep a title to prevent replacement.
 
 Default profiles share a private random device value in
 `~/.config/zeta4g-pantry/device.json` for distinct client aliases. An existing

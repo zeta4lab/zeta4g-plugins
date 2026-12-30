@@ -7,10 +7,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = {client: Path("plugins") / client / "zeta4g-pantry"
             for client in ("codex", "claude", "agy")}
-COMMON = ("artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision",
-          "title_policy")
-ACCOUNT_CLIENTS = ("account", "autosave", "checkout", "discovery", "enrollment",
-                   "github", "workspaces")
+COMMON = ("artifacts", "away", "checkout", "closures", "denial", "github", "prompts", "recall", "references",
+          "registrations", "revision", "title_policy", "workspaces")
+ACCOUNT_CLIENTS = ("account", "autosave", "discovery", "enrollment")
 
 
 def copies():

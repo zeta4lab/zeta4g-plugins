@@ -90,8 +90,8 @@ def setup(args):
         spec = changed[PROFILE]
         print("Device", spec["device"], "| OAuth", spec["connection"]["url"], "| GitHub CLI", spec["gh"])
         print("Trusted personal folders", spec["roots"], "| excluded", spec["exclude"], "| owners", spec["owners"])
-        print("Verify GitHub identity and history. Resolve only this fingerprint via native OAuth. "
-              "Inherit personal write access only for an owner-registered project. No account or OAuth edits.")
+        print("Verify GitHub identity and history. Look up this fingerprint via native OAuth. "
+              "A new project also needs a matching account folder. Setup makes no account or OAuth edits.")
     if not args.disable_repositories:
         if POLICY.name == PROFILES[0]:
             import global_gate
@@ -215,6 +215,8 @@ def diagnose(current, args):
         try:
             native = global_gate.legacy_profile(candidate)
             report["global_path_gate"] = global_gate.check_files(native, PROFILE not in current)
+            if report["global_path_gate"] == "ready":
+                global_gate.check_creation()
         except memory.ERRORS:
             report["global_path_gate"] = "review"
     if args.json:

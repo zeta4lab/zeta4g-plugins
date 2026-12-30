@@ -35,7 +35,8 @@ Only explicit user requests permit `rename`.
 
 Verified personal autosave is enabled by default for registered personal write
 checkouts (opt out with `manage.py autosave --disable --apply`), while shared
-and read-only checkouts stay manual. Account-wide repository registration and
-automatic sessions are not available in this client.
+and read-only checkouts stay manual. On an approved personal folder and GitHub
+owner match, the hook can request `pantry_connect` for an unlinked repository.
+That creates an empty personal project without a session or autosave grant.
 The host permits a call if a hook times out. Keep server permissions narrow.
 See [license](LICENSE) for permitted use.

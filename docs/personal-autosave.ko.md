@@ -15,10 +15,10 @@ Pantry 0.5.3에서는 **Codex**, **Claude Code**, **Antigravity CLI** 모두
    각 기기에서 사용할 클라이언트에 Pantry를 설치하고 신뢰한 훅과 기존
    `my-zeta4g` 사용자 OAuth 로그인을 유지합니다. 계정은 같아도 클라이언트와
    기기마다 별칭과 세션을 구분합니다. 계정 폴더를 쓰면 별칭이 자동 생성됩니다.
-2. [개인 쓰기용 GitHub 저장소를 계정에 한 번 등록](account-repositories.ko.md)하거나
+2. [계정에서 개인 폴더와 GitHub 소유자를 승인](account-repositories.ko.md)하거나
    각 클라이언트에서 경로를 직접 등록합니다. 직접 등록하는 경우 버전 2의
    `memory_scope=personal`, `mode=write`, `automatic_sessions=false`를 사용합니다.
-   두 방식 모두 서버에 해당 프로젝트가 있어야 합니다.
+   두 방식 모두 저장 전에 서버가 해당 프로젝트를 확인해야 합니다.
    계정 결정은 프로젝트나 기기마다 반복할 필요가 없습니다.
 3. 등록된 경로 한 곳에서 한쪽 `setup` 스킬에 “개인 자동 저장 계정 설정 링크를
    보여줘”라고 요청합니다. 직접 실행하려면 아래 `PANTRY`에 신뢰하는 사용자

@@ -13,6 +13,7 @@ import closures
 import away
 import connection
 import denial
+import discovery
 import memory
 import prompts
 import titles
@@ -277,7 +278,7 @@ def checkpoint(ctx, d, data, result_text=""):
                       title_mode=ctx.title_mode if ctx.auto_title else "off",
                       title=d.get("title", {}).get("status", "unset"),
                       outcome=d.get("outcome"),
-                      registration="worktree" if ctx.inherited else "checkout",
+                      registration="account" if ctx.repository_binding else "worktree" if ctx.inherited else "checkout",
                       personal_autosave=autosave.status(ctx),
                       autosave_pending=bool(d.get("automatic_save")),
                       unfinished=pending(ctx))
@@ -484,6 +485,15 @@ def dispatch(expected, ev):
             outside = ctx.cwd
             ctx = Context(dict(ev, cwd=str(root)))
             ctx.outside = outside
+    row = None
+    if not ctx.enabled and ctx.repo:
+        routed = discovery.route(ctx, ev, call, receipt)
+        if isinstance(routed, str):
+            return inject([routed])
+        if isinstance(routed, dict):
+            return routed
+        if routed:
+            ctx, row, call = routed
     if expected == "PreInvocation" and ev["invocationNum"] == 0:
         forget_turn(ctx.sid, ctx.directory if ctx.enabled else None)
     if not ctx.enabled:
@@ -497,6 +507,17 @@ def dispatch(expected, ev):
         return {}
     with lock(ctx.directory):
         d = ctx.load()
+        if row:
+            if expected == "PreInvocation":
+                # Account metadata arrived after the first model invocation.
+                ev = dict(ev, initialNumSteps=row["first_step"])
+                if row["turn"] != d.get("turn"):
+                    ev["invocationNum"] = 0
+                    d["repository_binding"] = row["binding"]
+                    if "title" in row:
+                        d["title"] = row["title"]
+            elif d.get("turn") != row["turn"] or d.get("repository_binding") != row["binding"]:
+                raise denial.Refused("turn")
         if expected == "PreToolUse":
             return before(ctx, d, ev, call)
         output = {}

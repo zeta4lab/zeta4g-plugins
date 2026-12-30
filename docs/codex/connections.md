@@ -231,16 +231,18 @@ It cannot save records or start a session.
 
 ### One owner on multiple devices
 
-For personal OAuth writes, [register each GitHub repository once in your account](../account-repositories.md).
+For personal OAuth writes, [approve personal folders and GitHub owners](../account-repositories.md).
 Approve the home-relative folder and GitHub owner pair in the browser once.
 The installed hook can request `pantry_workspaces` with empty arguments.
 Only a local match leads to GitHub verification and a `pantry_repository`
 request with the exact repository and workspace selectors. Existing device
-folder profiles skip the policy lookup and send the repository selector alone.
+folder profiles look up the repository alone first. To create a project they
+must also match an account rule. Only the paired hook can request
+`pantry_connect` with the two exact selectors.
 The response must be paired with the original tool call. The project is
 usable only after a matching `memory_projects` grant. Include the hook's
 `repository_binding` on every memory request in this flow. An older server,
-a missing registration or an unavailable GitHub check leaves the checkout
+a denied creation or an unavailable GitHub check leaves the checkout
 local. Do not retry with an empty binding. Existing manual checkouts keep
 their own registration and normal argument list.
 

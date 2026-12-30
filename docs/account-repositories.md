@@ -1,29 +1,28 @@
 # Approve personal folders and link GitHub repositories
 
-[한국어](account-repositories.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
+[한국어](account-repositories.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md) · [agy](agy/README.md)
 
-With Pantry `0.3.0-beta.12`, approve a folder and GitHub owner once in
-your account. For example, `~/github/example` covers both
+Approve a personal folder and GitHub owner once in your account. For example, `~/github/example` covers both
 `/home/alice/github/example` on Linux and `/Users/alice/github/example`
 on macOS. If your devices use different layouts, list each relative path.
 
 | Where | What to do |
 | --- | --- |
 | Once per account | Approve personal folder and GitHub owner pairs |
-| Once per repository | Link it to an existing personal project. Earlier registrations still work |
+| Optional per repository | Map to a specific existing project. An eligible unlinked repository gets an empty personal project on the first development request |
 | Optional account choice | Enable [personal autosave](personal-autosave.md) and manage exclusions |
 | Each client on each device | Install one plugin, review the hooks and check your existing user-level `my-zeta4g` OAuth and GitHub CLI logins |
 
-Both the Zeta4G authorization server and MCP must support the
-`pantry_workspaces` policy check. Zeta4G 1.5.0 supports device-specific
-folders only. Use the default user profile with Git, Python 3.11+ and a
+Automatic creation needs the updated plugin, authorization server and MCP
+with `pantry_connect`. Older installations can still use explicit links. Use the default user profile with Git, Python 3.11+ and a
 trusted [GitHub CLI](https://cli.github.com/manual/gh_api). Fresh devices
 need no folder list, owner list, manual alias or copied profile. Pantry
 generates a distinct per-client alias and preserves an existing pinned alias.
 
 ## 1. Approve folders and owners in your account
 
-Ask the installed `setup` skill for the personal folder settings link.
+Open the issuer's personal settings page. In Codex or Claude Code you can
+ask the installed `setup` skill for the link or run the command below.
 For a manual check, set `PANTRY` to the absolute path of the trusted user
 installation for your client. Never run a setup helper from the checkout.
 
@@ -57,9 +56,10 @@ workspaces**. Existing repository registrations, autosave preferences and
 OAuth connections stay in place. Reopen the page for each additional change.
 Every submission consumes one form.
 
-## 2. Register new repositories
+## 2. Optionally choose an existing project
 
-Skip this step for an existing link. For a new one, check the trusted
+Skip this step to connect automatically. For an explicit link, use
+Codex or Claude Code to check the trusted
 clone's `origin` first. The following command sends the owner and repository
 name to GitHub to verify numeric IDs and common history. Use the exact ID
 of an existing personal project with write access.
@@ -96,20 +96,36 @@ skip discovery.
    rule while still enforcing exclusions). Forks, archived
    repositories, extra remotes, URL rewrites and nested clones are ineligible.
 3. At `scope=discovery`, use one `pantry_repository` lookup with the exact
-   repository and workspace selectors from the hook. Only its paired result
-   can activate the project. Include the resulting `repository_binding` on
+   repository and workspace selectors from the hook. Existing links take
+   priority. Only a successful lookup returning both a null project and a
+   null binding can prompt one `pantry_connect` call. Use the two exact
+   selectors when requested. The Codex gate must report
+   `operation=pantry_connect`. No path, URL or guessed name goes to MCP.
+4. A new project uses `repo-` followed by the first 32 hexadecimal digits of
+   the verified repository fingerprint. The server checks the full fingerprint
+   and the owner. Concurrent clients reuse the same project. The limit is
+   128 automatic projects per owner. Creation opens no session and writes no
+   memory. Include the resulting `repository_binding` on
    every memory call. Require `memory_projects` to confirm a single matching
    personal project with write access. Missing or failed checks keep work local.
-4. Global and plugin skills share one workflow per prompt. Devices and
+5. Global and plugin skills share one workflow per prompt. Devices and
    clients keep separate sessions. When autosave is enabled, matching
    normalized summaries in one personal project resolve to a single
-   original record and its original session. Both clients verify them.
+   original record and its original session. Account autosave approval covers
+   Codex and Claude Code. An automatic agy link does not inherit it.
+
+For a recognized first development request, Claude Code and agy can set a
+local task title before the account check. The title uses fixed vocabulary
+without a guessed project. Codex names the persistent thread on activation
+with a trusted local CLI. An explicit request to keep the title wins.
+A title alone never grants access.
 
 ## Existing profiles and removal
 
 - Explicit local, read-only and shared checkouts and device-specific folder
   limits take priority. A profile with `workspace_policy=device` uses its
-  own allowed folders and skips the account folder lookup.
+  own allowed folders first. An unlinked repository must also match the
+  account folder rule before creation.
 - The global skill is optional on a fresh device. To refresh an older
   Codex offline checker, preview `setup-global --account-workspaces` and
   repeat with `--apply` after review. The helper preserves policies and
@@ -121,13 +137,14 @@ skip discovery.
   still report `ready` and reject linked worktrees with safe Git settings.
   Refresh it to use the new rules. The command also resumes discovery, so
   skip it if discovery should stay paused. Configure separate Claude profiles manually.
-- For a device profile, keep using `setup-global` with `--personal-root`,
+- In Codex and Claude Code, configure a device profile with `setup-global` with `--personal-root`,
   `--github-owner`, `--device`, `--gh` and any `--exclude-root` paths.
   To pause discovery on one client, preview `setup-global --disable-repositories`.
   To restore it, preview `setup-global --account-workspaces`. Repeat either
   command with `--apply` after review.
 - Choose **Clear personal workspaces** to revoke the account folder list or
-  **Remove** to revoke a repository on the next server check. Remove and
-  register again after a project or owner change. Existing records, logins and
+  **Remove** to revoke a manual link on the next server check. A removed
+  link stays blocked until explicitly registered again. Exclude a folder to
+  stop automatic discovery for its repositories. Existing records, logins and
   independent local approvals remain intact. To disable autosave alone, use the
   account exclusion list or the checkout's `autosave --disable` option.

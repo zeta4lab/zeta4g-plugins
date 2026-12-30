@@ -16,10 +16,10 @@ autosave.
    its hooks. Keep the existing user-level `my-zeta4g` OAuth login and
    separate sessions. Account workspace discovery generates a distinct
    alias per client and machine.
-2. [Register a personal GitHub repository once](account-repositories.md)
+2. [Approve a personal folder and GitHub owner](account-repositories.md)
    or use an explicit version 2 checkout in each client with
    `memory_scope=personal`, `mode=write` and `automatic_sessions=false`.
-   The matching project must already exist. The account's autosave
+   The server must confirm the project before any save. The account's autosave
    decision applies across eligible registrations.
 3. Ask either installed `setup` skill for the account settings link.
    To display the link yourself, set `PANTRY` to the absolute path of the

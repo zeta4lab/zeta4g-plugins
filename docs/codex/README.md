@@ -16,8 +16,9 @@ for what has run. This checkout is under development.
 > service requires separate written permission, even when free.
 
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
-and link each repository to an existing project. Fresh devices inherit those
-rules. The same guide covers updating an older offline path checker. Follow
+to connect eligible repositories. On servers with `pantry_connect`, the first
+development request can create an empty personal project and set the thread
+title. The same guide covers updating an older offline path checker. Follow
 the manual instructions below for local, read-only, shared or individual grants.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)

@@ -89,6 +89,10 @@ def current(addr, csrf, sid, timeout):
     return name or ""
 
 
+def display(ctx, requested):
+    return f"[{ctx.label}] {title(requested)}" if ctx.label else title(requested)
+
+
 def manage(ctx, d, requested, *, pivot=False, explicit=False, initial=False):
     """Set or update a root conversation title subject to the selected policy."""
     t = d.setdefault("title", {})
@@ -97,7 +101,7 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False, initial=False):
             return None
         if title_policy.protected(ctx, t):
             return "protected"
-    wanted = f"[{ctx.label}] {title(requested)}"
+    wanted = display(ctx, requested)
     conn = endpoint()
     if conn is None:
         t["status"] = "manual"
@@ -203,7 +207,7 @@ def _cli_title(ctx, d, requested, event):
     directory = root / "annotations"
     path = directory / (ctx.sid + ".pbtxt")
     try:
-        wanted = f"[{ctx.label}] {title(requested)}"
+        wanted = display(ctx, requested)
         raw = ("title:" + json.dumps(wanted, ensure_ascii=False)).encode("utf-8")
         for folder in (AGY.parent, root, brain.parent, brain):
             _check_cli_directory(folder)
@@ -280,6 +284,9 @@ def apply(data, sid):
     cwd = Path.cwd().resolve()
     policy = device_policy()
     ctx = Context({"conversationId": sid, "cwd": str(cwd)})
+    if not ctx.enabled and ctx.repo:
+        import discovery
+        ctx = discovery.title_context(ctx)
     if not ctx.enabled and not ctx.repo and away.apart(ctx.cwd):
         root = away.enter(policy, sid)
         if root:
@@ -292,6 +299,9 @@ def apply(data, sid):
             return None
         before = json.dumps(d.get("title"), sort_keys=True)
         was_initial = bool(d.get("title", {}).get("initial"))
+        if stage == "begin" and was_initial and d["title"].get("owned") and not endpoint():
+            # The standalone CLI already persisted and verified its first title.
+            return "managed"
         status = manage(
             ctx, d, data["title"],
             pivot=(stage == "pivot" or (stage == "begin" and was_initial)),

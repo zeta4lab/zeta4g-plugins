@@ -28,8 +28,9 @@ account mode and project grant. Keep private data out of summaries. Review
 the project, audience and exact content before approving manual saves.
 For account repository registration, ask [setup](skills/setup/SKILL.md)
 for the settings link. Approve each home-relative folder and GitHub owner
-pair in the browser. Link each verified GitHub repository to its existing
-personal project once. Default profiles on new devices inherit these rules,
+pair in the browser. With `pantry_connect` the first development request can
+create an empty personal project for an unlinked repository and set a local
+task title. Default profiles on new devices inherit these rules,
 check them locally and generate distinct aliases. Keep your user login.
 Explicit device policies take priority.
 

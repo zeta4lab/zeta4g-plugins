@@ -139,7 +139,7 @@ def scan_workspace_dir(directory):
         scan_plugins(base / "plugins")
 
 
-def configured(root, project, mode, cwd=None):
+def configured(root, project, mode, cwd=None, *, required=()):
     path = AGY / "mcp_config.json"
     if path.is_relative_to(root):
         raise PermissionError
@@ -160,6 +160,13 @@ def configured(root, project, mode, cwd=None):
     server = found[SERVER]
     if server.get("disabled", False) is not False:
         raise PermissionError
+    for key in ("enabledTools", "disabledTools"):
+        if not required or key not in server:
+            continue
+        names = server[key]
+        if (not isinstance(names, list) or not all(isinstance(n, str) for n in names)
+                or (set(required).difference(names) if key == "enabledTools" else set(required).intersection(names))):
+            raise PermissionError
     return bridge(root, server, project, mode) if "command" in server else oauth(server)
 
 

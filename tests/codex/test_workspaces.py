@@ -12,6 +12,8 @@ from tests.repositories import BINDING, KEY, Registered, clone, git, prepare
 
 REVISION = "a" * 64
 TOOL = "mcp__my-zeta4g__pantry_workspaces"
+CONNECT = "mcp__my-zeta4g__pantry_connect"
+PROJECT = "repo-" + KEY[:32]
 
 
 def selector(value="~/personal example", kind="allow", revision=REVISION):
@@ -94,6 +96,114 @@ class Workspace(Registered):
 
 
 class AccountWorkspaces(unittest.TestCase):
+    def test_explicitly_disabled_creation_keeps_repository_lookup_available(self):
+        x, _ = automatic(self, gate=False)
+        lab = x.lab
+        lab.config.write_text(lab.config.read_text().replace("[mcp_servers.my-zeta4g]",
+                              '[mcp_servers.my-zeta4g]\ndisabled_tools=["pantry_connect"]'))
+        x.post(x.request(), x.policy())
+        lookup = x.lookup()
+        x.pre(lookup)
+        notice = x.post(lookup, x.response(project=None, binding=None))
+        self.assertNotIn("pantry_connect once", notice)
+        self.assertIn("deny", str(lab.event("PreToolUse", **x.lookup(tool_name=CONNECT))))
+        x.resolve()
+
+    def test_initial_task_title_survives_another_prompt_on_an_automatic_project(self):
+        _, c = automatic(self)
+        c.post(c.request(), c.policy())
+        lookup = c.lookup()
+        c.pre(lookup)
+        c.post(lookup, c.response(project=PROJECT))
+        c.lab.prompt = str(uuid.uuid4())
+        output = c.lab.submit("Refactor the parser", session_title="Memory Bug Fix")["hookSpecificOutput"]
+        self.assertNotIn("sessionTitle", output)
+
+    def test_first_prompt_connects_only_the_verified_missing_project(self):
+        for client in automatic(self):
+            with self.subTest(client=client.identity["agent"]):
+                lab = client.lab
+                welcome = client.submit("핸드오프해.")["hookSpecificOutput"]
+                if not client.x:
+                    self.assertEqual(welcome.get("sessionTitle"), "핸드오프 작성")
+                self.assertNotIn("fruit", str(welcome))
+                policy = client.metadata()
+                client.pre(policy)
+                client.post(policy, client.policy())
+                connect = client.lookup(tool_name=CONNECT)
+                self.assertIn("deny", str(lab.event("PreToolUse", **connect)))
+                lookup = client.lookup()
+                client.pre(lookup)
+                cue = client.post(lookup, client.response(project=None, binding=None))
+                self.assertIn("pantry_connect once with repository=" + KEY + " workspace=" + selector(), cue)
+                self.assertNotIn("memory_projects", cue)
+                if client.x:
+                    self.assertEqual(client.gate()["operation"], "pantry_connect")
+                client.denied("projects", {})
+                for fake in (client.lookup(), client.lookup(tool_name=CONNECT, tool_input=dict(repository=KEY)),
+                             client.lookup(tool_name=CONNECT, tool_input=dict(repository=KEY, workspace="0"*64))):
+                    self.assertIn("deny", str(lab.event("PreToolUse", **fake)))
+                client.pre(connect)
+                self.assertIn("deny", str(lab.event("PreToolUse", **connect)))
+                active = client.post(connect, client.response(project=PROJECT))
+                self.assertIn("repository_binding=" + BINDING, active)
+                self.assertIn("current account project " + PROJECT, active)
+                if client.x:
+                    self.assertEqual(client.gate()["project"], PROJECT)
+                else:
+                    self.assertEqual(lab.state()["title"]["status"], "managed")
+                self.assertFalse(lab.policy.exists())
+                client.denied("context", dict(project=PROJECT, shared=False))
+                access = dict(mode="personal", projects=[PROJECT], repository_binding=BINDING,
+                              project_access=[dict(project=PROJECT, role="write", write_consent_required=False,
+                                                   autosave=False)],
+                              personal_autosave=dict(version=1, agent=client.identity["agent"], state="unset",
+                                                     revision=None))
+                client.call("projects", {}, access)
+                client.call("context", dict(project=PROJECT, shared=False), dict(memories=[]), automatic=False)
+                self.assertNotIn("id", lab.state()["memory"])
+
+    def test_wrong_project_and_unpaired_connect_cannot_grant_access(self):
+        for client in automatic(self):
+            for bad in (dict(project="other"), dict(workspace="b"*64), dict(project=None, binding=None)):
+                event = client.request()
+                client.post(event, client.policy())
+                lookup = client.lookup()
+                client.pre(lookup)
+                client.post(lookup, client.response(project=None, binding=None))
+                connect = client.lookup(tool_name=CONNECT)
+                client.pre(connect)
+                response = client.response(project=PROJECT)
+                self.assertNotIn("repository_binding=", client.post(client.lookup(tool_name=CONNECT), response))
+                self.assertNotIn("repository_binding=", client.post(connect, response | bad))
+                self.assertNotIn("repository_binding=", client.post(connect, response))
+                client.denied("projects", {})
+
+    def test_device_folder_requires_current_account_rule_before_connect(self):
+        for client in prepare(self):
+            for match in (False, True):
+                client.submit()
+                lookup = client.lookup()
+                client.pre(lookup)
+                cue = client.post(lookup, client.response(project=None, binding=None))
+                self.assertIn("pantry_workspaces once", cue)
+                policy = dict(Client.envelope(client, "projects", {}), tool_name=TOOL)
+                client.pre(policy)
+                rules = dict(version=1, mode="personal", agent=client.identity["agent"], revision=REVISION,
+                             rules=[selector()], excluded=[] if match else [selector("~/personal/app", "exclude")])
+                notice = client.post(policy, rules)
+                if not match:
+                    self.assertNotIn("pantry_connect", notice)
+                    client.denied("projects", {})
+                    continue
+                self.assertIn("pantry_connect once", notice)
+                connect = client.lookup(tool_name=CONNECT, tool_input=dict(repository=KEY, workspace=selector()))
+                client.pre(connect)
+                self.assertIn("repository_binding=", client.post(
+                    connect, client.response(workspace=selector(), project=PROJECT)))
+                if client.x:
+                    self.assertEqual(client.gate()["scope"], "personal")
+
     def test_one_account_same_home_two_clients(self):
         x, c = automatic(self)
         files = [x.lab.config, x.lab.home / ".claude.json", c.lab.config / "settings.json"]
@@ -358,6 +468,26 @@ class AccountWorkspaces(unittest.TestCase):
         self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_path_gate"], "ready")
         x.resolve()
         self.assertEqual(lab.config.read_bytes(), before)
+        self.assertFalse(lab.policy.exists())
+
+    def test_creation_waits_for_a_matching_global_checker_even_with_a_valid_receipt(self):
+        x, _ = automatic(self)
+        lab = x.lab
+        checker = lab.home / ".agents/skills/pantry/scripts"
+        receipt = checker / ".repository-gate.json"
+        content = json.loads(receipt.read_bytes())
+        gate = checker / "global_gate.py"
+        gate.write_text(gate.read_text().replace("pantry_connect", "unknown_operation"))
+        content[gate.name] = hashlib.sha256(gate.read_bytes()).hexdigest()
+        write_json(receipt, content)
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_path_gate"], "review")
+        x.post(x.request(), x.policy())
+        lookup = x.lookup()
+        x.pre(lookup)
+        self.assertNotIn("pantry_connect once", x.post(lookup, x.response(project=None, binding=None)))
+        self.assertIn("deny", str(lab.event("PreToolUse", **x.lookup(tool_name=CONNECT))))
+        lab.manage("setup-global", "--account-workspaces", "--apply")
+        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["global_path_gate"], "ready")
         self.assertFalse(lab.policy.exists())
 
     def test_nested_home_matching_concurrent_duplicate_delivery(self):

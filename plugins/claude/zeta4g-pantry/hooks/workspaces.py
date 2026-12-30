@@ -11,6 +11,10 @@ from state import (AGENT, HOME, NAME, POLICY, atomic, digest, lock, private_dir,
                    repository)
 
 TOOL = "pantry_workspaces"
+LOOKUP = "pantry_repository"
+CONNECT = "pantry_connect"
+TOOLS = (TOOL, LOOKUP, CONNECT)
+BLOCKED = "No verified account repository for this turn. Keep work local."
 PENDING = ("policy_ready", "policy_sent")
 KEY = POLICY.parent / "device.json"
 SEGMENT = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}")
@@ -27,7 +31,7 @@ def eligible(policy):
 
 
 def device(create=False):
-    """A private per-home random value is shared by both clients. Never use the host name."""
+    """A private per-home random value is shared by all clients. Never use the host name."""
     skills = POLICY.with_name("skills.json")
     if POLICY.name == PROFILES[0] and os.path.lexists(skills):
         alias = read_json(skills)["device"]
@@ -102,17 +106,8 @@ def check_subfolders(root, primary, rules, cwd=None):
                 require(selector(rules["revision"], "exclude", label) not in rules["excluded"])
 
 
-def effective(root, gitdir, policy, row, *, selecting=False, cwd=None):
-    """Reconstruct an ephemeral profile on every event. Never enroll a checkout or copy a grant."""
-    if PROFILE in policy:
-        require(not row.get("automatic") and "workspace" not in row)
-        return policy
-    require(eligible(policy) and row.get("automatic") is True and root and gitdir
-            and POLICY.parent == HOME / ".config/zeta4g-pantry")
-    rules = row.get("policy")
-    pending = row["phase"] in PENDING
-    require((rules is None) == pending)
-    if not pending:
+def selection(root, gitdir, rules, cwd):
+    if rules is not None:
         validate(rules)
     primary = root if gitdir == root / ".git" else gitdir.parent.parent.parent
     require(primary.is_relative_to(HOME) and root.is_relative_to(HOME))
@@ -132,7 +127,24 @@ def effective(root, gitdir, policy, row, *, selecting=False, cwd=None):
         folder, match = select(root, login, rules)
         other = select(primary, login, rules)[0] if root != primary else folder
     check_subfolders(root, primary, rules, cwd=cwd)
-    roots = sorted({folder, other})
+    return login, sorted({folder, other}), match
+
+
+def effective(root, gitdir, policy, row, *, selecting=False, cwd=None):
+    """Reconstruct an ephemeral profile on every event. Never enroll a checkout or copy a grant."""
+    rules = row.get("policy")
+    if PROFILE in policy:
+        require(not row.get("automatic"))
+        if "workspace" in row:
+            # A device approval narrows eligibility. It cannot authorize creation on its own.
+            require(rules and policy.get("account_workspaces", True) is True
+                    and row["workspace"] == selection(root, gitdir, rules, cwd)[2])
+        return policy
+    require(eligible(policy) and row.get("automatic") is True and root and gitdir
+            and POLICY.parent == HOME / ".config/zeta4g-pantry")
+    pending = row["phase"] in PENDING
+    require((rules is None) == pending)
+    login, roots, match = selection(root, gitdir, rules, cwd)
     require(not any(KEY.is_relative_to(d) or Path(row["gh"]).resolve().is_relative_to(d) for d in roots))
     if selecting:
         require(match and github_cli() == row["gh"])
@@ -147,6 +159,74 @@ def effective(root, gitdir, policy, row, *, selecting=False, cwd=None):
 def accept(root, gitdir, policy, row, data, *, cwd=None):
     row.update(phase="ready", policy=data)
     return effective(root, gitdir, policy, row, selecting=True, cwd=cwd)
+
+
+def request(row):
+    """Return the sole allowed tool and its complete input for this phase."""
+    if row["phase"] in PENDING or row.get("check_device"):
+        return TOOL, {}
+    args = {"repository": row["repository"]}
+    if "workspace" in row:
+        args["workspace"] = row["workspace"]
+    if row.get("connecting"):
+        require("workspace" in args and row.get("policy"))
+        return CONNECT, args
+    return LOOKUP, args
+
+
+def connect(row):
+    row.update(phase="ready", connecting=True)
+    _, args = request(row)
+    return ("Verified personal folder and GitHub history. Use native my-zeta4g pantry_connect once with "
+            "repository=" + args["repository"] + " workspace=" + args["workspace"] +
+            ". Create or reconnect this empty personal project only. Wait for the paired hook. "
+            "If unavailable or denied, keep work local. Never create it with a memory save.")
+
+
+def device_match(row, root, gitdir, policy, data, cwd):
+    require(row.pop("check_device") and PROFILE in policy and policy.get("account_workspaces", True) is True)
+    _, _, match = selection(root, gitdir, data, cwd)
+    require(match)
+    row.update(policy=data, workspace=match)
+    return connect(row)
+
+
+def project_id(row):
+    return "repo-" + row["repository"][:32]
+
+
+def label(row, info):
+    # Keep the GitHub name local. The account stores only the stable fingerprint.
+    from checkpoint import title
+    try:
+        return title(info["name"] if row["project"] == project_id(row) else row["project"])
+    except ValueError:
+        # A numeric or long repository name must not invalidate a valid project.
+        return "Repository"
+
+
+def resolve(row, info, data, policy):
+    """Advance from a paired lookup to one creation or an exact account binding."""
+    op, args = request(row)
+    require(op in (LOOKUP, CONNECT)
+            and set(data) == {"version", "agent", "mode", "binding", "project", *args}
+            and type(data["version"]) is int and data["version"] == 1
+            and data["agent"] == AGENT and data["mode"] == "personal"
+            and all(data[k] == v for k, v in args.items()))
+    if data["project"] is None and data["binding"] is None:
+        if (op != LOOKUP or info["project"] or row.get("previous_binding")
+                or policy.get("account_workspaces", True) is not True):
+            return BLOCKED
+        if row.get("automatic"):
+            return connect(row)
+        require(PROFILE in policy and PAUSED not in policy)
+        row.update(phase="ready", check_device=True)
+        return NOTICE
+    require(HEX.fullmatch(data["binding"]) and NAME.fullmatch(data["project"])
+            and info["project"] in (None, data["project"])
+            and (op != CONNECT or data["project"] == project_id(row)))
+    row.update(phase="active", binding=data["binding"], project=data["project"])
+    return None
 
 
 def github_cli():

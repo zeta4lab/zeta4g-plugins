@@ -18,6 +18,10 @@ to reinstall with `umask 022`. `not-installed` means the wrong helper ran.
 Check `agy plugin list`, `/hooks` and `/mcp` separately. Do not change settings
 or print configuration files. No live call was made.
 
+For `registration=check-at-runtime`, report a local candidate. Only a
+development request can verify the account folder and connect a repository.
+Do not run discovery or create a project during a check.
+
 If the connection changed, keep checkpoints local and review the existing
 definition privately. Never remove a header, reset the sign-in or create a
 second server to retry. Local scope never uses MCP. For an explicitly requested

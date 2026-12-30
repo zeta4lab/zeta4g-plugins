@@ -16,8 +16,9 @@ For an account-linked checkout, follow the installed handoff's verified
 repository hook once. Keep the local workspace restrictions in force.
 When present, run `python3 -I -B ~/.agents/skills/pantry/scripts/pantry.py status`.
 At `scope=workspace` only the installed hook's one empty account policy
-check is eligible. At `scope=discovery` only its matching registration lookup
-is eligible. Recheck the path after each step. Wait for `scope=personal`
+check is eligible. At `scope=discovery` allow the matching lookup or, only
+when `operation=pantry_connect`, the single creation request with the same
+repository and workspace selectors. Recheck the path after each step. Wait for `scope=personal`
 and the approved memory scope before using memory.
 
 ## Delegate once

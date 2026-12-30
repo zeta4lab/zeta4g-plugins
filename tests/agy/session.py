@@ -293,6 +293,63 @@ def personal_autosave(lab, service):
     print("Antigravity completed default-on personal autosave with verified memory_get readback")
 
 
+def workspace_project(lab, service):
+    """Run the first development prompt in a new clone against a local TLS peer."""
+    from tests.claude.session import tls_peer
+    from tests.codex.test_workspaces import PROJECT, REVISION, selector
+    from tests.repositories import BINDING, KEY, clone
+
+    lab.run("agy", "plugin", "install", str(copy_tree(PACKAGE, lab.home / "source")), timeout=30)
+    clone(lab)
+    gh = lab.home / ".local/bin/gh"
+    gh.parent.mkdir(parents=True)
+    (lab.home / "gh").rename(gh)
+    write_json(lab.home / ".gemini/antigravity-cli/settings.json", dict(modelProvider="gemini", enableTelemetry=False))
+    pair = dict(repository=KEY, workspace=selector())
+    missing = dict(pair, version=1, mode="personal", agent="agy", binding=None, project=None)
+    bound = dict(repository_binding=BINDING)
+    grant = dict(bound, mode="personal", projects=[PROJECT],
+                 project_access=[dict(project=PROJECT, role="write", write_consent_required=False, autosave=False)],
+                 personal_autosave=dict(version=1, agent="agy", state="unset", revision=None))
+    steps = [
+        ("pantry_workspaces", {}, dict(version=1, mode="personal", agent="agy", revision=REVISION,
+                                       rules=[selector()], excluded=[])),
+        ("pantry_repository", pair, missing),
+        ("pantry_connect", pair, dict(missing, project=PROJECT, binding=BINDING)),
+        ("memory_projects", bound, grant),
+        ("memory_context", dict(bound, project=PROJECT, shared=False), dict(memories=[])),
+    ]
+
+    class Peer:
+        registered = workspace = True
+        barrier = None
+        index = 0
+
+        def respond(self, name, args):
+            op, expected, reply = steps[self.index]
+            if (name, args) != (op, expected):
+                raise AssertionError("Unexpected workspace call")
+            self.index += 1
+            return reply
+
+    with tls_peer(lab, lab.home / "synthetic", Peer()) as (url, cert):
+        lab.env["SSL_CERT_FILE"] = str(cert)
+        lab.oauth(url, headers={"X-Zeta4G-Memory-Consent": "read-write"})
+        seen = converse(lab, service, "핸드오프해.", [lazy(name, args) for name, args, _ in steps])
+        for i, cue in enumerate(("pantry_workspaces once", "pantry_repository once",
+                                 "pantry_connect once", "repository_binding=" + BINDING)):
+            expect(seen[i], cue)
+    if calls(lab) != [name for name, _, _ in steps] or lab.policy.exists():
+        raise AssertionError("Unexpected first request or local enrollment")
+    state, = lab.store.glob("*/*/state.json")
+    data = json.loads(state.read_text())
+    listing = lab.run("agy", "conversations", "list", "--limit", "0")
+    row, = (line for line in listing.splitlines() if state.parent.name in line)
+    if not row.rstrip().endswith("핸드오프 작성") or data["memory"]["health"] != "read":
+        raise AssertionError("First workspace title or scoped read missing")
+    print("Antigravity connected an empty personal project and listed its first prompt title")
+
+
 def verify(lab, service):
     staged = copy_tree(PACKAGE, lab.home / "staged-plugin")
     lab.run("agy", "plugin", "install", str(staged), timeout=30)
@@ -329,9 +386,10 @@ def verify(lab, service):
 
 
 if __name__ == "__main__":
-    profile = Lab(install=False)
-    try:
-        with model() as fixture:
-            verify(profile, fixture)
-    finally:
-        profile.close()
+    for check in (workspace_project, verify):
+        profile = Lab(install=False)
+        try:
+            with model() as fixture:
+                check(profile, fixture)
+        finally:
+            profile.close()
