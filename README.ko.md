@@ -1,6 +1,6 @@
 # Zeta4G Pantry
 
-[English](README.md) · **Claude Code와 Codex `0.5.0` · Antigravity CLI `0.5.1`**
+[English](README.md) · **Claude Code · Codex · Antigravity CLI `0.5.2`**
 
 저장소별로 작업 진행 상황을 기록하고, 중단한 작업을 재개하거나
 승인한 인수인계를 직접 운영하는 Zeta4G에서 검증할 수 있습니다.
