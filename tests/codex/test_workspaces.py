@@ -50,21 +50,21 @@ class Workspace(Registered):
     def response(self, **changes):
         return super().response(workspace=selector()) | changes
 
-    def request(self):
-        first = str(self.submit())
+    def request(self, prompt="Fix the memory bug"):
+        first = str(self.submit(prompt))
         self.case.assertIn("pantry_workspaces once with no arguments", first)
         for private in ("example", "fruit", KEY, str(self.lab.home), "pantry_repository", "memory_projects"):
             self.case.assertNotIn(private, first)
-        self.case.assertFalse(self.lab.event("UserPromptSubmit", prompt="Fix the memory bug"))
+        self.case.assertFalse(self.lab.event("UserPromptSubmit", prompt=prompt))
         event = self.metadata()
         self.pre(event)
         return event
 
-    def resolve(self):
+    def resolve(self, prompt="Fix the memory bug"):
         lab = self.lab
         gate = self.x and (lab.home / ".agents/skills/pantry/scripts/pantry.py").exists()
         self.case.assertFalse(lab.event("SessionStart", source="startup"))
-        event = self.request()
+        event = self.request(prompt)
         if gate:
             pending = self.gate()
             self.case.assertEqual((pending["scope"], pending["memory_scope"], pending["project"]),
@@ -478,6 +478,81 @@ class AccountWorkspaces(unittest.TestCase):
             pre = lab.event("PreToolUse", cwd=ok_dir, process_cwd=root, **check)
             self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
         self.assertEqual((root.parents[1] / "github-log").read_text().splitlines(), ["lookup", "lookup"])
+
+    def test_worktree_core_flags_allow_discovery_on_the_first_prompt(self):
+        x, c = automatic(self)
+        root = x.lab.repo
+        git(x.lab, "config", "extensions.worktreeConfig", "true")
+        for client, tree, prompt in (
+            (c, root / ".claude/worktrees/feature", "리뷰후, 수정진행해."),
+            (x, x.lab.home / ".codex/worktrees/task/app", "핸드오프해."),
+        ):
+            with self.subTest(agent=client.identity["agent"]):
+                lab = client.lab
+                git(lab, "worktree", "add", "--detach", str(tree))
+                lab.repo = tree
+                git(lab, "config", "--worktree", "core.untrackedCache", "true")
+                if client.x:
+                    git(lab, "config", "--worktree", "core.longpaths", "false")
+                for skipped in ("변경사항 리뷰해줘", "핸드오프 내용을 확인해 줘", "핸드오프해. 메모리 사용 금지"):
+                    self.assertNotIn("pantry_workspaces", str(client.submit(skipped)))
+                client.resolve(prompt)
+                # A new worktree setting invalidates the active discovery before any memory call.
+                git(lab, "config", "--worktree", "core.fsmonitor", "false")
+                client.denied("projects", {})
+                if client.x:
+                    self.assertEqual(client.gate()["scope"], "local")
+
+    def test_worktree_config_is_a_strict_exception_to_the_origin_check(self):
+        _, client = automatic(self)
+        lab = client.lab
+        root = lab.repo
+        tree = root / ".claude/worktrees/feature"
+        git(lab, "worktree", "add", "--detach", str(tree))
+        lab.repo = tree
+        config = root / ".git/worktrees/feature/config.worktree"
+        common = root / ".git/config.worktree"
+        safe = b"[core]\r\n\tuntrackedCache = true\r\n\tlongpaths = false\r\n"
+        limit = safe.ljust(1024)
+
+        def check(allowed=False):
+            self.assertEqual("pantry_workspaces once" in str(client.submit()), allowed)
+
+        for data in (b"", b"[core]\n", b"longpaths=true\n", b"[core]\nlongpaths=yes\n",
+                     safe + b"hooksPath = hooks\n", safe + b"worktree = .\n", safe + b"fsmonitor = true\n",
+                     safe + b'[remote "origin"]\nurl = other\n', safe + b'[url "other"]\ninsteadOf = git\n',
+                     safe + b"[include]\npath = extra\n", safe + b'[includeIf "onbranch:main"]\npath = extra\n',
+                     safe + b"# comment\n", b"[core]\nlongpaths = true ; comment\n",
+                     safe + b"\x00", b"[core]\nlongpaths = tr\\\nue\n", limit + b" "):
+            with self.subTest(config=data[:80]):
+                config.write_bytes(data)
+                check()
+        config.write_bytes(safe)
+        config.chmod(0o666)
+        check()
+        config.unlink()
+        target = tree / "flags"
+        target.write_bytes(safe)
+        config.symlink_to(target)
+        check()
+        config.unlink()
+        config.hardlink_to(target)
+        check()
+        config.unlink()
+        config.mkdir()
+        check()
+        config.rmdir()
+        common.write_bytes(safe)
+        check()
+        lab.repo = root
+        check()
+        common.unlink()
+        lab.repo = tree
+        for data in (b"[core]\nlongpaths=true", b"[core]\nuntrackedCache=false\n", limit):
+            with self.subTest(config=data[:80]):
+                config.write_bytes(data)
+                check(allowed=True)
+        self.assertFalse((lab.home / "github-log").exists())
 
     def test_host_managed_worktrees_and_account_auto_title(self):
         x, c = automatic(self)

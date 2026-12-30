@@ -7,6 +7,8 @@ explicit single issue/PR number may leave the prompt. Never echo user prose.
 import re
 from types import SimpleNamespace
 
+HANDOFF_KO = r"(?:인수\s*인계|핸드\s*오프)"
+
 # Ordered from most specific to most general. Each row is (pattern, ko_label, en_label).
 DOMAINS = (
     (r"자동\s*제목|제목(?:이|을)?\s*자동|\bauto(?:matic)?[- ]?titles?\b", "자동제목", "Auto Title"),
@@ -22,7 +24,7 @@ DOMAINS = (
     (r"백업|\bbackups?\b|\brestore\b", "백업", "Backup"),
     (r"빌드|컴파일|\bcompiler\b|\bbuild (?:system|pipeline)\b", "빌드", "Build"),
     (r"버그|오류|에러|장애|\bbugs?\b|\berrors?\b|\bcrash(?:es|ing)?\b|\bfail(?:ure|ing|s)?\b", "버그", "Bug"),
-    (r"세션|스레드|대화|인수인계|\bsessions?\b|\bthreads?\b|\bconversations?\b|\bhandoffs?\b", "세션", "Session"),
+    (rf"세션|스레드|대화|{HANDOFF_KO}|\bsessions?\b|\bthreads?\b|\bconversations?\b|\bhandoffs?\b", "세션", "Session"),
     (r"플러그인|스킬|패키지|마켓플레이스|\bplugins?\b|\bskills?\b|\bpackages?\b|\bmarketplaces?\b", "플러그인", "Plugin"),
     (r"설정|정책|\bconfig(?:uration)?\b|\bpolicy\b|\bpolicies\b|\bsettings?\b", "설정", "Config"),
     (r"보안|개인정보|\bsecurity\b|\bprivacy\b", "보안", "Security"),
@@ -152,8 +154,19 @@ CONTINUATION = re.compile(
     re.I,
 )
 
+# A request can precede another clause. Don't split 진행해도 or stop at 해 in 해 주지 마.
+REQUEST_END_KO = r"(?:해\s*(?:줘요?|주세요|라)|하세요|하자|해(?!\s+(?:주|줘|줄)))\b"
+REVIEW_EDIT = re.compile(r"리뷰.{0,58}?(?:수정|변경)(?:을|도)?\s*(?:진행\s*)?" + REQUEST_END_KO)
+HANDOFF_REQUEST = re.compile(
+    rf"{HANDOFF_KO}(?:를)?\s*{REQUEST_END_KO}"
+    r"|^(?:please\s+)?prepare\s+(?:(?:a|the)\s+)?hand[- ]?off\b",
+    re.I,
+)
+
 HANDOFF_WORK = re.compile(
-    r"(?:인수\s*인계|인계\s*받|넘겨\s*받).{0,58}(?:진행|재개|시작|계속|이어\s*서?\s*작업|처리)(?:해|하자|해줘|하세요|해\s*줘|해\s*주세요|해라|부탁)"
+    rf"(?:{HANDOFF_KO}|인계\s*받|넘겨\s*받)"
+    r".{0,58}(?:진행|재개|시작|계속|이어\s*서?\s*작업|처리)"
+    rf"(?:{REQUEST_END_KO}|부탁)"
     r"|(?:작업|개발)(?:을|은)?\s*(?:이어\s*가|계속해|재개해)"
     r"|^(?:please\s+)?(?:take\s+over\s+from|resume\s+(?:the\s+)?(?:work|implementation|development)\b"
     r"|(?:continue|proceed|resume|pick\s+up)\s+(?:from|with)\s+(?:the\s+)?(?:\w+\s+)?hand[- ]?off\b)"
@@ -317,13 +330,17 @@ def classify(text, continuing=False, _tail=True):
 
     # A fresh handoff can start work without previous turn state or a version number.
     # Keep the title independent of the prior client, author and any quoted text.
-    if (not is_question and not is_analysis and HANDOFF_WORK.search(first_line)
-            and not re.search(r"(?:진행|작업|재개|인계)(?:은|는|을|를)?\s*(?:하지\s*마|말고|금지)"
+    resume = bool(HANDOFF_WORK.search(first_line))
+    if (not is_question and not is_analysis and (resume or HANDOFF_REQUEST.search(first_line))
+            and not re.search(r"(?:진행|작업|재개|인계|핸드\s*오프)(?:은|는|을|를)?\s*(?:하지\s*마|(?:하지\s*)?말고|금지)"
                               r"|\b(?:do not|don['’]?t|never)\s+(?:proceed|continue|resume|take over)\b", head, re.I)):
-        name = "인수인계 작업 재개" if lang == "ko" else "Resume Work"
+        if resume:
+            name = "인수인계 작업 재개" if lang == "ko" else "Resume Work"
+        else:
+            name = "인수인계" if lang == "ko" else "Handoff"
         return SimpleNamespace(tier="dev", lang=lang, title=None if no_title else name, dev=True,
                                opt_out_memory=no_mem, opt_out_autosave=no_save,
-                               opt_out_title=no_title, continuation=True)
+                               opt_out_title=no_title, continuation=resume)
 
     # Pure explanation or interrogative questions (not explicit dev commands) -> lookup/analysis.
     if (is_question or (is_explain and not re.search(r"\b(?:fix|implement|refactor|review|deploy|add|update|change)\b|수정|구현|리팩터링|배포|변경|추가", first_line, re.I))):
@@ -348,6 +365,9 @@ def classify(text, continuing=False, _tail=True):
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
                                    opt_out_title=no_title, continuation=False)
+        # A review can be followed by an edit command, but a change can also be the review subject.
+        if action == "코드 리뷰" and REVIEW_EDIT.search(first_line):
+            action = "변경"
         if action in ("오류 수정", "Bug Fix", "리팩터링", "Refactor", "구현", "Implementation", "배포", "Release", "변경", "Update"):
             name = None if no_title else action
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,

@@ -48,6 +48,31 @@ class FirstTitle(unittest.TestCase):
                 self.assertNotIn("PRIVATE", json.dumps(self.lab.state()))
                 self.assertFalse(self.lab.state()["active"])
 
+    def test_worktree_inherits_first_prompt_routing(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write", "--auto-title")
+        lab.run("/usr/bin/git", "-c", "user.name=Test", "-c", "user.email=t@example.invalid",
+                "commit", "--allow-empty", "-qm", "Init")
+        tree = lab.home / "linked"
+        lab.run("/usr/bin/git", "worktree", "add", "-q", "--detach", str(tree))
+        lab.run("/usr/bin/git", "config", "extensions.worktreeConfig", "true")
+        lab.run("/usr/bin/git", "config", "--worktree", "core.untrackedCache", "true", cwd=tree)
+        for prompt, title, dev in (("리뷰후, 수정진행해.", "변경", True),
+                                   ("핸드오프해.", "인수인계", True),
+                                   ("핸드오프 받고 진행해", "인수인계 작업 재개", True),
+                                   ("Prepare a handoff", "Handoff", True),
+                                   ("핸드오프 내용을 확인해 줘", "세션 확인", False),
+                                   ("리뷰해줘. 수정은 하지 마", None, False)):
+            with self.subTest(prompt=prompt):
+                lab.sid = str(uuid.uuid4())
+                cue = self.start(prompt, cwd=tree)
+                self.assertEqual("Personal autosave approved" in cue, dev)
+                if title:
+                    self.assertEqual(self.annotation.read_text(), f'title:"[Example] {title}"')
+                else:
+                    self.assertFalse(self.annotation.exists())
+
     def native_title(self, content='title:"Host title"', *, age=0, offset=0):
         self.lab.sid = str(uuid.uuid4())
         presence = self.cli / "presence" / (self.lab.sid + ".lock")
