@@ -367,6 +367,13 @@ def allowed(ctx, d, tool, args):
 
 
 def observe_projects(ctx, d, obj):
+    if getattr(ctx, "repository_binding", None):
+        access = obj.get("project_access")
+        if (obj.get("repository_binding") != ctx.repository_binding or obj.get("projects") != [ctx.project]
+                or not isinstance(access, list) or len(access) != 1 or access[0].get("role") != "write"
+                or access[0].get("write_consent_required") is not False
+                or obj.get("personal_autosave", {}).get("agent") != AGENT):
+            raise PermissionError
     mem = d["memory"]
     reset_access(mem)
     mode = obj.get("mode")
@@ -504,6 +511,8 @@ def describe(ctx, d):
         return "Local checkpoints only. Do not use MCP for this checkout."
     details = f"{SERVER} project={ctx.project} agent={AGENT} device={ctx.device} mode={ctx.mode}."
     details += f" Memory scope={ctx.memory_scope}."
+    if getattr(ctx, "repository_binding", None):
+        details += f" Include repository_binding={ctx.repository_binding} on every memory call."
     details += " Status " + mem.get("health", "offline") + "."
     issue = mode_warning(ctx, mem)
     if issue:

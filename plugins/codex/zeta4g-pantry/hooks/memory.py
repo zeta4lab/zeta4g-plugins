@@ -963,14 +963,16 @@ def verify(ctx, d, mid):
     return False
 
 
-def repository_connection(root, automatic=False):
+def repository_connection(root, automatic=False, *, creating=False):
     from types import SimpleNamespace
     server = configured_server()
     _, url = connection(SimpleNamespace(url=server["url"], bridge=None, auto=False))
     names = {"pantry_repository", "memory_projects", "memory_context", "memory_get",
              "memory_search", "memory_save"}
-    if automatic:
+    if automatic or creating:
         names.add("pantry_workspaces")
+    if creating:
+        names.add("pantry_connect")
     if (set(server) - {"url", "enabled", "tools", "enabled_tools", "disabled_tools", "default_tools_approval_mode"}
             or server.get("default_tools_approval_mode", "prompt") != "prompt"
             or url.path != "/oauth/mcp" or CODEX.is_relative_to(root)

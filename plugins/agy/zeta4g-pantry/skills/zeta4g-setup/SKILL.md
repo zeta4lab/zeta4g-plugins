@@ -11,6 +11,19 @@ its verified absolute path. Never run setup from a source checkout. Keep
 credentials, transcripts and user settings private. Never create sessions,
 register another checkout or change a connection as a side effect.
 
+## Approved personal folders
+
+With an existing user-level `my-zeta4g` HTTPS OAuth connection, trusted GitHub
+CLI and a current account rule for a folder and GitHub owner, a development
+request can connect a fresh repository to an empty personal project. The
+hook can set a task title on that first request. No checkout registration,
+autosave consent or session is created by this process. The account owner
+can review **Personal folders and GitHub owners** in the issuer's settings.
+Keep company, shared, excluded and ambiguous folders out of discovery.
+Never run discovery or call `pantry_connect` during setup.
+
+## Explicit checkout registration
+
 From the selected Git checkout use the user's project, label and a device
 alias dedicated to this client. Preview before writing. Local checkpoints
 need no server. A linked worktree already follows its registered main checkout.
@@ -55,7 +68,7 @@ refused. If the helper rejects a configuration, stop and diagnose it
 privately. Do not remove options or change scopes to retry.
 
 The policy is `~/.config/zeta4g-pantry/agy-policy.json`. Once the plugin is
-enabled, its hooks deny `my-zeta4g` memory calls from unregistered and
+enabled, its hooks deny `my-zeta4g` memory calls from unverified and
 local-only paths. After approval repeat the same command with `--apply`.
 Review the four hook events in `/hooks` and run doctor in a new conversation.
 

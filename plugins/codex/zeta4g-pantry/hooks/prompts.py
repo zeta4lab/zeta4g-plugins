@@ -9,6 +9,14 @@ from types import SimpleNamespace
 
 HANDOFF_KO = r"(?:인수\s*인계|핸드\s*오프)"
 
+# A request can precede another clause. Don't split 진행해도 or stop at 해 in 해 주지 마.
+REQUEST_SUFFIX_KO = r"(?:\s*(?:줘요?|주세요|라)|(?!\s+(?:주|줘|줄)))\b"
+REQUEST_END_KO = rf"(?:해{REQUEST_SUFFIX_KO}|(?:하세요|하자)\b)"
+PROJECT_WORK_KO = re.compile(
+    rf"프로젝트(?:를|에)?\s*(?:자동으로\s*)?(?:(?:(?:생성\s*해|만들어)서\s*)?"
+    rf"(연결)\s*{REQUEST_END_KO}|생성\s*{REQUEST_END_KO}|만들어{REQUEST_SUFFIX_KO})"
+)
+
 # Ordered from most specific to most general. Each row is (pattern, ko_label, en_label).
 DOMAINS = (
     (r"자동\s*제목|제목(?:이|을)?\s*자동|\bauto(?:matic)?[- ]?titles?\b", "자동제목", "Auto Title"),
@@ -49,7 +57,7 @@ VERBS = (
     (r"구현|개발|\bimplement\b|\bbuild\b|\bdevelop\b|\bcreate\b", "구현", "Implementation"),
     (r"확장|추가|도입|지원|\bexpand\b|\bextend\b|\badd\b|\bintroduce\b", "확장", "Expansion"),
     (r"개선|최적화|고도화|\bimprove\b|\boptimi[sz]e\b|\benhance\b|\bupgrade(?!\s+(?:plan|notes?|docs?|status|schedule|guide|checklist)\b)\b", "개선", "Improvement"),
-    (r"수정|변경|바꿔|바꾸|패치|갱신|업데이트|적용|제거|삭제|정비|재작성|통합|\bupdate\b|\bchange\b|\bmodify\b|\bpatch\b|\bapply\b|\breplace\b|\bremove\b|\bdelete\b", "변경", "Update"),
+    (rf"수정|변경|바꿔|바꾸|바뀌(?:게|도록)\s*(?:해|만들어){REQUEST_SUFFIX_KO}|패치|갱신|업데이트|적용|제거|삭제|정비|재작성|통합|\bupdate\b|\bchange\b|\bmodify\b|\bpatch\b|\bapply\b|\breplace\b|\bremove\b|\bdelete\b", "변경", "Update"),
     (r"검증|점검|테스트(?!\s*(?:결과|상태|현황|목록|계획|설명))|\bverify\b|\bvalidate\b|\btest(?!\s+(?:plan|results?|status|report|docs?|suite)\b)\b", "검증", "Verification"),
     (r"분석|디버깅|추적|원인\s*찾|\bdebug\b|\banaly[sz]e\b|\bdiagnose\b|\binvestigate\b", "분석", "Analysis"),
 )
@@ -153,10 +161,6 @@ CONTINUATION = re.compile(
     r"|^(?:please\s+)?(?:continue|proceed|go\s+ahead|implement|apply|ship|deploy)\s+(?:with\s+)?(?:the\s+|your\s+|all\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:plan|fix|recommendation|above|all|changes|work|tests?|it|them)\b",
     re.I,
 )
-
-# A request can precede another clause. Don't split 진행해도 or stop at 해 in 해 주지 마.
-REQUEST_SUFFIX_KO = r"(?:\s*(?:줘요?|주세요|라)|(?!\s+(?:주|줘|줄)))\b"
-REQUEST_END_KO = rf"(?:해{REQUEST_SUFFIX_KO}|(?:하세요|하자)\b)"
 
 # Capture only the requested edit, so a review subject such as "a fix" cannot set the action.
 REVIEW_EDIT_KO = re.compile(
@@ -371,6 +375,8 @@ def classify(text, continuing=False, _tail=True):
 
     # Development requests (Tier 3) take priority over look-up when both match
     # (e.g. "Review PR #23", "PR #23 점검해 줘").
+    if not action and not is_analysis and (project := PROJECT_WORK_KO.search(first_line)):
+        domain, action = "프로젝트", "연결" if project[1] else "생성"
     if action and DEV_FRAMING.search(first_line):
         if domain or issue:
             name = None if no_title else _compose(lang, issue, domain, action)

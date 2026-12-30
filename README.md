@@ -38,9 +38,10 @@ It uses scripted model replies and no real login.
 
 [Approve a folder and GitHub owner](docs/account-repositories.md) once in
 your account. A rule like `~/github/example example` works under each
-device's home directory. Link each repository to an existing personal
-project once. Codex and Claude Code then check eligible clones and worktrees
-automatically. Keep one installed plugin, reviewed hooks and your existing
+device's home directory. With `pantry_connect` support, Codex, Claude Code
+and agy reuse existing links or create an empty personal project on the
+first development request. That request can set the session title too.
+Keep one installed plugin, reviewed hooks and your existing
 OAuth and GitHub logins on each client. Explicit local limits take priority.
 
 ## Personal autosave (default on for personal write)

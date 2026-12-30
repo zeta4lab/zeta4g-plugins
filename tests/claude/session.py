@@ -153,7 +153,8 @@ def serve(handler, tls=None):
 
 
 @contextmanager
-def https_peer(lab, record, personal=None, codex=None):
+def tls_peer(lab, record, personal=None, codex=None):
+    """A loopback endpoint shared by clients with separate native MCP configs."""
     cert, key = lab.home / "test.pem", lab.home / "test.key"
     lab.run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
             "-nodes", "-days", "1", "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
@@ -164,7 +165,12 @@ def https_peer(lab, record, personal=None, codex=None):
         service.record = record
         service.personal = personal
         service.codex = codex
-        url = f"https://127.0.0.1:{service.server_port}/oauth/mcp"
+        yield f"https://127.0.0.1:{service.server_port}/oauth/mcp", cert
+
+
+@contextmanager
+def https_peer(lab, record, personal=None, codex=None):
+    with tls_peer(lab, record, personal, codex) as (url, cert):
         definition = dict(type="http", url=url, headers=CONSENT, oauth=OAUTH)
         lab.run("claude", "mcp", "add-json", "--scope", "user", SERVER, json.dumps(definition))
         lab.env["NODE_EXTRA_CA_CERTS"] = str(cert)
@@ -210,7 +216,9 @@ def native(lab, server):
         tools = ["--tools", "Bash", "--allowedTools", permission]
     else:
         tools = ["--tools", "", "--allowedTools", *TOOLS]
+    named = getattr(server.personal, "check_first_title", False)
     run = lab.run("claude", "-p", "--session-id", lab.sid, *tools,
+                  *(["--name", "Host title"] if named else []),
                   "--permission-mode", "dontAsk", "--output-format", "json", "Fix the memory tests",
                   env=env, timeout=45)
     state = lab.state()
@@ -219,6 +227,7 @@ def native(lab, server):
     if (events.get("UserPromptSubmit") != 1 or events.get("SessionEnd") != 1
             or (not account and (events.get("SessionStart") != 1 or state["title"].get("status") != "managed"))
             or (account and not state.get("repository_binding"))
+            or named and state["title"].get("status") != "managed"
             or not server.counts or set(server.counts) != {1}):
         raise AssertionError(("Unexpected delivery", events, server.counts))
     if json.loads(run).get("permission_denials"):

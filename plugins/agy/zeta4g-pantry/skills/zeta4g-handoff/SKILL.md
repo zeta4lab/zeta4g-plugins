@@ -1,6 +1,6 @@
 ---
 name: zeta4g-handoff
-description: Use for development and review in a registered repository, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
+description: Use for development and review in a registered repository or an approved personal workspace, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
 ---
 
 # Zeta4G Pantry handoffs
@@ -21,6 +21,26 @@ installed, this skill owns the workflow in a registered checkout. Do not run bot
 For setup use `zeta4g-setup`. For configuration diagnostics use
 `zeta4g-doctor`. For a status-only request use `zeta4g-status`. Follow only
 the matching procedure and stop there.
+
+## Personal workspaces
+
+On a development request, follow only the installed hook's next instruction.
+Wait for the paired result after each call. Each step runs at most once.
+Use only the existing user-level `my-zeta4g` OAuth connection.
+
+1. If requested, call `pantry_workspaces` with exactly `{}`. The hook checks
+   the path, owner, exclusions and GitHub history locally.
+2. Call `pantry_repository` only with the exact `repository` and `workspace`
+   selectors from the hook. Never send a path, URL or project name.
+3. Only if the hook explicitly requests `pantry_connect` after a missing
+   link, call it with those exact selectors to create or reconnect one
+   empty personal project. This step grants no autosave or session.
+4. Wait for the hook to confirm the project, device and `repository_binding`.
+   Include that binding in every memory call. Require `memory_projects` to
+   confirm the binding, `mode=personal`, the single matching project with
+   `role=write` and `write_consent_required=false`. Keep work local if any
+   check fails. Never guess a project, retry without the binding, use a
+   save to create a project or change another client's preferences.
 
 ## When a memory call is denied
 
@@ -65,7 +85,7 @@ contains no actual development work.
    personal requires `mode=personal` and shared-only requires `mode=shared`.
    If a required field is missing, unknown or mismatched, stop memory calls
    and keep the checkpoint local.
-   Never create a missing project. After confirmation call `memory_context`
+   After confirmation call `memory_context`
    with the current project and `shared=false` for personal or `shared=true`
    for shared memory. Keep connection tests read-only.
 3. Reuse an open session in this thread. Separate clients of one owner use

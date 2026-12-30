@@ -15,6 +15,41 @@ from transport import Stdio  # noqa: E402
 
 
 class TitleTests(unittest.TestCase):
+    def test_first_workspace_request_names_a_new_project_thread(self):
+        from tests.codex.test_workspaces import automatic, CONNECT, PROJECT
+        client, _ = automatic(self)
+        lab = client.lab
+        target = shutil.which("codex")
+        launcher = lab.home / ".local/bin/codex"
+        path = os.pathsep.join((str(Path(target).parent), os.environ["PATH"]))
+        launcher.write_text(f"#!/bin/sh\nPATH={shlex.quote(path)}\nexport PATH\nexec {shlex.quote(target)} \"$@\"\n")
+        launcher.chmod(0o700)
+
+        def connect():
+            return Stdio([str(launcher), "app-server", "--stdio"], 20, cwd=lab.repo, env=lab.env)
+
+        with connect() as rpc:
+            rpc.initialize()
+            lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=False)["thread"]["id"]
+            rpc.call("thread/inject_items", threadId=lab.sid, items=[{
+                "type": "message", "role": "assistant",
+                "content": [{"type": "output_text", "text": "Workspace title fixture."}],
+            }])
+            rpc.call("thread/name/set", threadId=lab.sid, name="Host title")
+            policy = client.request("핸드오프해.")
+            client.post(policy, client.policy())
+            lookup = client.lookup()
+            client.pre(lookup)
+            client.post(lookup, client.response(project=None, binding=None))
+            creation = client.lookup(tool_name=CONNECT)
+            client.pre(creation)
+            client.post(creation, client.response(project=PROJECT))
+            with connect() as reader:
+                reader.initialize()
+                actual = reader.call("thread/read", threadId=lab.sid, includeTurns=False)["thread"]["name"]
+            self.assertEqual(actual, "[fruit] 핸드오프 작성")
+            self.assertEqual(lab.state()["title"]["status"], "managed")
+
     def test_replace_by_default_and_opt_in_protection(self):
         lab = Lab()
         self.addCleanup(lab.close)

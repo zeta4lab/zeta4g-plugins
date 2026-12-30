@@ -5,8 +5,9 @@
 **Version `0.5.3`** · Claude Code 2.1.357+, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
-and link each repository to its project. New devices inherit those rules in
-the default profile. Use the manual steps for separate profiles or checkouts.
+to connect eligible repositories. With `pantry_connect`, a first development
+request can create an empty personal project. The prompt hook can set a task
+title immediately. Use the manual steps for separate profiles or checkouts.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)
 

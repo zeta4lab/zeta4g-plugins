@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use for development and review in a registered repository, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
+description: Use for development and review in a registered repository or an approved personal workspace, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
 metadata:
   pantry-delegation: v1
   prompt-optimizer-owner: handoff
@@ -41,12 +41,19 @@ arguments from the conversation or from earlier turns.
    A fresh plugin-only installation uses the installed hook's path checks.
    Use the native `my-zeta4g` policy operation once with exactly `{}`.
    Wait for the paired hook to match the folder and owner locally and check
-   GitHub. This step cannot read memories. A device folder profile skips it.
+   GitHub. A device folder profile starts at step 2. If that lookup has
+   no match, the hook may request step 1 before step 3.
 2. Only after the hook supplies a repository fingerprint, recheck the global
    gate if present. Require `scope=discovery` there. Call the same native
    server's `pantry_repository` once with the hook's exact `repository` and
    the exact `workspace` when supplied. Never drop, add or change a selector.
-3. Wait for the paired result to confirm the project, device and
+3. Only when the paired hook reports a missing link and explicitly requests
+   `pantry_connect`, call it once with exactly the supplied `repository`
+   and `workspace`. When a global gate is installed, first require
+   `scope=discovery` and `operation=pantry_connect` with both matching
+   selectors. This creates or reconnects one empty personal project.
+   Never use a save, a session or a guessed project to create a link.
+4. Wait for the paired result to confirm the project, device and
    `repository_binding`. Recheck the global gate when present and require
    `scope=personal` with `memory_scope=personal`. Keep work local if a check
    fails, a mapping is missing or an origin changes. Never repeat either
@@ -94,7 +101,7 @@ contains no actual development work.
    personal requires `mode=personal` and shared-only requires `mode=shared`.
    If a required field is missing, unknown or mismatched, stop memory calls
    and keep the checkpoint local.
-   Never create a missing project. After confirmation call `memory_context`
+   After confirmation call `memory_context`
    with the current project and `shared=false` for personal or `shared=true`
    for shared memory. Keep connection tests read-only.
 3. Reuse an open session in this thread. Separate clients of one owner use

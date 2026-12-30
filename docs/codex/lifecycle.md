@@ -27,8 +27,10 @@ explicit checkout entry, `SessionStart` grants no project. A development
 prompt checks existing local limits. When needed the offline global path
 gate reports `scope=workspace` for one empty `pantry_workspaces` request.
 After a local folder and owner match and GitHub verification, it reports
-`scope=discovery` for one `pantry_repository` request. The registered device
-folder route skips the workspace lookup. Recheck the gate at each step.
+`scope=discovery` for one `pantry_repository` request. A device profile
+looks up the repository first and only needs the account rule for a missing
+link. If the paired hook and gate both request `pantry_connect`, use the
+two supplied selectors once. Recheck the gate at each step.
 Only the matching result for the same tool, session, turn and fingerprint
 activates the usual checkpoint workflow. Recheck the path, then send
 `repository_binding` with `memory_projects` and all later memory calls.

@@ -44,6 +44,16 @@ def trusted_file(path, private=True):
     return path
 
 
+def check_installation_files(root):
+    for directory in (AGY.parent, AGY, root.parent, root, root / "hooks"):
+        st = directory.lstat()
+        if (not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid()
+                or st.st_mode & 0o022 or directory.resolve() != directory):
+            raise PermissionError
+    for path in (root / "plugin.json", root / "hooks.json", *(root / "hooks").iterdir()):
+        trusted_file(path, private=False)
+
+
 def read_json(path):
     if trusted_file(path).stat().st_size > 131072:
         raise ValueError
@@ -379,11 +389,23 @@ def forget_turn(sid, keep=None):
 
 
 class Context(Binding):
-    def __init__(self, event):
+    def __init__(self, event, resolved=None):
         self.sid = event["conversationId"]
         if not ID.fullmatch(self.sid):
             raise ValueError
-        super().__init__(event["cwd"], device_policy())
+        policy = device_policy()
+        self.repository_binding = None
+        if resolved:
+            root, entry, binding, expected = resolved
+            if policy != expected or str(root) in policy["repositories"]:
+                raise PermissionError
+            self.repository_binding = binding
+            policy["repositories"][str(root)] = entry
+        super().__init__(event["cwd"], policy)
+        if resolved:
+            if not self.enabled or self.root != root:
+                raise PermissionError
+            self.scope = digest(self.scope + binding)[:32]
         if not self.enabled:
             return
         self.bucket = private_dir(private_dir(STORE) / self.scope)

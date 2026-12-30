@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -12,7 +13,8 @@ import memory
 import registrations
 import recall
 import revision
-from state import AGY, Binding, MANUAL_SCOPES, POLICY, atomic, device_policy, lock, private_dir, repository, trusted_file
+from state import (AGY, Binding, MANUAL_SCOPES, POLICY, atomic, check_installation_files, device_policy,
+                   lock, private_dir, repository)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,8 +24,7 @@ def installed():
     if ROOT != AGY / "plugins/zeta4g-pantry":
         return "not-installed"
     try:
-        for path in (ROOT / "plugin.json", ROOT / "hooks.json", *(ROOT / "hooks").iterdir()):
-            trusted_file(path, private=False)
+        check_installation_files(ROOT)
     except OSError:
         return "writable-by-others"
     return "ready"
@@ -138,7 +139,25 @@ def configure_titles(args):
 def doctor(args):
     if args.all_clients:
         return registrations.diagnose(args)
-    ctx = binding(device_policy())
+    policy = device_policy()
+    candidate = Binding(Path.cwd(), policy)
+    if not candidate.enabled:
+        import discovery
+        import workspaces
+        check_installation()
+        root, gitdir = repository(candidate.cwd)
+        if (not root or root != candidate.repo or str(root) in policy["repositories"]
+                or not workspaces.eligible(policy)):
+            raise SystemExit("No matching Git checkout. Check the root and worktree registration.")
+        workspaces.start(root, gitdir, policy, discovery.configured(candidate), cwd=candidate.cwd)
+        result = dict(configuration="workspace", registration="check-at-runtime", project=None,
+                      workspace_policy="check-at-runtime", memory_scope="local", transport="oauth",
+                      personal_autosave="off", live_mcp="not_checked", automatic_sessions=False,
+                      auto_title=True, title_mode="replace", installation="ready")
+        print(json.dumps(result, sort_keys=True) if args.json else
+              "Personal workspace candidate. Verify the account rule and repository on a development request.")
+        return
+    ctx = binding(policy)
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
                   memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), automatic_sessions=False,
@@ -202,7 +221,7 @@ def main():
     os.umask(0o077)
     try:
         args.run(args)
-    except memory.ERRORS:
+    except (subprocess.SubprocessError, *memory.ERRORS):
         raise SystemExit("Invalid checkout, configuration or permissions. Review settings privately.")
 
 

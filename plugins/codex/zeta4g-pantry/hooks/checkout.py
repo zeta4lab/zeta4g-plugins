@@ -14,7 +14,7 @@ ORIGIN = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\
                     r"([A-Za-z0-9-]{1,39})/([A-Za-z0-9_.-]{1,104})")
 PROFILE = "account_repositories"
 PAUSED = "paused_account_repositories"
-PROFILES = ("policy.json", "claude-policy.json")
+PROFILES = ("policy.json", "claude-policy.json", "agy-policy.json")
 RUNTIME = POLICY.parent / "repository-sessions"
 
 

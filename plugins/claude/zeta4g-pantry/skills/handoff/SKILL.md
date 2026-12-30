@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use for development and review in a registered repository, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
+description: Use for development and review in a registered repository or an approved personal workspace, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
 metadata:
   pantry-delegation: v1
   prompt-optimizer-owner: handoff
@@ -44,11 +44,16 @@ arguments from the conversation or from earlier turns.
    shortcut delegates once. When the hook asks for `pantry_workspaces`,
    use the user-level `my-zeta4g` policy operation once with exactly `{}`.
    Wait for the paired hook to match the folder and owner locally and check
-   GitHub. This step cannot read memories. A device folder profile skips it.
+   GitHub. A device folder profile starts at step 2. If that lookup has
+   no match, the hook may request step 1 before step 3.
 2. Only after the hook supplies a repository fingerprint, call the same
    server's `pantry_repository` once with the hook's exact `repository` and
    the exact `workspace` when supplied. Never drop, add or change a selector.
-3. Wait for the paired result to confirm the personal project, device and
+3. Only when the paired hook reports a missing link and explicitly requests
+   `pantry_connect`, call it once with exactly the supplied `repository`
+   and `workspace`. This creates or reconnects one empty personal project.
+   Never use a save, a session or a guessed project to create a link.
+4. Wait for the paired result to confirm the personal project, device and
    `repository_binding`. Keep work local if a check fails, a mapping is
    missing or an origin changes. Never repeat either lookup for a global
    invocation, duplicate reminder or resumed prompt.
@@ -99,7 +104,7 @@ contains no actual development work.
    personal requires `mode=personal` and shared-only requires `mode=shared`.
    If a required field is missing, unknown or mismatched, stop memory calls
    and keep the checkpoint local.
-   Never create a missing project. After confirmation call `memory_context`
+   After confirmation call `memory_context`
    with the current project and `shared=false` for personal or `shared=true`
    for shared memory. Keep connection tests read-only.
 3. Reuse an open session in this thread. Separate clients of one owner use

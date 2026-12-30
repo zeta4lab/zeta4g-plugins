@@ -24,6 +24,7 @@ def response(request, record, personal=None):
             if getattr(personal, "workspace", False):
                 schemas["pantry_repository"]["workspace"] = {"type": "string"}
                 schemas["pantry_workspaces"] = {}
+                schemas["pantry_connect"] = schemas["pantry_repository"].copy()
     method = request["method"]
     params = request.get("params", {})
     if method == "initialize":
