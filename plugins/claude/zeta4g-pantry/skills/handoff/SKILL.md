@@ -210,8 +210,9 @@ Use reviewed, de-identified summaries. Omit secrets, personal information,
 prompts, logs, URLs, absolute paths, long numbers and identifiers from prose.
 
 Both `begin` and `pivot` require `title`, `goal` and `plan` every time. Always
-write `title` in the user's prompt language. First
-protect a user-set title with `{"stage":"protect"}`. Still supply a short,
+write `title` in the user's prompt language. Send `{"stage":"protect"}` only
+when the user asks to keep this session's title. A changed title alone does
+not request protection. Still supply a short,
 safe task title (1–54 characters including Korean or English letters; use only
 letters, digits, spaces and `+#_.()·-`).
 Protection keeps the existing conversation title. Limit `goal` to 220

@@ -157,7 +157,7 @@ def main():
     register.add_argument("--memory-scope", choices=MANUAL_SCOPES, default="local")
     register.add_argument("--auto-title", action="store_true")
     register.add_argument("--preserve", action="store_true",
-                          help="Keep pre-existing non-Pantry titles protected instead of replacing them once.")
+                          help="Protect existing titles and later edits when automatic titles are enabled.")
     register.add_argument("--worktree-of")
     register.add_argument("--apply", action="store_true")
     register.set_defaults(run=setup)
@@ -168,9 +168,9 @@ def main():
     title_mode.add_argument("--off", action="store_true")
     title_policy = title_cmd.add_mutually_exclusive_group()
     title_policy.add_argument("--replace", action="store_true",
-                              help="Allow replacing an unowned existing title once (default).")
+                              help="Allow automatic updates to replace existing titles and later edits (default).")
     title_policy.add_argument("--preserve", action="store_true",
-                              help="Protect any pre-existing non-Pantry title.")
+                              help="Protect existing titles and later edits.")
     title_cmd.add_argument("--apply", action="store_true")
     title_cmd.set_defaults(run=configure_titles)
     personal = commands.add_parser("setup-global", allow_abbrev=False)

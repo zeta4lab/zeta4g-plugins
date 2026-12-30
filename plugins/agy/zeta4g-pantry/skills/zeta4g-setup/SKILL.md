@@ -27,16 +27,16 @@ the local service details, the hook can store a title for a verified new
 conversation. In `replace` mode it treats a title-only file created and seen
 within the first two seconds as host-generated. Use `--preserve` to protect
 even manual titles set during startup.
-With the local `ConversationService`, default `replace` mode can claim an
-unowned host-generated title once while still protecting explicit
-`stage="protect"` choices and any later user edits after Pantry owns the title.
-Add `--preserve` to keep any pre-existing non-Pantry title untouched.
+With the local `ConversationService`, default `replace` mode can overwrite
+existing titles and later edits. Use `--preserve` to keep both or `--replace`
+to switch back. Explicit `stage="protect"` requests apply in either mode.
 For an already registered checkout, preview or toggle automatic titles without
 re-registering:
 
 ```sh
 python3 -I -B "HELPER" titles --auto
 python3 -I -B "HELPER" titles --auto --preserve
+python3 -I -B "HELPER" titles --auto --replace
 python3 -I -B "HELPER" titles --off
 ```
 

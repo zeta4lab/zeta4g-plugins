@@ -120,13 +120,28 @@ def personal_path(path, p):
     return managed_directory(path)
 
 
+def check_worktree_config(path):
+    # Match the literal file, without Git's include, comment or continuation handling.
+    with trusted_file(path, private=False).open("rb") as src:
+        data = src.read(1025)
+    require(len(data) <= 1024)
+    lines = [line.strip(b" \t") for line in data.lower().replace(b"\r\n", b"\n").split(b"\n")]
+    lines = [line for line in lines if line]
+    require(len(lines) >= 2 and lines[0] == b"[core]")
+    for line in lines[1:]:
+        require(re.fullmatch(rb"(?:untrackedcache|longpaths)[ \t]*=[ \t]*(?:true|false)", line))
+
+
 def origin(root, common, gitdir):
     # Read the literal local remote. Never ask Git to expand URLs or contact a remote.
     config = trusted_file(common / "config", private=False)
     require(config.stat().st_size <= 262144)
-    for path in (common / "objects/info/alternates", common / "info/grafts",
-                 common / "config.worktree", gitdir / "config.worktree"):
+    for path in (common / "objects/info/alternates", common / "info/grafts", common / "config.worktree"):
         require(not os.path.lexists(path))
+    worktree_config = gitdir / "config.worktree"
+    if os.path.lexists(worktree_config):
+        require(gitdir.parent == common / "worktrees")
+        check_worktree_config(worktree_config)
     require(not git(root, "for-each-ref", "--count=1", "refs/replace"))
     rows = git(root, "config", "--local", "--no-includes", "-z", "--list").decode().split("\0")
     urls = []

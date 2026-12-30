@@ -3,26 +3,21 @@
 import away
 from checkpoint import title
 import prompts
+import title_policy
 from state import digest
 
 
 def observe(ctx, d, event):
-    """Protect explicit or post-ownership user renames while honoring title_mode."""
+    """The host may omit session_title on a later event."""
     current = event.get("session_title")
-    if not current:
-        return
-    t = d["title"]
-    if t.get("owned"):
-        if t["owned"] != digest(current):
-            d["title"] = {"status": "protected", "reason": "user_edit"}
-    elif ctx.title_mode == "preserve" and t.get("status") != "protected":
-        d["title"] = {"status": "protected", "reason": "existing"}
+    if ctx.auto_title and isinstance(current, str):
+        title_policy.observe(ctx, d["title"], current)
 
 
 def propose(ctx, d, candidate, output):
     """Set or replace an unowned session title on UserPromptSubmit."""
     t = d["title"]
-    if ctx.auto_title and candidate and t.get("status") != "protected" and not t.get("owned"):
+    if ctx.auto_title and candidate and not title_policy.protected(ctx, t) and not t.get("owned"):
         wanted = f"[{ctx.label}] {candidate}"
         output["hookSpecificOutput"]["sessionTitle"] = wanted
         d["title"] = {"status": "managed", "owned": digest(wanted)}

@@ -15,7 +15,7 @@ from transport import Stdio  # noqa: E402
 
 
 class TitleTests(unittest.TestCase):
-    def test_only_owned_title_changes(self):
+    def test_replace_by_default_and_opt_in_protection(self):
         lab = Lab()
         self.addCleanup(lab.close)
         # A global npm install can be group-writable, which the hook refuses.
@@ -47,7 +47,7 @@ class TitleTests(unittest.TestCase):
                 "type": "message", "role": "assistant",
                 "content": [{"type": "output_text", "text": "Isolated test fixture."}],
             }])
-            # Default title_mode="replace" claims an unowned pre-existing title once in user's language.
+            # The host can generate a second name between the first prompt and begin.
             rpc.call("thread/name/set", threadId=lab.sid, name="Auto English Title")
             lab.event("SessionStart", source="startup")
             self.assertEqual(
@@ -56,16 +56,29 @@ class TitleTests(unittest.TestCase):
             )
             self.assertEqual(read(), "[Example] 자동제목 확인")
             self.assertFalse(lab.state()["active"])
-            # Development begin refines the initial lightweight title.
+            rpc.call("thread/name/set", threadId=lab.sid, name="Later host title")
             lab.begin()
             self.assertEqual(read(), "[Example] Repair memory")
             lab.checkpoint("pivot", title="Review tests", goal="Review", plan="Inspect")
             self.assertEqual(read(), "[Example] Review tests")
-            # A user rename after Pantry owns the title is protected.
+            # A different name alone does not opt this thread into protection.
             rpc.call("thread/name/set", threadId=lab.sid, name="User title")
             lab.checkpoint("pivot", title="Check scope", goal="Check", plan="Test")
+            self.assertEqual(read(), "[Example] Check scope")
+            self.assertEqual(lab.state()["title"]["status"], "managed")
+            # Preserve also covers later edits. Switching back releases the old checkpoint.
+            lab.manage("titles", "--auto", "--cli", codex, "--preserve", "--apply")
+            rpc.call("thread/name/set", threadId=lab.sid, name="User title")
+            lab.checkpoint("pivot", title="Check again", goal="Check", plan="Test")
             self.assertEqual(read(), "User title")
             self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "user_edit"})
+            lab.manage("titles", "--auto", "--cli", codex, "--replace", "--apply")
+            lab.checkpoint("pivot", title="Resume work", goal="Resume", plan="Test")
+            self.assertEqual(read(), "[Example] Resume work")
+            lab.checkpoint("protect")
+            lab.checkpoint("pivot", title="Keep working", goal="Review", plan="Test")
+            self.assertEqual(read(), "[Example] Resume work")
+            self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
             # Explicit stage="rename" still updates when requested.
             lab.checkpoint("rename", title="명시적 제목 변경")
             self.assertEqual(read(), "[Example] 명시적 제목 변경")
@@ -88,8 +101,7 @@ class TitleTests(unittest.TestCase):
             self.assertTrue(lab.state()["active"])
             self.assertIs(start_seen(), True)
 
-            # The first real prompt may be the first observed event. It must not
-            # fabricate a SessionStart or replace a name whose origin is unknown.
+            # A prompt-only start uses the same option without fabricating SessionStart.
             def fresh(folder):
                 lab.sid = rpc.call("thread/start", cwd=str(folder), ephemeral=False)["thread"]["id"]
                 rpc.call("thread/inject_items", threadId=lab.sid, items=[{
@@ -105,8 +117,9 @@ class TitleTests(unittest.TestCase):
             self.assertIs(start_seen(), False)
             fresh(lab.repo)
             rpc.call("thread/name/set", threadId=lab.sid, name="User choice")
-            lab.event("UserPromptSubmit", prompt="Fix the search tests")
-            self.assertEqual(read(), "User choice")
+            lab.event("UserPromptSubmit", prompt="Check the release plan")
+            self.assertEqual(read(), "[Example] Release Plan Check")
+            self.assertIs(start_seen(), False)
 
             # A project mentioned outside a checkout can label a root thread.
             # It never selects the checkout or creates a memory session.
@@ -123,7 +136,25 @@ class TitleTests(unittest.TestCase):
             self.assertFalse((lab.policy.parent / "away").exists())
             rpc.call("thread/name/set", threadId=lab.sid, name="My title")
             lab.event("UserPromptSubmit", **outside)
+            self.assertEqual(read(), "[Example] 업그레이드 계획 확인")
+            policy["repositories"][str(lab.repo)]["title_mode"] = "preserve"
+            lab.policy.write_text(json.dumps(policy))
+            rpc.call("thread/name/set", threadId=lab.sid, name="My title")
+            lab.event("UserPromptSubmit", **outside)
             self.assertEqual(read(), "My title")
+            self.assertFalse(list(lab.data.glob(f"sessions/*/{lab.sid}/state.json")))
+            # Once the project is explicitly selected, a label alone must not block a pivot.
+            policy["repositories"][str(lab.repo)]["title_mode"] = "replace"
+            lab.policy.write_text(json.dumps(policy))
+            lab.event("UserPromptSubmit", **outside)
+            self.assertEqual(read(), "[Example] 업그레이드 계획 확인")
+            repo, lab.repo = lab.repo, lab.home
+            try:
+                lab.checkpoint("project", project="alpha")
+                lab.checkpoint("pivot", title="Review changes", goal="Review", plan="Test")
+                self.assertEqual(read(), "[Example] Review changes")
+            finally:
+                lab.repo = repo
             lab.policy.write_bytes(original)
 
             # Opt-in preserve mode keeps pre-existing non-Pantry titles untouched.
@@ -138,6 +169,10 @@ class TitleTests(unittest.TestCase):
             lab.begin()
             self.assertEqual(read(), "Keep This Title")
             self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "existing"})
+            lab.manage("titles", "--auto", "--cli", codex, "--replace", "--apply")
+            lab.turn = "next-turn"
+            lab.event("UserPromptSubmit", prompt="Check the release plan")
+            self.assertEqual(read(), "[Example] Release Plan Check")
 
 
 if __name__ == "__main__":

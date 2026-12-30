@@ -2,10 +2,9 @@
 
 The CLI can omit ConversationService details from PreInvocation. In that case
 only a new root conversation can receive a local title annotation.
-Default title_mode="replace" claims an unowned host-generated title once
-while protecting explicit stage="protect" choices and any later user rename after
-Pantry owns the title. title_mode="preserve" keeps any pre-existing title
-untouched. ConversationService has no compare-and-swap, so automatic updates
+With ConversationService, replace mode can refresh a changed title unless
+the user explicitly protected it. Preserve mode also keeps existing names
+and later edits. ConversationService has no compare-and-swap, so automatic updates
 re-check the current title right before UpdateConversation to narrow the race
 window and fail closed to protected when a concurrent change is observed.
 """
@@ -23,6 +22,7 @@ import urllib.request
 
 import away
 import prompts
+import title_policy
 from checkpoint import title
 from state import AGY, Context, atomic_bytes, device_policy, digest, lock, trusted_file
 
@@ -90,12 +90,12 @@ def current(addr, csrf, sid, timeout):
 
 
 def manage(ctx, d, requested, *, pivot=False, explicit=False, initial=False):
-    """Set or update a root conversation title while protecting explicit/user-edited titles."""
+    """Set or update a root conversation title subject to the selected policy."""
     t = d.setdefault("title", {})
     if not explicit:
         if not ctx.auto_title:
             return None
-        if t.get("status") == "protected":
+        if title_policy.protected(ctx, t):
             return "protected"
     wanted = f"[{ctx.label}] {title(requested)}"
     conn = endpoint()
@@ -114,13 +114,10 @@ def manage(ctx, d, requested, *, pivot=False, explicit=False, initial=False):
     try:
         old = current(addr, csrf, ctx.sid, min(left(), 1.2))
         if not explicit:
-            if t.get("owned") and digest(old) != t["owned"]:
-                t.clear()
-                t.update(status="protected", reason="user_edit")
-                return "protected"
-            if not t.get("owned") and old and ctx.title_mode == "preserve":
-                t.clear()
-                t.update(status="protected", reason="existing")
+            if getattr(ctx, "label_only", False) and old.startswith(f"[{ctx.label}] "):
+                return "managed"
+            title_policy.observe(ctx, t, old)
+            if title_policy.protected(ctx, t):
                 return "protected"
             if t.get("owned") and not pivot and t["owned"] != digest(wanted):
                 # Keep the owned title until the workflow explicitly pivots.
@@ -245,7 +242,7 @@ def _title_wording(text):
 def initial(ctx, d, requested, event):
     """Set a first title without a model action."""
     t = d.get("title", {})
-    if (not ctx.auto_title or t.get("owned") or t.get("status") == "protected"
+    if (not ctx.auto_title or t.get("owned") or title_policy.protected(ctx, t)
             or not installed() or type(event.get("invocationNum")) is not int or event["invocationNum"] != 0):
         return
     if not requested:
@@ -260,7 +257,7 @@ def initial(ctx, d, requested, event):
 
 
 def outside(ctx, policy, event):
-    """An unambiguous prompt may fill an empty title without opening memory."""
+    """Use the named project's title policy without opening memory."""
     if not installed() or not isinstance(event.get("lastUserInput"), str):
         return
     match = away.named_title(policy, _title_wording(event["lastUserInput"]))
@@ -269,7 +266,7 @@ def outside(ctx, policy, event):
     _, entry, candidate = match
     if entry.get("auto_title") is True:
         target = SimpleNamespace(sid=ctx.sid, auto_title=True, label=title(entry["label"]),
-                                 title_mode="preserve")
+                                 title_mode=entry.get("title_mode", "replace"), label_only=True)
         initial(target, {}, candidate, event)
 
 

@@ -284,7 +284,7 @@ def main():
     register.add_argument("--auto-title", action="store_true", help="Enable automatic thread titles.")
     register.add_argument("--title-cli", help="Trusted Codex executable path for automatic titles.")
     register.add_argument("--preserve", action="store_true",
-                          help="Keep pre-existing non-Pantry titles protected instead of replacing them once.")
+                          help="Protect existing titles and later edits when automatic titles are enabled.")
     register.add_argument("--worktree-of", help="Primary checkout for a Git linked worktree.")
     register.add_argument("--apply", action="store_true", help="Add the reviewed root to the policy.")
     register.set_defaults(run=setup)
@@ -296,9 +296,9 @@ def main():
     title_cmd.add_argument("--cli", help="Trusted Codex executable path for automatic titles.")
     title_policy = title_cmd.add_mutually_exclusive_group()
     title_policy.add_argument("--replace", action="store_true",
-                              help="Allow replacing an unowned existing title once (default).")
+                              help="Allow automatic updates to replace existing titles and later edits (default).")
     title_policy.add_argument("--preserve", action="store_true",
-                              help="Protect any pre-existing non-Pantry title.")
+                              help="Protect existing titles and later edits.")
     title_cmd.add_argument("--apply", action="store_true")
     title_cmd.set_defaults(run=configure_titles)
     entry = commands.add_parser("setup-global", allow_abbrev=False,

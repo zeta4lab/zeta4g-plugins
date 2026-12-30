@@ -63,9 +63,10 @@ nine native hooks, Claude Code has eight and Antigravity CLI has four (with
 local personal autosave and managed conversation titles). All three clients
 share a bilingual Korean/English prompt classifier that separates casual chat,
 lightweight title-only questions/analysis, and full development checkpoints.
-Automatic titles default to `replace` mode (claiming unowned host-generated
-titles once in the user's language while protecting explicit `protect` choices
-and later user edits; `--preserve` restores legacy behavior). The optional
+When automatic titles are enabled, the default `replace` mode can overwrite
+an existing title or a later edit by you or the host. Use `titles --auto --preserve`
+to protect both, or ask Pantry to keep the title of one conversation.
+Use `titles --auto --replace` to restore the default. The optional
 personal `pantry` shortcut delegates to the active host's handoff skill. That
 skill clarifies a development request once, including after a resume. A
 prompt-only request returns a draft.

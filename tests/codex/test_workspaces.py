@@ -50,21 +50,21 @@ class Workspace(Registered):
     def response(self, **changes):
         return super().response(workspace=selector()) | changes
 
-    def request(self):
-        first = str(self.submit())
+    def request(self, prompt="Fix the memory bug"):
+        first = str(self.submit(prompt))
         self.case.assertIn("pantry_workspaces once with no arguments", first)
         for private in ("example", "fruit", KEY, str(self.lab.home), "pantry_repository", "memory_projects"):
             self.case.assertNotIn(private, first)
-        self.case.assertFalse(self.lab.event("UserPromptSubmit", prompt="Fix the memory bug"))
+        self.case.assertFalse(self.lab.event("UserPromptSubmit", prompt=prompt))
         event = self.metadata()
         self.pre(event)
         return event
 
-    def resolve(self):
+    def resolve(self, prompt="Fix the memory bug"):
         lab = self.lab
         gate = self.x and (lab.home / ".agents/skills/pantry/scripts/pantry.py").exists()
         self.case.assertFalse(lab.event("SessionStart", source="startup"))
-        event = self.request()
+        event = self.request(prompt)
         if gate:
             pending = self.gate()
             self.case.assertEqual((pending["scope"], pending["memory_scope"], pending["project"]),
@@ -479,6 +479,81 @@ class AccountWorkspaces(unittest.TestCase):
             self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
         self.assertEqual((root.parents[1] / "github-log").read_text().splitlines(), ["lookup", "lookup"])
 
+    def test_worktree_core_flags_allow_discovery_on_the_first_prompt(self):
+        x, c = automatic(self)
+        root = x.lab.repo
+        git(x.lab, "config", "extensions.worktreeConfig", "true")
+        for client, tree, prompt in (
+            (c, root / ".claude/worktrees/feature", "리뷰후, 수정진행해."),
+            (x, x.lab.home / ".codex/worktrees/task/app", "핸드오프해."),
+        ):
+            with self.subTest(agent=client.identity["agent"]):
+                lab = client.lab
+                git(lab, "worktree", "add", "--detach", str(tree))
+                lab.repo = tree
+                git(lab, "config", "--worktree", "core.untrackedCache", "true")
+                if client.x:
+                    git(lab, "config", "--worktree", "core.longpaths", "false")
+                for skipped in ("변경사항 리뷰해줘", "핸드오프 내용을 확인해 줘", "핸드오프해. 메모리 사용 금지"):
+                    self.assertNotIn("pantry_workspaces", str(client.submit(skipped)))
+                client.resolve(prompt)
+                # A new worktree setting invalidates the active discovery before any memory call.
+                git(lab, "config", "--worktree", "core.fsmonitor", "false")
+                client.denied("projects", {})
+                if client.x:
+                    self.assertEqual(client.gate()["scope"], "local")
+
+    def test_worktree_config_is_a_strict_exception_to_the_origin_check(self):
+        _, client = automatic(self)
+        lab = client.lab
+        root = lab.repo
+        tree = root / ".claude/worktrees/feature"
+        git(lab, "worktree", "add", "--detach", str(tree))
+        lab.repo = tree
+        config = root / ".git/worktrees/feature/config.worktree"
+        common = root / ".git/config.worktree"
+        safe = b"[core]\r\n\tuntrackedCache = true\r\n\tlongpaths = false\r\n"
+        limit = safe.ljust(1024)
+
+        def check(allowed=False):
+            self.assertEqual("pantry_workspaces once" in str(client.submit()), allowed)
+
+        for data in (b"", b"[core]\n", b"longpaths=true\n", b"[core]\nlongpaths=yes\n",
+                     safe + b"hooksPath = hooks\n", safe + b"worktree = .\n", safe + b"fsmonitor = true\n",
+                     safe + b'[remote "origin"]\nurl = other\n', safe + b'[url "other"]\ninsteadOf = git\n',
+                     safe + b"[include]\npath = extra\n", safe + b'[includeIf "onbranch:main"]\npath = extra\n',
+                     safe + b"# comment\n", b"[core]\nlongpaths = true ; comment\n",
+                     safe + b"\x00", b"[core]\nlongpaths = tr\\\nue\n", limit + b" "):
+            with self.subTest(config=data[:80]):
+                config.write_bytes(data)
+                check()
+        config.write_bytes(safe)
+        config.chmod(0o666)
+        check()
+        config.unlink()
+        target = tree / "flags"
+        target.write_bytes(safe)
+        config.symlink_to(target)
+        check()
+        config.unlink()
+        config.hardlink_to(target)
+        check()
+        config.unlink()
+        config.mkdir()
+        check()
+        config.rmdir()
+        common.write_bytes(safe)
+        check()
+        lab.repo = root
+        check()
+        common.unlink()
+        lab.repo = tree
+        for data in (b"[core]\nlongpaths=true", b"[core]\nuntrackedCache=false\n", limit):
+            with self.subTest(config=data[:80]):
+                config.write_bytes(data)
+                check(allowed=True)
+        self.assertFalse((lab.home / "github-log").exists())
+
     def test_host_managed_worktrees_and_account_auto_title(self):
         x, c = automatic(self)
         root = x.lab.repo
@@ -513,8 +588,45 @@ class AccountWorkspaces(unittest.TestCase):
         c.lab.prompt = str(uuid.uuid4())
         turn2 = c.lab.event("UserPromptSubmit", prompt="메모리 버그 수정해 줘", cwd=claude_wt, process_cwd=root)
         self.assertEqual(turn2["hookSpecificOutput"].get("sessionTitle"), "[alpha] 메모리 오류 수정")
-        # Turn 3 must not overwrite an already-titled session.
+        # Pending discovery cannot name the thread from an unverified project.
         c.lab.prompt = str(uuid.uuid4())
         turn3 = c.lab.event("UserPromptSubmit", prompt="테스트 수정해 줘", cwd=claude_wt, process_cwd=root,
                             session_title="User renamed")
         self.assertNotIn("sessionTitle", turn3["hookSpecificOutput"])
+
+    def test_verified_account_titles_follow_later_edits_and_explicit_protection(self):
+        _, c = automatic(self)
+        c.resolve()
+
+        def submit(existing, text="Fix the memory bug"):
+            c.lab.prompt = str(uuid.uuid4())
+            output = c.lab.submit(text, session_title=existing)["hookSpecificOutput"]
+            meta = c.metadata()
+            c.pre(meta)
+            c.post(meta, c.policy())
+            lookup = c.lookup()
+            c.pre(lookup)
+            c.post(lookup, c.response())
+            return output.get("sessionTitle")
+
+        proposed = submit("Initial name")
+        self.assertEqual(proposed, "[alpha] Memory Bug Fix")
+        self.assertIsNone(submit(proposed, "Refactor the parser"))
+        self.assertEqual(submit("Later host title", "Refactor the parser"), "[alpha] Code Refactor")
+        self.assertNotIn("Later host title", str(c.lab.state()))
+        c.lab.checkpoint("protect")
+        self.assertIsNone(submit("Protected name"))
+        self.assertEqual(c.lab.state()["title"], {"status": "protected", "explicit": True})
+
+    def test_account_title_opt_out_survives_activation(self):
+        for client in automatic(self):
+            with self.subTest(agent=client.identity["agent"]):
+                client.submit("Keep the existing title and fix the memory bug")
+                meta = client.metadata()
+                client.pre(meta)
+                client.post(meta, client.policy())
+                lookup = client.lookup()
+                client.pre(lookup)
+                client.post(lookup, client.response())
+                client.lab.checkpoint("begin", title="Repair memory", goal="Fix", plan="Test")
+                self.assertEqual(client.lab.state()["title"], {"status": "protected", "explicit": True})

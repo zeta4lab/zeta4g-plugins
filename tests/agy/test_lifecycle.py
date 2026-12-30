@@ -328,13 +328,21 @@ class Lifecycle(unittest.TestCase):
         pivot_msg = run_cp("pivot", title="Review resume", goal="Check resume", plan="Run tests")
         self.assertIn("Title managed", pivot_msg)
         self.assertEqual(state["title"], "[Example] Review resume")
-        # 4. External user rename after Pantry owns the title is detected and protected before next pivot.
+        # 4. The default replaces later edits. Only --preserve protects them automatically.
+        state["title"] = "Later host title"
+        pivot_msg = run_cp("pivot", title="New goal", goal="Other", plan="Test")
+        self.assertIn("Title managed", pivot_msg)
+        self.assertEqual(state["title"], "[Example] New goal")
+        lab.manage("titles", "--auto", "--preserve", "--apply")
         state["title"] = "User private title"
         pivot_msg = run_cp("pivot", title="Another goal", goal="Other", plan="Test")
         self.assertIn("Title protected", pivot_msg)
         self.assertEqual(state["title"], "User private title")
         self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "user_edit"})
         self.assertNotIn("User private title", json.dumps(lab.state()))
+        lab.manage("titles", "--auto", "--replace", "--apply")
+        self.assertIn("Title managed", run_cp("pivot", title="Resume work", goal="Resume", plan="Test"))
+        self.assertEqual(state["title"], "[Example] Resume work")
         # 5. Explicit protect before begin skips all ConversationService writes.
         lab.sid = str(uuid.uuid4())
         ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
@@ -344,7 +352,7 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("Custom title protected", run_cp("protect"))
         self.assertIn("Title protected", run_cp("begin", title="Repair parser", goal="Fix", plan="Test"))
         self.assertEqual(state["updates"], [])
-        # 6. Pre-existing non-empty host title is replaced once in default replace mode,
+        # 6. A pre-existing non-empty host title is replaced in default replace mode,
         #    and protected when --preserve is explicitly configured.
         lab.sid = str(uuid.uuid4())
         ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
@@ -426,8 +434,10 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(state["title"], "Concurrent user edit")
         self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "race"})
         self.assertNotIn("Concurrent user edit", json.dumps(lab.state()))
+        self.assertIn("Title managed", run_cp("pivot", title="Resume work", goal="Resume", plan="Test"))
+        self.assertEqual(state["title"], "[Example] Resume work")
 
-        # Outside Git, one personal project name can label an empty title but
+        # Outside Git, one personal project name supplies the title policy but
         # cannot select the project, start a session or bypass the memory gate.
         lab.oauth()
         lab.manage("edit", "--memory-scope", "personal", "--apply")
@@ -447,7 +457,13 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(access["decision"], "deny")
         state["title"] = "My existing title"
         lab.submit(text, cwd=lab.home, env=ls_env)
+        self.assertEqual(state["title"], "[Example] 업그레이드 계획 확인")
+        lab.manage("titles", "--auto", "--preserve", "--apply")
+        state["title"] = "My existing title"
+        lab.submit(text, cwd=lab.home, env=ls_env)
         self.assertEqual(state["title"], "My existing title")
+        self.assertFalse(list(lab.store.glob(f"*/{lab.sid}/state.json")))
+        lab.manage("titles", "--auto", "--replace", "--apply")
         lab.sid = str(uuid.uuid4())
         ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
         state.update(title="", updates=[])
@@ -456,7 +472,7 @@ class Lifecycle(unittest.TestCase):
         self.assertTrue(lab.state()["title"]["initial"])
         state["title"] = "Edited by user"
         run_cp("begin", title="새 제목", goal="Verify", plan="Check")
-        self.assertEqual(state["title"], "Edited by user")
+        self.assertEqual(state["title"], "[Example] 새 제목")
 
     def test_personal_automatic_file_and_pr_references(self):
         lab = self.lab

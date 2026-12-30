@@ -93,8 +93,9 @@ skill when a newer release changes them. Reopen Codex and run
 and `"duplicate_plugins": false`. Confirm one enabled global skill, one
 Pantry plugin and nine reviewed plugin hooks in Codex.
 
-전역 연결은 기기별로 한 번만 설정합니다. 이미 연결했다면 새 버전 설치 후
-다시 실행할 필요가 없습니다. 기존 전역 파일의 형식을 인식하지 못하거나
+전역 연결은 기기별로 한 번만 설정합니다. 계정 자동 인식에 이전 전역 경로 검사기를
+쓰는 기기는 [검사기 갱신 절차](../account-repositories.ko.md#기존-설정과-해제)를 확인하세요.
+기존 전역 파일의 형식을 인식하지 못하거나
 파일이 바뀌었다는 안내가 나오면 원본을 직접 확인하세요. 복구하려면
 플러그인을 제거하기 전에 아래 미리보기를 확인한 뒤 적용하세요.
 

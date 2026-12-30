@@ -38,6 +38,15 @@ class HookTests(unittest.TestCase):
         self.assertEqual((state["status"], state["outcome"]), ("ended", "complete"))
         self.assertNotIn("Fix the memory bug", json.dumps(state))
 
+    def test_explicit_title_choice_in_a_question_survives_the_next_task(self):
+        lab = self.lab
+        lab.event("SessionStart", source="startup")
+        lab.event("UserPromptSubmit", prompt="배포 계획 확인해 줘. 기존 제목 유지.")
+        self.assertFalse(lab.state()["active"])
+        lab.turn = str(uuid.uuid4())
+        self.assertIn("Title protected", str(lab.begin()))
+        self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
+
     def test_refused_title_executable_names_the_fix(self):
         lab = self.lab
         codex = lab.home / "codex"
@@ -72,6 +81,7 @@ class HookTests(unittest.TestCase):
         lab.event("SessionStart", source="startup")
         for request in (
             "Optimize this prompt: Fix the memory bug and run tests",
+            "Optimize this prompt: Keep the existing title and fix the tests",
             'Optimize this prompt "fix the API bug"',
             "Improve this prompt to fix a bug in the tests",
             "Improve my prompt for a code review",
@@ -408,7 +418,28 @@ import prompts
 cases = [
     ("안녕하세요", "chat", "ko", False, None),
     ("thanks!", "chat", "en", False, None),
+    ("리뷰후, 수정진행해.", "dev", "ko", True, "변경"),
+    ("리뷰 후 수정해 줘", "dev", "ko", True, "변경"),
+    ("리뷰해줘", "chat", "ko", False, None),
+    ("변경사항 리뷰해줘", "chat", "ko", False, None),
+    ("리뷰해줘. 수정은 하지 마", "chat", "ko", False, None),
+    ("리뷰 후 수정 진행하지 마", "chat", "ko", False, None),
+    ("Review a change", "chat", "en", False, None),
+    ("Review PR #23", "dev", "en", True, "#23 Code Review"),
+    ("핸드오프해.", "dev", "ko", True, "인수인계"),
+    ("핸드오프 받고 진행해", "dev", "ko", True, "인수인계 작업 재개"),
+    ("Prepare a handoff", "dev", "en", True, "Handoff"),
+    ("핸드오프하지 마", "chat", "ko", False, None),
+    ("핸드오프해 주지 마", "chat", "ko", False, None),
+    ("핸드오프하지 말고 진행해", "chat", "ko", False, None),
+    ("핸드오프 받고 진행하지 마", "chat", "ko", False, None),
+    ("Do not prepare a handoff", "chat", "en", False, None),
+    ("핸드오프가 뭐야?", "lookup", "ko", False, "세션 설명"),
+    ("핸드오프 받고 진행해도 될지 알려줘", "lookup", "ko", False, "세션 설명"),
+    ("핸드오프 내용을 확인해 줘", "lookup", "ko", False, "세션 확인"),
     ("이전 담당자에게 인수인계 받아서 진행해. 결정할 부분은 물어봐.", "dev", "ko", True, "인수인계 작업 재개"),
+    ("인수인계 받아서 진행해줘 그리고 결과를 알려줘", "dev", "ko", True, "인수인계 작업 재개"),
+    ("핸드오프 받고 진행해 기존 제목 유지", "dev", "ko", True, None),
     ("인수인계 내용을 확인해 줘", "lookup", "ko", False, "세션 확인"),
     ("인수인계만 받고 진행하지 마", "chat", "ko", False, None),
     ("Take over from the previous developer", "dev", "en", True, "Resume Work"),
@@ -440,6 +471,8 @@ for text, tier, lang, dev, title in cases:
     assert "PRIVATE" not in str(info.title)
 handoff = prompts.classify("인수인계 받고 진행해. 기존 제목 유지. 메모리 사용 금지")
 assert handoff.dev and handoff.title is None and handoff.opt_out_memory and handoff.opt_out_title, handoff
+prepare = prompts.classify("핸드오프해. 기존 제목 유지. 메모리 사용 금지")
+assert prepare.dev and not prepare.continuation and prepare.title is None and prepare.opt_out_memory, prepare
 opt = prompts.classify("Keep the existing title and fix the auth bug without saving")
 assert opt.dev and opt.opt_out_title and opt.opt_out_autosave and opt.title is None, opt
 tail_opt = prompts.classify("관찰 로그입니다.\\n\\n이거 고쳐줘. 메모리 저장은 하지 마")

@@ -109,8 +109,11 @@ python3 -I -B "$PANTRY/hooks/manage.py" repository --project alpha --verify-curr
   코드를 덮어쓰지 않습니다. 예전 검사기의 첫 줄에 적힌 Python 경로가 다른 것은
   괜찮습니다. Codex의 `doctor --json`에
   `global_path_gate=review`가 표시되면 갱신이나 파일 확인이 필요합니다.
-  `absent`는 플러그인 단독 사용, `ready`는 새 검사기, `device-only`는
-  예전 기기 정책용 검사기를 뜻합니다. 별도 Claude 프로필은 직접 설정하세요.
+  `absent`는 플러그인 단독 사용, `device-only`는 예전 기기 정책용 검사기를 뜻합니다.
+  `ready`는 설치한 파일이 설치 당시 기록과 일치한다는 뜻입니다. 이전 검사기도
+  `ready`로 표시되면서 안전한 Git 설정이 있는 작업 트리를 거부할 수 있습니다.
+  이때 검사기를 갱신하면 새 규칙이 적용됩니다. 이 명령은 자동 인식도 다시 켜므로
+  중지 상태를 유지하려면 건너뛰세요. 별도 Claude 프로필은 직접 설정하세요.
 - 기기 전용 폴더를 지정하려면 이전처럼 `setup-global`에 `--personal-root`,
   `--github-owner`, `--device`, `--gh`와 필요한 `--exclude-root`를 사용하세요.
   이 앱에서 자동 연결을 일시 중지하려면 `setup-global --disable-repositories`를,

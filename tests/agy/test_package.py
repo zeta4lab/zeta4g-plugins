@@ -22,7 +22,7 @@ class Package(unittest.TestCase):
                  "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
         files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "lifecycle", "manage",
-                                                     "memory", "run", "state", "titles"))
+                                                     "memory", "run", "state", "title_policy", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
             self.assertFalse(path.is_symlink())

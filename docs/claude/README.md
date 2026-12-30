@@ -50,11 +50,12 @@ requests. Questions, analysis and look-up turns get a title without starting
 the development workflow, Stop checks, or automatic saving; requests that fit
 both (such as `Review PR #23` or `PR #23 점검해 줘`) start development, while
 `Check PR #23` or `PR #23 확인해 줘` only get a title. Default
-`title_mode="replace"` claims an unowned existing title once while protecting
-explicit `stage="protect"` choices and later user edits after Pantry owns the
-title (`--preserve` protects all pre-existing titles). In a conversation that
-starts outside any checkout, the first line must name exactly one registered
-personal project; the title uses that project's label without selecting the
+`replace` mode can replace an existing title. If Claude Code reports a later
+edit, Pantry can propose a new title on the next eligible prompt. Use
+`--preserve` to keep existing titles and later edits, or `--replace` to switch
+back. An explicit `stage="protect"` keeps one session's title in either mode.
+Outside a checkout, name exactly one registered personal project on the first
+line. The title uses its label and title policy without selecting the
 project or opening memory. A linked worktree, including one that Claude Code
 creates, follows its main checkout's registration and
 [automatic approvals](../codex/connections.md#bind-a-checkout). Register it

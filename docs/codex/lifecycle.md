@@ -116,20 +116,24 @@ checkpoint and doctor then name the cause. Reinstall Codex with `umask 022`.
 Only a confirmed root thread in the same Codex home and working directory
 qualifies. Linux can use an owner-verified daemon socket. The stdio App
 Server also works without a daemon and is the path used on macOS.
-Default `title_mode="replace"` claims an unowned host-generated title once in
-the user's language (for development tasks, questions, explanations, and
-analysis turns via `UserPromptSubmit` or lightweight `stage="title"`) while
-protecting explicit `stage="protect"` choices and any later user rename after
-Pantry owns the title (`--preserve` protects all pre-existing titles). Explicit
-user-requested renames can use `stage="rename"`. Pantry re-checks a title right
-before renaming and fails closed to protected if a concurrent edit is observed.
+With automatic titles enabled, `UserPromptSubmit` or `stage="title"` can set a
+first title in the user's language. `begin` can refine it and `pivot` can
+update it when the goal changes. In the default `replace` mode, these updates
+can overwrite existing names and later edits by you or Codex. They also retry
+titles that earlier versions automatically protected after an edit.
+
+Use `titles --auto --preserve` to keep existing names and later edits, or
+`titles --auto --replace` to switch back. Review the preview before adding
+`--apply`. An explicit `stage="protect"` keeps one thread's name in either
+mode. Only use `stage="rename"` on request. Pantry checks the name again
+before an automatic write and skips that write if the name changed concurrently.
 
 ## Diagnose a rejected checkpoint
 
 Use the [handoff examples](../../plugins/codex/zeta4g-pantry/skills/handoff/SKILL.md#checkpoint-protocol).
 Every `begin` and `pivot` needs a short task `title`, `goal` and `plan`, even
 when the conversation title is protected. Use `progress` for updates to the
-same goal. Only `begin` and `pivot` accept `title`.
+same goal. The `title` field is valid on `begin`, `pivot`, `title` and `rename`.
 
 The helper validates its JSON argument before emitting a thread-specific
 stamp. PostToolUse independently checks the argument and stamp before
@@ -191,11 +195,11 @@ process filters, report the limitation and review manually.
 
 ## When the first event is a prompt
 
-If no startup event reached Pantry, a recognized first prompt can fill an
-empty title when automatic titles are enabled. Existing names stay in place.
+If no startup event reached Pantry, a recognized first prompt can still
+apply the selected title policy to a verified root thread.
 Status reports `session_start_seen=false`. Check hook trust and try a new
 thread to verify startup. Outside Git, naming one registered personal project
-can fill an empty root title without selecting that project or opening memory.
+uses that project's title policy without selecting it or opening memory.
 
 ## When a session ends
 

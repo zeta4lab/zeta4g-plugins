@@ -28,10 +28,10 @@ conversation. The CLI records no author. In `replace` mode, a title-only
 file created and seen within the first two seconds is presumed to be
 host-generated. Use `--preserve` to protect even a title set during startup.
 Pantry skips other metadata and never edits a transcript.
-With the local `ConversationService`, default `replace` mode can claim a
-host-generated title once. Pantry respects explicit `protect` choices and
-user edits after Pantry owns the title. Use `--preserve` to keep all existing
-titles. Only explicit user requests permit `rename`.
+With the local `ConversationService`, default `replace` mode can overwrite
+existing titles and later edits. Use `--preserve` to keep both or `--replace`
+to switch back. Explicit `protect` requests apply in either mode.
+Only explicit user requests permit `rename`.
 
 Verified personal autosave is enabled by default for registered personal write
 checkouts (opt out with `manage.py autosave --disable --apply`), while shared
