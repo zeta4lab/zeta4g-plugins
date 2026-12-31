@@ -2,11 +2,11 @@
 import unittest
 import uuid
 
-from tests.denials import Denials, decision, reply
+from tests.denials import Deadline, Denials, decision, reply
 from .lab import Lab, PACKAGE, SERVER, write_json
 
 
-class ClaudeDenials(Denials, unittest.TestCase):
+class ClaudeDenials(Deadline, Denials, unittest.TestCase):
     agent, device, package = "claude", "workstation", PACKAGE
 
     def setUp(self):

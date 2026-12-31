@@ -62,6 +62,8 @@ class Package(unittest.TestCase):
             self.assertEqual(command["command"],
                              'python3 -I -B "${CLAUDE_PLUGIN_ROOT}/hooks/run.py" ' + event + ' "${CLAUDE_PLUGIN_DATA}"')
             self.assertIn(command["timeout"], range(1, 13))
+            # Without this the host sends a memory call whose check crashed, hung or could not start.
+            self.assertEqual(command.get("onFailure"), "block" if event == "PreToolUse" else None)
             if event in ("PreToolUse", "PostToolUse"):
                 matcher = re.compile(group["matcher"])
                 self.assertTrue(matcher.fullmatch("mcp__my-zeta4g__memory_get"))

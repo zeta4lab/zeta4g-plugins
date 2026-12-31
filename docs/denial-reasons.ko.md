@@ -24,6 +24,7 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 | Read-only, no confirmed write access | 작업 경로나 계정에 쓰기 권한이 없음 | 요약을 로컬에 남기기 |
 | Connection, policy, account mode, account lookup | 로컬 설정이나 계정 연결이 등록과 다름 | 로컬에서 작업하고 doctor 실행 |
 | Already sent, another hook | 같은 호출이 반복되었거나 동시에 처리 중임 | 결과 기다리기 |
+| Could not finish checking this call in time | Git이나 디스크가 느려 제한 시간 전에 검사를 멈춤. 호출은 전송되지 않음 | 한 번만 재시도하고, 반복되면 로컬에서 작업하며 doctor 실행 |
 
 내용 검사는 형식, 길이, 줄바꿈, 주소, 경로, 인증 정보의 이름과 형태, IP 주소,
 긴 숫자, 인증 파일 이름, 끊김 없이 이어진 32자 이상의 문자열을 확인합니다.
@@ -40,5 +41,7 @@ Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다�
 저장소는 지금처럼 그 저장소 안에서 요청해야 합니다.
 
 안내문에 없으면 같은 호출을 그대로 반복하거나 프로젝트를 바꾸거나 다시
-로그인하지 마세요. 훅 자체가 실패하면 Codex와 Claude Code는 각자의 규칙을
-따릅니다. Antigravity 패키지는 Python이나 훅이 고장 나면 거절로 응답합니다.
+로그인하지 마세요. 훅 자체가 실패하거나 시간을 넘기면 Claude Code는 호출을
+차단합니다. Codex에서는 검사가 2초를 넘기면 Pantry가 거절합니다. 다만 Python이
+없는 경우처럼 훅을 시작하지 못하면 Codex의 승인 설정을 따릅니다. Antigravity
+패키지는 Python이나 훅이 고장 나면 거절로 응답합니다.

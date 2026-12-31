@@ -1,6 +1,8 @@
 """Every memory denial names a fixed cause and next step on each host, with no rejected text."""
 import json
+import re
 import subprocess
+import sys
 import uuid
 
 MID = "mem-" + "a" * 32
@@ -21,6 +23,45 @@ TEXT = {
     "no leading or trailing spaces": " Padded",
     "It is empty or too long": "word " * 700 + "end",
 }
+
+# Stand in for the hook's interpreter and never let a Git call finish.
+STALLED = """import runpy, subprocess, sys, time
+real = subprocess.run
+def run(command, *args, **kwargs):
+    if command[0] == "/usr/bin/git":
+        time.sleep(60)
+    return real(command, *args, **kwargs)
+subprocess.run = run
+sys.argv = sys.argv[3:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+class Deadline:
+    """These hosts run a tool after its hook times out, so the hook must answer first."""
+    def test_unfinished_check_is_denied_before_the_host_limit(self):
+        self.prepare()
+        self.start()
+        folder = self.lab.home / "stalled"
+        folder.mkdir()
+        (folder / "stalled.py").write_text(STALLED)
+        shim = folder / "python3"
+        shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I -B "{folder}/stalled.py" "$@"\n')
+        shim.chmod(0o700)
+        path = self.lab.env["PATH"]
+        self.lab.env["PATH"] = f"{folder}:{path}"
+        # The lab stops the declared command at its declared limit, as the host does.
+        self.expect("could not finish checking this call in time. The call was not sent",
+                    "memory_save", self.save())
+        self.lab.env["PATH"] = path
+        self.assertNotIn("pending_save", self.state())
+        self.call("memory_save", self.save(), dict(id=MID))
+
+    def test_deadline_leaves_room_before_the_host_limit(self):
+        hooks = json.loads((self.package / "hooks/hooks.json").read_text())["hooks"]
+        command, = hooks["PreToolUse"][0]["hooks"]
+        seconds, = re.findall(r"(?m)^SECONDS = (\d+)", (self.package / "hooks/run.py").read_text())
+        self.assertLessEqual(int(seconds) + 1, command["timeout"])
 
 
 class Denials:

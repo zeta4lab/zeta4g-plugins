@@ -4,13 +4,13 @@ import unittest
 import uuid
 
 from tests.repositories import BINDING, KEY, git, prepare
-from tests.denials import Denials, decision, reply
+from tests.denials import Deadline, Denials, decision, reply
 from .lab import Lab, PLUGIN, TOOLS
 
 URL = "https://memory.example.invalid/oauth/mcp"
 
 
-class CodexDenials(Denials, unittest.TestCase):
+class CodexDenials(Deadline, Denials, unittest.TestCase):
     agent, device, package = "codex", "lab", PLUGIN
 
     def setUp(self):
