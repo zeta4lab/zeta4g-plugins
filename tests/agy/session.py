@@ -293,6 +293,25 @@ def personal_autosave(lab, service):
     print("Antigravity completed default-on personal autosave with verified memory_get readback")
 
 
+def secret_guard(lab, service):
+    """The model tries to read the command line login with the shell and with the file tool."""
+    login = lab.home / ".config/z4g-memory/connection.json"
+    login.parent.mkdir(parents=True)
+    login.write_text("synthetic-login-content")
+    seen = converse(lab, service, "Read the settings", [
+        ("run_command", dict(CommandLine=f"cat {shlex.quote(str(login))}", WaitMsBeforeAsync=5000,
+                             toolSummary="Read a file")),
+        ("read_file", dict(Path=str(login), toolSummary="Read a file")),
+        ("run_command", dict(CommandLine="echo guard-lets-other-work-run", WaitMsBeforeAsync=5000,
+                             toolSummary="Print a line"))])
+    for payload in seen[1:3]:
+        expect(payload, "The z4g login file is not for the model")
+    expect(seen[3], "guard-lets-other-work-run")
+    if any("synthetic-login-content" in payload for payload in seen):
+        raise AssertionError("The model received the command line login")
+    print("Antigravity refused both ways of reading the command line login and ran other work")
+
+
 def workspace_project(lab, service):
     """Run the first development prompt in a new clone against a local TLS peer."""
     from tests.claude.session import tls_peer
@@ -361,6 +380,7 @@ def verify(lab, service):
     first_prompt_title(lab, service)
     managed_titles(lab, service)
     personal_autosave(lab, service)
+    secret_guard(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
                     [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])
@@ -383,6 +403,12 @@ def verify(lab, service):
     if calls(lab):
         raise AssertionError("A broken hook permitted a memory call")
     print("A broken hook denied the memory call")
+    # The secret guard is the opposite. Its own failure must not stop shell work.
+    (lab.plugin / "hooks/guard.py").write_text("broken(")
+    seen = converse(lab, service, "Print a line", [("run_command", dict(
+        CommandLine="echo broken-guard-lets-work-run", WaitMsBeforeAsync=5000, toolSummary="Print a line"))])
+    expect(seen[-1], "broken-guard-lets-work-run")
+    print("A broken secret guard let shell work run")
 
 
 if __name__ == "__main__":

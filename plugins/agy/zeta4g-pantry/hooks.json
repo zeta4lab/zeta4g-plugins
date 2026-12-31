@@ -9,7 +9,7 @@
         "hooks": [{ "type": "command", "command": "sh ./hooks/gate.sh PreToolUse", "timeout": 10 }]
       },
       {
-        "matcher": "^(run_command|view_file|read_file)$",
+        "matcher": "^(run_command|read_file)$",
         "hooks": [{ "type": "command", "command": "python3 -I -B ./hooks/guard.py", "timeout": 5 }]
       }
     ],

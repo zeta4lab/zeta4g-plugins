@@ -30,7 +30,7 @@ class GuardTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertEqual(answer["hookSpecificOutput"]["permissionDecision"], "deny", args)
             self.assertEqual(answer["hookSpecificOutput"]["hookEventName"], "PreToolUse")
-        code, answer = ask(json.dumps({"toolCall": {"name": "view_file", "args": {"AbsolutePath": LOGIN}}}))
+        code, answer = ask(json.dumps({"toolCall": {"name": "read_file", "args": {"Path": LOGIN}}}))
         self.assertEqual((code, answer["decision"]), (0, "deny"))
 
     def test_lets_other_work_and_secret_commands_through(self):

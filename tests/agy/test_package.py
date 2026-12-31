@@ -50,7 +50,7 @@ class Package(unittest.TestCase):
         self.assertEqual(set(group), {"PreInvocation", "PreToolUse", "PostToolUse", "Stop"})
         guard = group["PreToolUse"].pop()
         # Not through gate.sh, which denies on failure. This one lets the tool run if it fails.
-        self.assertEqual(guard, {"matcher": "^(run_command|view_file|read_file)$", "hooks": [
+        self.assertEqual(guard, {"matcher": "^(run_command|read_file)$", "hooks": [
             dict(type="command", command="python3 -I -B ./hooks/guard.py", timeout=5)]})
         for event, (entry,) in group.items():
             command = entry
