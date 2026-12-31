@@ -65,6 +65,29 @@ class AccountAutosave(unittest.TestCase):
                 self.assertIn("This request did not open autosave", notice)
                 self.assertNotIn("Call memory_", notice)
 
+    def test_refused_access_is_not_checked_again_and_a_new_request_is(self):
+        for client in (self.x, self.c):
+            other = dict(ACCESS, projects=["beta"], project_access=[dict(ACCESS["project_access"][0], project="beta")])
+            for name, access, context in (("project", other, None), ("mode", dict(approval(client), mode="shared"), None),
+                                          ("context", approval(client), dict(memories="invalid"))):
+                with self.subTest(client=client.identity["agent"], refused=name):
+                    client.lab.event("SessionStart", source="startup")
+                    client.submit("Fix the memory bug")
+                    client.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
+                    client.call("projects", {}, access)
+                    if context:
+                        client.call("context", CONTEXT, context)
+                    for _ in range(2):
+                        notice = client.finish()
+                        self.assertIn("Keep the checkpoint local and review status", notice)
+                        self.assertNotIn("Call memory_", notice)
+                    self.assertFalse(list(client.store.glob("*/*.json")))
+            # Earlier success does not cover a new request. Its first check is still missing.
+            approved(client)
+            client.submit("Fix the memory bug")
+            client.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
+            self.assertIn("Call memory_projects, then memory_context", client.finish())
+
     def test_status_shows_that_the_account_decides(self):
         for client in (self.x, self.c):
             with self.subTest(client=client.identity["agent"]):

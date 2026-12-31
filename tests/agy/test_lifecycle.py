@@ -556,6 +556,13 @@ class Lifecycle(unittest.TestCase):
         lab.begin()
         self.assertIn("Call memory_projects, then memory_context for project=alpha shared=false",
                       lab.finish("auto", record=record))
+        # A refused project is not checked again.
+        self.call("memory_projects", {}, dict(mode="personal", projects=["beta"], project_access=[
+            dict(project="beta", role="write", write_consent_required=False)]))
+        for _ in range(2):
+            notice = lab.finish("auto", record=record)
+            self.assertIn("Keep the checkpoint local and review status", notice)
+            self.assertNotIn("Call memory_projects", notice)
         # Only the earlier goal gives the approval something to continue.
         self.assertIn("Personal autosave approved", lab.submit("진행해."))
         lab.begin()

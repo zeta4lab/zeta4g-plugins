@@ -342,9 +342,12 @@ def paused(ctx, d):
     if not (d.get("save_grant")):
         return ("Personal autosave paused. This request did not open autosave, so no save was reserved. "
                 "Keep the checkpoint local.")
+    # Access starts as manual on every request. Any other state was already checked and refused.
+    if m.get("health") != "manual":
+        return HOLD
     if m.get("access") is not True:
         step = "Call memory_projects, then memory_context"
-    elif authorized(ctx, dict(d, memory=dict(m, health="read"))) and not authorized(ctx, d):
+    elif authorized(ctx, dict(d, memory=dict(m, health="read"))):
         step = "Call memory_context"
     else:
         return HOLD
