@@ -33,6 +33,16 @@
           }
         ],
         "matcher": "^mcp__my[-_]zeta4g__.*$"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py\"",
+            "timeout": 5
+          }
+        ],
+        "matcher": "^(Bash|Read|Grep)$"
       }
     ],
     "PostToolUse": [

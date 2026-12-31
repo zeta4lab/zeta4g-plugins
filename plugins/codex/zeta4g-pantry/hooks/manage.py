@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autosave
 import delegation
 import enrollment
+import guard
 import memory
 import registrations
 import recall
@@ -170,15 +171,20 @@ def configure_titles(args):
 def hook_status(result, manifest):
     if result.get("errors"):
         return dict(hook_trust="unavailable")
-    events = {name[0].lower() + name[1:] for name in json.loads(manifest.read_text())["hooks"]}
+    declared = json.loads(manifest.read_text())["hooks"]
+    events = {name[0].lower() + name[1:] for name in declared}
     hooks = [h for h in result["hooks"] if h["source"] == "plugin"
              and h["key"].startswith("zeta4g-pantry@")]
-    if len(hooks) != len(events) or {h["eventName"] for h in hooks} != events:
+    # One event can hold more than one command, such as the secret guard beside the memory check.
+    if len(hooks) != sum(map(len, declared.values())) or {h["eventName"] for h in hooks} != events:
         return dict(hook_trust="missing-or-duplicate")
     if any(Path(h["sourcePath"]) != manifest for h in hooks):
         return dict(hook_trust="different-installation")
-    statuses = {h["eventName"]: ("disabled" if h["enabled"] is not True else h["trustStatus"])
-                for h in hooks}
+    statuses = {}
+    for h in hooks:
+        status = "disabled" if h["enabled"] is not True else h["trustStatus"]
+        if statuses.get(h["eventName"], "trusted") == "trusted":
+            statuses[h["eventName"]] = status
     return dict(hook_trust="trusted" if set(statuses.values()) == {"trusted"} else "review",
                 events=statuses)
 
@@ -230,7 +236,8 @@ def doctor(args):
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "cross_client_recall": recall.status(ctx),
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
-                  "live_mcp": "not_checked"}
+                  "live_mcp": "not_checked",
+                  "secret_guard": guard.status(Path(__file__).with_name("hooks.json"))}
         if ctx.requires_mode:
             report["required_server_mode"] = ctx.memory_scope
         print(json.dumps(report, sort_keys=True))
@@ -244,6 +251,7 @@ def doctor(args):
     print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")
+    print(f"Secret guard: {guard.status(Path(__file__).with_name('hooks.json'))}")
     if duplicate:
         print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")
     elif global_skill in ("absent", "legacy"):

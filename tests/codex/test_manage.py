@@ -100,7 +100,10 @@ class ManageTests(unittest.TestCase):
         lab.manage(*SETUP, "--mode", "write", "--apply")
         self.assertIn("manual | remote HTTPS (Codex OAuth)", lab.manage("doctor"))
         raw = lab.manage("doctor", "--json")
-        self.assertEqual(json.loads(raw), {
+        report = json.loads(raw)
+        # Whether z4g is found depends on the device that runs this test.
+        self.assertIn(report.pop("secret_guard"), ("installed,z4g_found", "installed,z4g_missing"))
+        self.assertEqual(report, {
             "configuration": "matched", "registration": "checkout", "project": "alpha", "requested_access": "write",
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
             "auto_title": False, "title_mode": "off",
@@ -208,9 +211,11 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import manage
 manifest = Path(sys.argv[1]) / "hooks.json"
-hooks = [dict(source="plugin", key="zeta4g-pantry@zeta4g:" + name,
+hooks = [dict(source="plugin", key="zeta4g-pantry@zeta4g:" + name + str(index),
               eventName=name[0].lower() + name[1:], sourcePath=str(manifest),
-              enabled=True, trustStatus="trusted") for name in json.loads(manifest.read_text())["hooks"]]
+              enabled=True, trustStatus="trusted")
+         for name, groups in json.loads(manifest.read_text())["hooks"].items() for index in range(len(groups))]
+assert len(hooks) == 10
 def status(rows):
     return manage.hook_status(dict(hooks=rows, errors=[]), manifest)["hook_trust"]
 assert status(hooks) == "trusted"
@@ -219,6 +224,9 @@ assert status(hooks + hooks) == "missing-or-duplicate"
 for key, value, expected in (("enabled", False, "review"), ("trustStatus", "modified", "review"),
                              ("trustStatus", "untrusted", "review"), ("sourcePath", "old", "different-installation")):
     assert status([dict(hooks[0], **{key:value}), *hooks[1:]]) == expected
+    # The secret guard is the second command before a tool call.
+    guard = [i for i, h in enumerate(hooks) if h["eventName"] == "preToolUse"][1]
+    assert status([*hooks[:guard], dict(hooks[guard], **{key:value}), *hooks[guard + 1:]]) == expected
 assert manage.hook_status(dict(hooks=hooks, errors=[{}]), manifest)["hook_trust"] == "unavailable"
 """
         subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],

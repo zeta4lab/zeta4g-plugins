@@ -163,15 +163,15 @@ def verify(home):
                 or handoff.read_bytes() != (manifest.parent / "skills/handoff/SKILL.md").read_bytes()):
             raise RuntimeError("The installed delegation target is stale or incompatible")
         names = {h["eventName"] for h in items}
-        if len(items) != 9 or names != {
+        if len(items) != 10 or names != {
             "sessionStart", "userPromptSubmit", "preToolUse", "permissionRequest", "postToolUse",
             "preCompact", "stop", "interrupt", "sessionEnd"
         } or any(h["trustStatus"] != "untrusted"
                  or not Path(h["sourcePath"]).is_relative_to(active) for h in items):
-            raise RuntimeError("Expected exactly nine hooks pending review")
+            raise RuntimeError("Expected exactly ten hooks pending review")
 
     asyncio.run(check(path))
-    print("Discovered setup, doctor, status and handoff with 9 hooks awaiting review")
+    print("Discovered setup, doctor, status and handoff with 10 hooks awaiting review")
     check_helpers(path)
     check_installed_contract(path, scratch)
     print("Checked the installed helpers in an isolated checkout")
@@ -194,7 +194,7 @@ def verify(home):
         raise RuntimeError("Update did not use its own versioned cache")
     if original != (entry.read_bytes(), entry.stat().st_ino, entry.stat().st_mtime_ns):
         raise RuntimeError("Plugin upgrade rewrote the global entry")
-    print("One global entry follows the updated handoff with nine unique plugin hooks")
+    print("One global entry follows the updated handoff with ten unique plugin hooks")
     removed = json.loads(run("plugin", "remove", PLUGIN, "--json"))
     if removed["pluginId"] != PLUGIN or upgraded.exists():
         raise RuntimeError("Plugin removal did not clear its active cache")

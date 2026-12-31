@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autosave
 import connection
+import guard
 import memory
 import registrations
 import recall
@@ -166,7 +167,8 @@ def doctor(args):
                   cross_client_recall=recall.status(ctx),
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none",
-                  live_mcp="not_checked", installation=installed())
+                  live_mcp="not_checked", installation=installed(),
+                  secret_guard=guard.status(ROOT / "hooks.json"))
     if ctx.requires_mode:
         report["required_server_mode"] = ctx.memory_scope
     if args.json:

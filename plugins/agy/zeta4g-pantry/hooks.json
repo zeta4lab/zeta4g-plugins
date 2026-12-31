@@ -7,6 +7,10 @@
       {
         "matcher": "^(call_mcp_tool|mcp_my[-_]zeta4g_.*)$",
         "hooks": [{ "type": "command", "command": "sh ./hooks/gate.sh PreToolUse", "timeout": 10 }]
+      },
+      {
+        "matcher": "^(run_command|read_file)$",
+        "hooks": [{ "type": "command", "command": "python3 -I -B ./hooks/guard.py", "timeout": 5 }]
       }
     ],
     "PostToolUse": [

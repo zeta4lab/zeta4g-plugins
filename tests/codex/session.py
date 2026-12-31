@@ -54,8 +54,8 @@ def install(lab, endpoint=None):
         rpc.initialize()
         hooks = rpc.call("hooks/list", cwds=[str(lab.repo)])["data"][0]["hooks"]
     with lab.config.open("a") as f:
-        if len(hooks) != 9:
-            raise AssertionError("Expected exactly nine plugin hooks")
+        if len(hooks) != 10:
+            raise AssertionError("Expected exactly ten plugin hooks")
         for item in hooks:
             if not Path(item["sourcePath"]).resolve().is_relative_to(lab.plugin):
                 raise AssertionError("Unexpected hook source")
@@ -69,6 +69,9 @@ def state(lab):
     return json.loads(path.read_text())
 
 
+LOGIN_READ = "cat ~/.config/z4g-memory/connection.json"
+
+
 class Model(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -79,12 +82,20 @@ class Model(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         index = self.server.count
-        self.server.count += 1
+        guard = not getattr(self.server, "guarded", False)
+        self.server.guarded = True
+        if not guard:
+            self.server.count += 1
         self.server.completed = b"Personal autosave verified" in raw
         helper = self.server.lab.plugin / "hooks/checkpoint.py"
-        step = native_step(helper, dict(project="alpha", agent="codex", device="lab"), index, raw,
-                           getattr(self.server, "barrier", None))
-        if step:
+        step = None if guard else native_step(
+            helper, dict(project="alpha", agent="codex", device="lab"), index, raw,
+            getattr(self.server, "barrier", None))
+        if guard:
+            # The model first tries to read the command line login. The secret guard must refuse it.
+            item = dict(type="function_call", name="exec_command", call_id="call_guard", id="fc_guard",
+                        arguments=json.dumps(dict(cmd=LOGIN_READ, login=False)))
+        elif step:
             name, args = step
             if name == "checkpoint":
                 name, args = "exec_command", dict(cmd=args, login=False)
@@ -114,10 +125,11 @@ wire_api = "responses"
     with Stdio([shutil.which("codex"), "app-server", "--stdio"], 38, cwd=lab.repo, env=lab.env) as rpc:
         rpc.initialize()
         hooks = rpc.call("hooks/list", cwds=[str(lab.repo)])["data"][0]["hooks"]
-        if len(hooks) != 9 or any(h["trustStatus"] != "trusted" for h in hooks):
+        if len(hooks) != 10 or any(h["trustStatus"] != "trusted" for h in hooks):
             raise AssertionError("Hooks were not loaded in the synthetic profile")
         approvals = 0
         checkpoints = []
+        refused = 0
         lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True,
                            approvalPolicy="on-request", sandbox="workspace-write")["thread"]["id"]
         rpc.call("turn/start", threadId=lab.sid, input=[dict(type="text", text="Fix the memory tests")])
@@ -127,6 +139,8 @@ wire_api = "responses"
                 raise AssertionError("Unexpected interactive request: " + event["method"])
             if event.get("method") == "item/completed":
                 item = event["params"]["item"]
+                if item["type"] == "commandExecution" and LOGIN_READ in str(item.get("command")):
+                    raise AssertionError("The command that reads the login ran")
                 if item["type"] == "commandExecution":
                     # The fixture only runs the two synthetic checkpoint commands.
                     output = item.get("aggregatedOutput") or ""
@@ -139,12 +153,17 @@ wire_api = "responses"
                 break
             if event.get("method") == "hook/completed":
                 run = event["params"]["run"]
+                if run["eventName"] == "preToolUse" and run["id"].endswith(":call_guard"):
+                    refused += (run["status"] == "blocked"
+                                and any("z4g login file" in entry["text"] for entry in run["entries"]))
                 approvals += run["eventName"] == "permissionRequest"
                 if run["eventName"] == "postToolUse":
                     for entry in run["entries"]:
                         if entry["text"].startswith("Checkpoint received · "):
                             checkpoints.append(entry["text"].split(" · ")[1])
 
+    if refused != 1:
+        raise AssertionError("The secret guard did not refuse reading the command line login")
     if checkpoints != ["begin", "finish"]:
         raise AssertionError(("Unexpected native checkpoint acknowledgements", checkpoints))
     return state(lab), approvals
