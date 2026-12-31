@@ -36,7 +36,7 @@ class GuardTest(unittest.TestCase):
     def test_lets_other_work_and_secret_commands_through(self):
         for command in ("z4g memory secret exec --name API_KEY -- ./deploy.sh",
                         "z4g memory secret list", "z4g memory secret set API_KEY --file .env.key",
-                        "grep -rn z4g-memory crates/", "cat connection.json", "ls"):
+                        "grep -rn z4g-memory crates/", "cat crates/zeta4g-memory/src/lib.rs", "cat connection.json", "ls"):
             self.assertEqual(ask(json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})), (0, {}))
             self.assertEqual(ask(json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": command}}})),
                              (0, {}))
