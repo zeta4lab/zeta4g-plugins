@@ -75,7 +75,7 @@ class PackageTests(unittest.TestCase):
         }
         expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles", "transport"
+            "account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 
@@ -85,6 +85,10 @@ class PackageTests(unittest.TestCase):
             "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
             "PreCompact", "Stop", "Interrupt", "SessionEnd",
         })
+        guard = hooks["PreToolUse"].pop()
+        # Runs apart from the memory check. The host lets the tool run if this one fails.
+        self.assertEqual(guard, {"matcher": "^Bash$", "hooks": [{
+            "type": "command", "command": 'python3 -I -B "${PLUGIN_ROOT}/hooks/guard.py"', "timeout": 3}]})
         for event, groups in hooks.items():
             group, = groups
             command, = group["hooks"]

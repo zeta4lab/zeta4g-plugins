@@ -82,6 +82,19 @@ The hook names the [cause and the next step](docs/denial-reasons.md), such as a
 missing project check, a prompt received in another folder or the field that
 failed the content check. It never repeats the rejected text.
 
+## Keeping the z4g login from the model
+
+`z4g memory secret` stores values such as API keys in Zeta4G and passes them to a command without showing them
+to the model. The login that `z4g memory login` saves on the device can read those values. Each package
+therefore refuses shell and file reading calls that name that login file, and points the model to
+`z4g memory secret exec --name NAME -- COMMAND` instead.
+
+This check stops accidents. It does not stop a model that deliberately works around it, and if the check itself
+fails the tool still runs. `doctor` reports `secret_guard`: whether the hook is packaged and whether `z4g` was
+found on `PATH` or in Homebrew's folder. Whether the host has the hook switched on is shown by the host's own
+`/hooks` view. Codex asks you to trust the plugin's hooks again after this update. Until you do, the check does
+not run there.
+
 ## Keeping package copies in sync
 
 Each installation works on its own. For shared modules and handoff helpers,

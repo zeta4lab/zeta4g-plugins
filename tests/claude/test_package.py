@@ -29,7 +29,7 @@ class Package(unittest.TestCase):
                  "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
                  "skills/setup/global-pantry.md", "README.md"}
         files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
-        files.update(f"hooks/{name}.py" for name in ("account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "checkpoint", "connection", "delegation",
+        files.update(f"hooks/{name}.py" for name in ("account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "checkpoint", "connection", "delegation",
                                                      "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
@@ -56,6 +56,10 @@ class Package(unittest.TestCase):
         hooks = json.loads((PACKAGE / "hooks/hooks.json").read_text())["hooks"]
         self.assertEqual(set(hooks), {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
                                       "PreCompact", "Stop", "Interrupt", "SessionEnd"})
+        guard = hooks["PreToolUse"].pop()
+        # Runs apart from the memory check and without onFailure, so its own failure never stops shell or file work.
+        self.assertEqual(guard, {"matcher": "^(Bash|Read|Grep)$", "hooks": [{
+            "type": "command", "command": 'python3 -I -B "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"', "timeout": 5}]})
         for event, (group,) in hooks.items():
             command, = group["hooks"]
             self.assertEqual(command["type"], "command")

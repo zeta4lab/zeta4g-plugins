@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autosave
 import delegation
 import enrollment
+import guard
 import memory
 import registrations
 import recall
@@ -230,7 +231,8 @@ def doctor(args):
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "cross_client_recall": recall.status(ctx),
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
-                  "live_mcp": "not_checked"}
+                  "live_mcp": "not_checked",
+                  "secret_guard": guard.status(Path(__file__).with_name("hooks.json"))}
         if ctx.requires_mode:
             report["required_server_mode"] = ctx.memory_scope
         print(json.dumps(report, sort_keys=True))
@@ -244,6 +246,7 @@ def doctor(args):
     print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")
+    print(f"Secret guard: {guard.status(Path(__file__).with_name('hooks.json'))}")
     if duplicate:
         print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")
     elif global_skill in ("absent", "legacy"):

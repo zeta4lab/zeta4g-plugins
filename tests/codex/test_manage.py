@@ -100,7 +100,10 @@ class ManageTests(unittest.TestCase):
         lab.manage(*SETUP, "--mode", "write", "--apply")
         self.assertIn("manual | remote HTTPS (Codex OAuth)", lab.manage("doctor"))
         raw = lab.manage("doctor", "--json")
-        self.assertEqual(json.loads(raw), {
+        report = json.loads(raw)
+        # Whether z4g is found depends on the device that runs this test.
+        self.assertIn(report.pop("secret_guard"), ("installed,z4g_found", "installed,z4g_missing"))
+        self.assertEqual(report, {
             "configuration": "matched", "registration": "checkout", "project": "alpha", "requested_access": "write",
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
             "auto_title": False, "title_mode": "off",
