@@ -54,8 +54,8 @@ def install(lab, endpoint=None):
         rpc.initialize()
         hooks = rpc.call("hooks/list", cwds=[str(lab.repo)])["data"][0]["hooks"]
     with lab.config.open("a") as f:
-        if len(hooks) != 9:
-            raise AssertionError("Expected exactly nine plugin hooks")
+        if len(hooks) != 10:
+            raise AssertionError("Expected exactly ten plugin hooks")
         for item in hooks:
             if not Path(item["sourcePath"]).resolve().is_relative_to(lab.plugin):
                 raise AssertionError("Unexpected hook source")
@@ -114,7 +114,7 @@ wire_api = "responses"
     with Stdio([shutil.which("codex"), "app-server", "--stdio"], 38, cwd=lab.repo, env=lab.env) as rpc:
         rpc.initialize()
         hooks = rpc.call("hooks/list", cwds=[str(lab.repo)])["data"][0]["hooks"]
-        if len(hooks) != 9 or any(h["trustStatus"] != "trusted" for h in hooks):
+        if len(hooks) != 10 or any(h["trustStatus"] != "trusted" for h in hooks):
             raise AssertionError("Hooks were not loaded in the synthetic profile")
         approvals = 0
         checkpoints = []

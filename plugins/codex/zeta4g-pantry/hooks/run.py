@@ -1,4 +1,4 @@
-"""Entry point for all nine opt-in Codex command hooks."""
+"""Entry point for the nine opt-in Codex command hooks that Pantry's workflow uses. guard.py runs by itself."""
 import json
 import os
 from pathlib import Path

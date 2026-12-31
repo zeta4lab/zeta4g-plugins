@@ -144,7 +144,7 @@ verify one active Pantry plugin and check the global skill with doctor.
    register this checkout, repeat the same command with `--apply`. This adds
    a root to the private policy. Existing bindings are never overwritten.
    Do not change MCP tool approvals, hook trust or automatic session settings.
-5. Have the user inspect the nine commands in `/hooks` and restart Codex.
+5. Have the user inspect the ten commands in `/hooks` and restart Codex.
    Use the doctor skill for configuration errors. A successful preview alone
    does not prove the connection works.
 

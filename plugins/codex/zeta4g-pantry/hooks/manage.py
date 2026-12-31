@@ -171,15 +171,20 @@ def configure_titles(args):
 def hook_status(result, manifest):
     if result.get("errors"):
         return dict(hook_trust="unavailable")
-    events = {name[0].lower() + name[1:] for name in json.loads(manifest.read_text())["hooks"]}
+    declared = json.loads(manifest.read_text())["hooks"]
+    events = {name[0].lower() + name[1:] for name in declared}
     hooks = [h for h in result["hooks"] if h["source"] == "plugin"
              and h["key"].startswith("zeta4g-pantry@")]
-    if len(hooks) != len(events) or {h["eventName"] for h in hooks} != events:
+    # One event can hold more than one command, such as the secret guard beside the memory check.
+    if len(hooks) != sum(map(len, declared.values())) or {h["eventName"] for h in hooks} != events:
         return dict(hook_trust="missing-or-duplicate")
     if any(Path(h["sourcePath"]) != manifest for h in hooks):
         return dict(hook_trust="different-installation")
-    statuses = {h["eventName"]: ("disabled" if h["enabled"] is not True else h["trustStatus"])
-                for h in hooks}
+    statuses = {}
+    for h in hooks:
+        status = "disabled" if h["enabled"] is not True else h["trustStatus"]
+        if statuses.get(h["eventName"], "trusted") == "trusted":
+            statuses[h["eventName"]] = status
     return dict(hook_trust="trusted" if set(statuses.values()) == {"trusted"} else "review",
                 events=statuses)
 
