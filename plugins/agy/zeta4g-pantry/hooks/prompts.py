@@ -145,6 +145,25 @@ OPT_OUT_AUTOSAVE = re.compile(
     re.I,
 )
 
+# These name what the work is about, such as a bug seen only locally. They refuse nothing.
+# Match only clear cases. Anything else still counts as an opt-out.
+DEFECT_KO = r"(?:버그|오류|에러|문제)"
+READ_ONLY_KO = r"읽기\s*전용\s*(?:모드|계정|권한|파일|필드|화면|페이지|옵션)"
+SUBJECT = re.compile(
+    r"중복(?:된)?\s*(?:저장|실행|기록|호출)?\s*없이"
+    r"|메모리\s*(?:누수|낭비|부족|초과|손상|오류|에러)(?:가|이|는|은|도)?\s*없이"
+    r"|로컬(?:에)?서?만\s*(?:재현|발생|실패)(?:되|하)?(?:는|던|한|된)"
+    rf"|로컬(?:에)?서?만\s*(?:나타나|생기|나|깨지)는\s+(?:\S+\s+){{0,2}}?{DEFECT_KO}"
+    rf"|읽기\s*전용\s*{DEFECT_KO}|{READ_ONLY_KO}(?:의)?\s*{DEFECT_KO}"
+    rf"|{READ_ONLY_KO}에서(?:만)?\s*(?:재현|발생|실패)(?:되|하)?(?:는|던|한|된)"
+    rf"|{READ_ONLY_KO}(?:을|를)?\s*(?:구현|추가|개발|지원)"
+    r"|\b(?:no|without)\s+(?:any\s+)?memory\s+(?:leaks?|errors?|overhead|corruption)\b"
+    r"|\b(?:read|local)[- ]only\s+(?:(?:mode|account|file|field|view|page|option)\s+)?"
+    r"(?:bugs?|issues?|errors?|failures?|crash(?:es)?)\b"
+    r"|\b(?:implement|add|support)\s+(?:an?\s+|the\s+)?read[- ]only\s+(?:mode|accounts?|files?|fields?|views?|pages?)\b",
+    re.I,
+)
+
 OPT_OUT_TITLE = re.compile(
     r"(?:기존|수동|직접|현재|채팅|대화)\s*제목.{0,12}(?:유지|그대로|바꾸지\s*마|변경하지\s*마|건드리지\s*마)"
     r"|제목(?:은|을|도)?\s*(?:바꾸지\s*마|변경하지\s*마|건드리지\s*마|유지해|그대로\s*둬)"
@@ -174,6 +193,20 @@ HANDOFF_REQUEST = re.compile(
     rf"{HANDOFF_KO}(?:를)?\s*(?:(?:문서(?:를)?\s*)?(?:작성|저장|준비)\s*)?{REQUEST_END_KO}"
     r"|^(?:please\s+)?(?:prepare|write|create|save)\s+(?:(?:a|the)\s+)?hand[- ]?off\b",
     re.I,
+)
+
+# "Can you fix it?" asks for the work. The verb itself must be a development action.
+POLITE_REQUEST = re.compile(
+    r"(?:고쳐|바꿔|(?:수정|변경|구현|개발|추가|개선|제거|삭제|적용|배포|리뷰|점검|검증|리팩[터토]링|업데이트)"
+    r"(?:을|를)?\s*(?:진행\s*)?해)\s*"
+    r"(?:줄래요?|줄\s*수\s*있(?:어요?|나요?|니|을까요?|습니까)|주실\s*수\s*있(?:어요?|나요?|을까요?|습니까)"
+    r"|주실래요?|주시겠(?:어요?|습니까)|주겠(?:어요?|니))\s*[?？]\s*$"
+    r"|^(?:can|could|would|will)\s+you\s+(?:please\s+)?(?:fix|repair|resolve|review|refactor|implement|build|develop"
+    r"|create|add|update|change|modify|patch|remove|delete|improve|optimi[sz]e|migrate|deploy|release)\b",
+    re.I,
+)
+AUTOSAVE_REQUEST = re.compile(
+    rf"자동\s*저장(?:을|도)?\s*{REQUEST_END_KO}|^(?:please\s+)?auto[- ]?save(?:\s+(?:this|it))?\s*[.!]*$", re.I
 )
 
 HANDOFF_WORK = re.compile(
@@ -218,15 +251,17 @@ def is_prompt_draft(text):
     return bool(PROMPT_DRAFT.search(line))
 
 
+def _without_subject(text):
+    # A line break keeps the words on either side from joining into an opt-out.
+    return SUBJECT.sub("\n", " ".join(text.split()))
+
+
 def opt_out_memory(text):
-    return bool(isinstance(text, str) and OPT_OUT_MEMORY.search(" ".join(text.split())))
+    return bool(isinstance(text, str) and OPT_OUT_MEMORY.search(_without_subject(text)))
 
 
 def opt_out_autosave(text):
-    if not isinstance(text, str):
-        return False
-    cleaned = re.sub(r"중복(?:된)?\s*(?:저장|실행|기록|호출)?\s*없이", "", " ".join(text.split()))
-    return bool(OPT_OUT_AUTOSAVE.search(cleaned))
+    return bool(isinstance(text, str) and OPT_OUT_AUTOSAVE.search(_without_subject(text)))
 
 
 def opt_out_title(text):
@@ -331,7 +366,8 @@ def classify(text, continuing=False, _tail=True):
     domain = _pick(DOMAINS, topic_line, lang)
     action = _pick(VERBS, topic_line, lang) or _pick(VERBS, first_line, lang)
     no_edits = bool(NO_EDITS.search(head))
-    is_question = bool(re.search(r"[?？]\s*$", first_line))
+    is_polite = bool(POLITE_REQUEST.search(first_line))
+    is_question = bool(re.search(r"[?？]\s*$", first_line)) and not is_polite
     is_analysis = bool(ANALYSIS_CUE.search(head))
     is_explain = bool(EXPLAIN_CUE.search(first_line))
     is_lookup = bool(LOOK_CUE.search(first_line))
@@ -359,7 +395,7 @@ def classify(text, continuing=False, _tail=True):
                                opt_out_title=no_title, continuation=resume)
 
     # Pure explanation or interrogative questions (not explicit dev commands) -> lookup/analysis.
-    if (is_question or (is_explain and not re.search(r"\b(?:fix|implement|refactor|review|deploy|add|update|change)\b|수정|구현|리팩터링|배포|변경|추가", first_line, re.I))):
+    if (is_question or (is_explain and not is_polite and not re.search(r"\b(?:fix|implement|refactor|review|deploy|add|update|change)\b|수정|구현|리팩터링|배포|변경|추가", first_line, re.I))):
         if is_analysis:
             tier = "analysis"
             name = None if no_title else (_inquiry_title(first_line, lang, issue, domain, "analysis")
@@ -377,7 +413,7 @@ def classify(text, continuing=False, _tail=True):
     # (e.g. "Review PR #23", "PR #23 점검해 줘").
     if not action and not is_analysis and (project := PROJECT_WORK_KO.search(first_line)):
         domain, action = "프로젝트", "연결" if project[1] else "생성"
-    if action and DEV_FRAMING.search(first_line):
+    if action and (is_polite or DEV_FRAMING.search(first_line)):
         if domain or issue:
             name = None if no_title else _compose(lang, issue, domain, action)
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
@@ -392,6 +428,11 @@ def classify(text, continuing=False, _tail=True):
             return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
                                    opt_out_title=no_title, continuation=False)
+
+    # A request to save verified work can stand alone. It keeps the current title.
+    if AUTOSAVE_REQUEST.search(first_line) and not (is_question or no_save or no_mem):
+        return SimpleNamespace(tier="dev", lang=lang, title=None, dev=True, opt_out_memory=False,
+                               opt_out_autosave=False, opt_out_title=no_title, continuation=True)
 
     # Development continuation ("추천한 방식으로 진행해줘", "그럼 beta.10은...", "Continue the plan").
     if CONTINUATION.search(first_line) and (continuing or VERSION_TARGET.search(first_line)):
