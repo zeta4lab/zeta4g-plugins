@@ -220,6 +220,22 @@ CONTINUATION = re.compile(
     re.I,
 )
 
+# A bare approval names no work. It continues an earlier goal and never starts one.
+APPROVAL = re.compile(
+    r"(?:(?:응|네|예|좋아요?|그래요?|오케이|ok|okay|yes|sure)[\s,.!]+)?"
+    rf"(?:(?:(?:이대로|그대로|계속|바로|그럼|(?:\S+\s+)?(?:의견|제안|계획|추천|말한|설명한)\s*대로)\s*)*진행\s*{REQUEST_END_KO}"
+    rf"|(?:그렇게|이대로|그대로|계속|(?:\S+\s+)?(?:의견|제안|계획|추천|말한|설명한)\s*대로)\s*{REQUEST_END_KO}"
+    r"|(?:please\s+)?(?:go\s+ahead|proceed|do\s+(?:it|that)|carry\s+on|continue)(?:\s+please)?)\s*(?:[.!,]|$)",
+    re.I,
+)
+# Basic steps that also occur in small talk. They need a subject, an issue number or an earlier goal.
+BASIC_WORK = re.compile(
+    rf"(?:넣어|올려){REQUEST_SUFFIX_KO}|(?:커밋|푸시)(?:을|를)?\s*{REQUEST_END_KO}"
+    r"|^(?:(?:ok|okay|yes|sure|please|now|then)[\s,.!]+)*"
+    r"(?:(?:commit|push)(?:\s+(?:and|it|this|that|them|the|these|all|to)\b|\s*[.!]*$)|put\b.{1,60}\bback\b)",
+    re.I,
+)
+
 # Capture only the requested edit, so a review subject such as "a fix" cannot set the action.
 REVIEW_EDIT_KO = re.compile(
     r"리뷰.{0,58}?"
@@ -511,9 +527,12 @@ def classify(text, continuing=False, _tail=True):
                                opt_out_autosave=False, opt_out_title=no_title, continuation=True)
 
     # Development continuation ("추천한 방식으로 진행해줘", "그럼 beta.10은...", "Continue the plan").
-    if CONTINUATION.search(first_line) and (continuing or VERSION_TARGET.search(first_line)):
+    basic = BASIC_WORK.search(first_line) and (domain or issue or continuing)
+    approval = continuing and APPROVAL.match(first_line)
+    if (basic or approval
+            or (CONTINUATION.search(first_line) and (continuing or VERSION_TARGET.search(first_line)))):
         name = None
-        if not no_title and (domain or issue or action):
+        if not (no_title or approval) and (domain or issue or action):
             name = _compose(lang, issue, domain, action or ("작업" if lang == "ko" else "Work"))
         return SimpleNamespace(tier="dev", lang=lang, title=name, dev=True,
                                opt_out_memory=no_mem, opt_out_autosave=no_save,

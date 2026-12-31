@@ -400,7 +400,8 @@ def checkpoint(ctx, d, data):
                 msg += " · " + autosave.prepare(ctx, d, data["record"])
             except memory.ERRORS:
                 d["outcome"] = checks["stage"] = "blocked"
-                return extra("PostToolUse", msg + " · " + autosave.HOLD, autosave.HOLD)
+                notice = autosave.paused(ctx, d)
+                return extra("PostToolUse", msg + " · " + notice, notice)
             if checks["memory"] == "auto":
                 return extra("PostToolUse", msg)
     if stage in ("finish", "blocked"):

@@ -334,6 +334,24 @@ def prepare(ctx, d, record):
     return references.instructions(instruction(ctx, d), record, intent)
 
 
+def paused(ctx, d):
+    """Name a missing step when a finish reserved nothing. Every other cause keeps the general hold."""
+    m = d["memory"]
+    if d.get("pending_save") or d.get("automatic_save") or m.get("closed") or d["status"] != "open":
+        return HOLD
+    if not (d.get("save_grant")):
+        return ("Personal autosave paused. This request did not open autosave, so no save was reserved. "
+                "Keep the checkpoint local.")
+    if m.get("access") is not True:
+        step = "Call memory_projects, then memory_context"
+    elif authorized(ctx, dict(d, memory=dict(m, health="read"))) and not authorized(ctx, d):
+        step = "Call memory_context"
+    else:
+        return HOLD
+    return (f"Personal autosave paused. No save was reserved. {step} for project={ctx.project} shared=false. "
+            "Then send the same finish again.")
+
+
 def reviewed(ctx, d):
     intent = d["automatic_save"]
     checks = d["checks"]

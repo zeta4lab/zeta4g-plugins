@@ -30,6 +30,53 @@ class AccountAutosave(unittest.TestCase):
                 self.assertFalse(client.lab.state()["active"])
                 self.assertIn("Check account autosave", str(client.submit("로그인 구조를 검토해줘")))
 
+    def test_short_approval_continues_the_goal_and_can_be_saved(self):
+        for client in (self.x, self.c):
+            with self.subTest(client=client.identity["agent"]):
+                client.lab.event("SessionStart", source="startup")
+                self.assertNotIn("autosave", str(client.submit("진행해.")))
+                approved(client)
+                self.assertNotIn("autosave", str(client.submit("고마워")))
+                approved(client, prompt="진행해.")
+                self.assertIn("memory_save once", client.finish())
+                save_and_check(client, result(client.identity["agent"], client.identity["device"]))
+
+    def test_paused_finish_names_the_missing_step_and_can_be_repeated(self):
+        for client in (self.x, self.c):
+            with self.subTest(client=client.identity["agent"]):
+                client.lab.event("SessionStart", source="startup")
+                client.submit("Fix the memory bug")
+                client.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
+                notice = client.finish()
+                self.assertIn("Call memory_projects", notice)
+                self.assertFalse(list(client.store.glob("*/*.json")))
+                client.call("projects", {}, approval(client))
+                notice = client.finish()
+                self.assertIn("Call memory_context for project=alpha shared=false", notice)
+                self.assertNotIn("Do not start another write", notice)
+                self.assertFalse(list(client.store.glob("*/*.json")))
+                client.call("context", CONTEXT, dict(memories=[]))
+                self.assertIn("memory_save once", client.finish())
+                save_and_check(client, result(client.identity["agent"], client.identity["device"]))
+                # A prompt that opened no autosave cannot be repaired by another call.
+                client.submit("Fix the memory bug. Do not save")
+                client.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
+                notice = client.finish()
+                self.assertIn("This request did not open autosave", notice)
+                self.assertNotIn("Call memory_", notice)
+
+    def test_status_shows_that_the_account_decides(self):
+        for client in (self.x, self.c):
+            with self.subTest(client=client.identity["agent"]):
+                approved(client)
+                doc = json.loads(client.lab.manage("doctor", "--json"))
+                self.assertEqual((doc["personal_autosave"], doc["account_autosave"]), ("uses-account", "check-at-runtime"))
+                notice = str(client.lab.checkpoint("status"))
+                self.assertIn("uses-account", notice)
+                client.lab.manage("autosave", "--disable", "--apply")
+                doc = json.loads(client.lab.manage("doctor", "--json"))
+                self.assertEqual((doc["personal_autosave"], doc["account_autosave"]), ("off", "off"))
+
     def held(self, client, text, args, *where, **when):
         with stalled(client.lab, *where, **when):
             reply = client.lab.event("PreToolUse", **client.envelope("save", args))["hookSpecificOutput"]

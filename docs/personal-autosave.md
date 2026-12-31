@@ -38,7 +38,7 @@ autosave.
    the current account decision, client and effective project access.
    In `doctor --json`, `account_autosave=check-at-runtime` means that the
    local profile is eligible for this check. `personal_autosave` describes
-   the older checkout choice. Check `status` and the paired hook output
+   the older checkout choice. `uses-account` means that the account decides. Check `status` and the paired hook output
    for live eligibility. A linked worktree follows its main checkout's
    registration and choice.
 
@@ -55,7 +55,8 @@ untrusted helper from a repository to grant permission.
   connection tests and requests that opt out. Design advice and reviews
   of the project can be saved too. "Without code changes" limits edits, not
   saving. Pantry then reminds the agent to leave files unchanged but does not
-  block its edit tools. Both the plugin and the
+  block its edit tools. A short approval such as "Go ahead" continues an
+  earlier development goal of the same conversation and never starts one. Both the plugin and the
   server screen summaries. Exclude sensitive projects because filters
   cannot identify every private detail.
 - Include known PRs, commits, branches or files from the task in `record.refs`,

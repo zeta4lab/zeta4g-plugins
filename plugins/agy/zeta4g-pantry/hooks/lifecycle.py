@@ -339,7 +339,7 @@ def checkpoint(ctx, d, data, result_text=""):
                 msg += " · " + autosave.prepare(ctx, d, data["record"])
             except memory.ERRORS:
                 d["outcome"] = checks["stage"] = "blocked"
-                return msg + " · " + autosave.HOLD
+                return msg + " · " + autosave.paused(ctx, d)
             if checks["memory"] == "auto":
                 return msg
     if stage in ("finish", "blocked"):

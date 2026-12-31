@@ -678,6 +678,38 @@ assert prompts.saves(work) and not prompts.advice_hint(work)
         subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
                        env=self.lab.env, check=True)
 
+    def test_short_approvals_and_basic_work_need_a_goal_or_subject(self):
+        import sys
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import prompts
+def dev(text, goal):
+    return prompts.classify(text, continuing=goal).dev
+# These name no work of their own. Only an earlier goal gives them one.
+for text in ("진행해.", "진행해줘", "응, 진행해", "좋아, 그렇게 해", "계속 진행하자", "이대로 진행해 주세요", "라미 의견대로 해",
+             "진행해. 문서는 나중에 볼게", "Go ahead", "Yes, please proceed.", "Do it",
+             "안내 문구 다시 넣어", "화살표를 다시 넣어줘", "초안을 올려줘", "Put the notice back"):
+    assert dev(text, True) and not dev(text, False), text
+    assert prompts.classify(text, continuing=True).title is None, text
+# A subject or a PR number is enough by itself.
+for text, title in (("PR #57에 올려", "#57 작업"), ("응, 안내 문구 다시 넣고 PR #57에 올려", "#57 작업"),
+                    ("커밋하고 푸시해", "Git 작업"), ("Push it to PR #57", "#57 Work"), ("Commit and push", "Git Work")):
+    for goal in (True, False):
+        info = prompts.classify(text, continuing=goal)
+        assert info.dev and info.title == title, (text, info.title)
+# Small talk, questions, checks and refusals stay out, also after earlier work.
+for text in ("응", "네", "좋아", "고마워", "Ok", "Thanks", "진행해도 돼?", "진행해?", "진행하지 마", "그렇게 하지 마", "마음대로 해",
+             "커밋했어?", "커밋하지 마", "커밋하고 푸시하지 마", "PR #57에 올리지 마", "올려 주지 마", "PR #57 상태 확인해줘",
+             "연결 상태 확인해줘", "점심 뭐 먹지", "Should I go ahead?", "Don't push", "Push notifications look odd",
+             "What does the last commit do?"):
+    assert not dev(text, True) and not dev(text, False), text
+for text in ("진행해. 저장하지 마", "커밋하고 푸시해. 자동저장하지 마", "Go ahead, but do not save"):
+    assert prompts.classify(text, continuing=True).opt_out_autosave, text
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)
+
     def test_requested_autosave_opens_only_without_a_refusal(self):
         from tests.autosave import approved, setup_pair
         for client in setup_pair(self):

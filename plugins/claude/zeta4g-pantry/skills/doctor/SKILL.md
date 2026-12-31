@@ -37,8 +37,8 @@ Report `account_autosave` separately. `check-at-runtime` indicates a local
 candidate only. The live account decision and effective project access
 come from `memory_projects`. Never print a revision or an account identifier.
 Report the checkout preference `personal_autosave` from `doctor --json` separately from
-`automatic_sessions`. The default is `off`. `enabled` is a local preference
-for verified personal work. `review` means the approval or binding needs
+`automatic_sessions`. `enabled` is a local preference for verified
+personal work. `uses-account` means the account setting decides. `off` saves nothing. `review` means the approval or binding needs
 attention. Use setup only on request. Session closure always needs its own
 authorization for this feature.
 

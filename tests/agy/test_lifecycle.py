@@ -546,6 +546,22 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn("Do not edit files", cue)
         self.assertIn("no begin or finish needed", cue)
 
+    def test_short_approval_and_paused_finish_name_the_next_step(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write")
+        record = dict(type="decision", title="Search index", content="Reuse the verified search index across runs.")
+        self.assertNotIn("Personal autosave approved", lab.submit("진행해."))
+        lab.submit("Fix the search index tests")
+        lab.begin()
+        self.assertIn("Call memory_projects, then memory_context for project=alpha shared=false",
+                      lab.finish("auto", record=record))
+        # Only the earlier goal gives the approval something to continue.
+        self.assertIn("Personal autosave approved", lab.submit("진행해."))
+        lab.begin()
+        self.access()
+        self.assertIn("memory_session_start once", lab.finish("auto", record=record))
+
     def test_personal_autosave_default_on_dedup_and_opt_out(self):
         lab = self.lab
         lab.oauth()
