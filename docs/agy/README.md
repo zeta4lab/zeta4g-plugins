@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Version `0.6.0`** · Antigravity CLI (`agy`) 1.6.5, Git, a POSIX shell and Python 3.11+.
+**Version `0.6.1`** · Antigravity CLI (`agy`) 1.6.5, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
@@ -11,15 +11,15 @@ do not run here. Do not convert the Claude package with `agy plugin import`.
 
 ## Install the release
 
-Download `zeta4g-pantry-agy-0.6.0.zip` and `SHA256SUMS` from the
-[0.6.0 release](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.6.0)
+Download `zeta4g-pantry-agy-0.6.1.zip` and `SHA256SUMS` from the
+[0.6.1 release](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.6.1)
 into a new directory. In that directory, verify the archive and install the
 extracted folder. Existing checkout settings stay in place.
 
 ```sh
 umask 022
 shasum -a 256 -c SHA256SUMS &&
-  unzip -q zeta4g-pantry-agy-0.6.0.zip &&
+  unzip -q zeta4g-pantry-agy-0.6.1.zip &&
   agy plugin validate zeta4g-pantry --strict &&
   agy plugin install zeta4g-pantry &&
   agy plugin list
