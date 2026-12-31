@@ -151,15 +151,15 @@ def invocation(ctx, d, ev):
         d["title"] = {"status": "protected", "explicit": True}
     elif first:
         titles.initial(ctx, d, info.title, ev)
-    extra = ""
-    if (ctx.auto_title and d.get("title", {}).get("status") not in ("managed", "protected")
+    automatic = autosave.enter(ctx, d, prompt, info) if ready else ""
+    extra = prompts.advice_hint(info) if automatic else ""
+    if (not extra and ctx.auto_title and d.get("title", {}).get("status") not in ("managed", "protected")
             and info.tier in ("lookup", "analysis")):
         suggested = info.title or ("질문 확인" if info.lang == "ko" else "Question Check")
         extra += (f" Question or analysis turn (no begin or finish needed unless editing files): "
                   f"set the conversation title once in the user's language via stage=title "
                   f"(suggested: {suggested}).")
-    if ready:
-        extra += autosave.enter(ctx, d, prompt, info)
+    extra += automatic
     summary = dict(previous, label=ctx.label, git=d["baseline"], unfinished=pending(ctx))
     if first and ready:
         recall.include(ctx, summary)

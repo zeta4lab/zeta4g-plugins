@@ -589,6 +589,95 @@ assert not wrong, "\\n".join(map(str, wrong))
         subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
                        env=self.lab.env, check=True)
 
+    def test_advice_without_edits_can_be_saved_unless_refused(self):
+        import sys
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import prompts
+# (text, saves, memory opt-out, autosave opt-out). None of these is a development request.
+cases = [
+    ("자동제목 로직 어때? 코드 변경없이 의견줘.", True, False, False),
+    ("코드 수정 없이 캐시 구조를 검토해줘", True, False, False),
+    ("로그인 버그 원인을 분석해줘. 코드는 수정하지 마", True, False, False),
+    ("캐시 설계에 대해 의견만 줘", True, False, False),
+    ("What do you think about autosave? No code changes.", True, False, False),
+    ("Review the login design without changing any code", True, False, False),
+    # A refusal to save is separate and still applies.
+    ("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마", False, False, True),
+    ("코드 수정 없이 캐시 구조를 검토해줘. 자동저장해 주지 마", False, False, True),
+    ("코드 수정 없이 로컬에서만 캐시를 검토해줘", False, True, True),
+    ("코드 수정 없이 캐시를 검토해줘. 메모리는 사용하지 마", False, True, True),
+    ("Opinion only on the cache design, do not save", False, False, True),
+    # Explanations, checks and talk about anything else stay as they were.
+    ("코드 수정 없이 로그인 구조를 설명해줘", False, False, False),
+    ("코드 수정 없이 연결 상태 확인해줘", False, False, False),
+    ("의견만 줘", False, False, False),
+    ("Opinion only: what lunch should I get?", False, False, False),
+    # The limit can also come first.
+    ("수정하지 마. 로그인 설계만 검토해줘", True, False, False),
+    ("Don't modify files. Analyze the cache bug", True, False, False),
+    ("수정하지 마. 저장하지 마. 로그인 설계만 검토해줘", False, False, True),
+    ("수정하지 마\\n로그인 설계만 검토해줘", True, False, False),
+    ("수정하지 마", False, False, False),
+    ("수정하지 마. 로그인 구조를 설명해줘", False, False, False),
+    ("수정하지 마. 연결 상태 확인해줘", False, False, False),
+    ("Don't run the tests. Review and fix the login bug", False, False, False),
+    # Common Korean limits next to the request, before or after it.
+    ("수정하지 말고 로그인 설계만 검토해줘", True, False, False),
+    ("코드는 고치지 말고 캐시 구조 의견 줘", True, False, False),
+    ("로그인 버그는 수정하지 말고 원인만 분석해줘", True, False, False),
+    ("로그인 설계만 검토해줘. 수정은 하지 마세요", True, False, False),
+    ("코드 리뷰해줘. 파일은 건드리지 말아줘", True, False, False),
+    ("수정하지 말고 로그인 설계만 검토해줘. 저장하지 마", False, False, True),
+    ("수정하지 말고 로그인 구조를 설명해줘", False, False, False),
+    # Edits requested elsewhere must not meet a hint against any edit.
+    ("코드 수정 없이 문서만 수정해줘", False, False, False),
+]
+wrong = []
+for text, *expected in cases:
+    info = prompts.classify(text)
+    actual = [prompts.saves(info), info.opt_out_memory, info.opt_out_autosave]
+    if actual != expected or info.dev or bool(prompts.advice_hint(info)) != expected[0]:
+        wrong.append((text, expected, actual, info.dev))
+assert not wrong, "\\n".join(map(str, wrong))
+# After development work, a request that only points back is about that work. A new topic is not.
+for text in ("의견만 줘", "이 방식에 대한 의견만 줘", "두 번째 방안이 나을까? 의견만 줘", "코드 수정 없이 검토해줘",
+             "이 방식 어때?", "Opinion only", "Just give me your thoughts on this approach"):
+    assert prompts.saves(prompts.classify(text, continuing=True)), text
+    assert not prompts.saves(prompts.classify(text)), text
+for text in ("Opinion only: what lunch should I get?", "의견만 줘. 점심 뭐 먹을까?", "점심 메뉴 의견만 줘",
+             "주말 여행지에 대해 의견만 줘", "Just your thoughts on this movie", "이 영화 어때?", "수정하지 마. 점심 뭐 먹지?"):
+    assert not prompts.saves(prompts.classify(text, continuing=True)), text
+# A design review needs no stated limit on edits. Then the hint leaves requested edits open.
+for text in ("캐시 설계 어때?", "로그인 구조를 검토해줘", "API 설계 장단점 비교해줘",
+             "What do you think about the cache design?", "Compare the two database schemas",
+             "로그인 구조를 검토해줘\\n문제가 있으면 고쳐줘"):
+    info = prompts.classify(text)
+    assert prompts.saves(info) and not info.dev, text
+    assert "Do not edit files" not in prompts.advice_hint(info), text
+    assert "only if the request asks" in prompts.advice_hint(info), text
+for text in ("로그인 구조를 검토해줘. 저장하지 마", "로컬에서만 캐시 설계를 검토해줘", "점심 메뉴 어때?",
+             "빌드 상태 어때?", "테스트 결과는 어때?", "이 문서 요약해줘", "로그인 버그는 왜 생겨?", "배포해도 돼?"):
+    info = prompts.classify(text)
+    assert not prompts.saves(info) and not prompts.advice_hint(info), text
+# A limit on one part does not turn requested work into advice.
+for text, title in (("테스트는 수정하지 말고 로그인 버그를 고쳐줘", "인증 오류 수정"),
+                    ("로그인 버그를 고쳐줘. 테스트는 수정하지 마", "인증 오류 수정"),
+                    ("기존 API는 변경하지 말고 캐시 설계를 검토해서 구현해줘", "성능 구현"),
+                    ("변경하지 말고 테스트만 추가해줘", "테스트 확장"),
+                    ("수정하지 못하는 로그인 버그를 고쳐줘", "인증 오류 수정")):
+    info = prompts.classify(text)
+    assert info.dev and info.title == title and not prompts.advice_hint(info), (text, info.title)
+info = prompts.classify("코드 리뷰해줘. 제목은 변경하지 마")
+assert info.dev and info.opt_out_title and not prompts.advice_hint(info)
+assert "Do not edit files" in prompts.advice_hint(prompts.classify("수정하지 말고 로그인 설계만 검토해줘"))
+work = prompts.classify("로그인 버그를 고쳐줘")
+assert prompts.saves(work) and not prompts.advice_hint(work)
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)
+
     def test_requested_autosave_opens_only_without_a_refusal(self):
         from tests.autosave import approved, setup_pair
         for client in setup_pair(self):

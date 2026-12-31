@@ -530,6 +530,22 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("Personal autosave verified", msg)
         self.assertEqual(lab.state()["outcome"], "complete")
 
+    def test_advice_without_edits_can_be_saved_unless_refused(self):
+        lab = self.lab
+        lab.oauth()
+        lab.setup("personal", "--mode", "write", "--auto-title")
+        cue = lab.submit("코드 수정 없이 캐시 구조를 검토해줘")
+        self.assertIn("Personal autosave approved", cue)
+        self.assertIn("Do not edit files", cue)
+        self.assertNotIn("no begin or finish needed", cue)
+        cue = lab.submit("로그인 구조를 검토해줘")
+        self.assertIn("Personal autosave approved", cue)
+        self.assertNotIn("Do not edit files", cue)
+        cue = lab.submit("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마")
+        self.assertNotIn("Personal autosave approved", cue)
+        self.assertNotIn("Do not edit files", cue)
+        self.assertIn("no begin or finish needed", cue)
+
     def test_personal_autosave_default_on_dedup_and_opt_out(self):
         lab = self.lab
         lab.oauth()

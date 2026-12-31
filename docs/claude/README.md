@@ -48,7 +48,8 @@ if wanted. The shared bilingual prompt hook proposes a title in the user's
 language from an expanded Korean/English vocabulary for development tasks,
 substantive questions, code explanations, design/opinion reviews, and look-up
 requests. Questions, analysis and look-up turns get a title without starting
-the development workflow, Stop checks, or automatic saving; requests that fit
+the development workflow, Stop checks, or automatic saving, except that design
+advice and reviews can be saved where autosave is on; requests that fit
 both (such as `Review PR #23` or `PR #23 점검해 줘`) start development, while
 `Check PR #23` or `PR #23 확인해 줘` only get a title. Default
 `replace` mode can replace an existing title. If Claude Code reports a later

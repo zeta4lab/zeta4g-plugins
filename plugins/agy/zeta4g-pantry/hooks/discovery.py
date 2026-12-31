@@ -53,7 +53,7 @@ def begin(ctx, ev, policy, gitdir, path, previous, start):
     if previous:
         block(path, row)
     info = prompts.classify(prompt, continuing=previous.get("phase") == "active")
-    if not info.dev or info.opt_out_memory:
+    if not prompts.saves(info) or info.opt_out_memory:
         return {}
     if start is None:
         start, _ = workspaces.start(ctx.repo, gitdir, policy, configured(ctx), cwd=ctx.cwd)
@@ -67,7 +67,7 @@ def begin(ctx, ev, policy, gitdir, path, previous, start):
         target = SimpleNamespace(sid=ctx.sid, label=None, auto_title=True, title_mode="replace")
         titles.initial(target, row, info.title, ev)
     atomic(path, row)
-    return workspaces.NOTICE
+    return workspaces.NOTICE + prompts.advice_hint(info)
 
 
 def observe(ctx, policy, gitdir):
@@ -150,7 +150,7 @@ def route(ctx, ev, call, receipt):
     if not os.path.lexists(path):
         # Do not create discovery state for chats, unsafe paths or unconfigured installations.
         info = prompts.classify(ev["lastUserInput"])
-        if not info.dev or info.opt_out_memory:
+        if not prompts.saves(info) or info.opt_out_memory:
             return None
         try:
             start, _ = workspaces.start(root, gitdir, policy, configured(ctx), cwd=ctx.cwd)

@@ -257,7 +257,7 @@ def prompt(ctx, d, event):
         if d.get("turn"):
             d["guided_turn"] = d["turn"]
         if new_turn and (info.dev or automatic) and not resumed:
-            text += automatic
+            text += automatic + (prompts.advice_hint(info) if automatic else "")
             text += (" Let handoff alone clarify this request once before planning."
                      " Reuse any existing clarification. A prompt draft grants no execution permission.")
         if resumed and d["note"]:

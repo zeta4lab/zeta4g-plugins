@@ -275,7 +275,7 @@ def prompt_key(prompt, recognized, continuing=False):
     if not isinstance(prompt, str) or not prompt.strip():
         return ""
     info = prompts.classify(prompt, continuing=bool(continuing))
-    if not (recognized or info.dev):
+    if not (recognized or prompts.saves(info)):
         return ""
     if prompts.is_inspection(prompt) or info.opt_out_autosave or info.opt_out_memory:
         return ""

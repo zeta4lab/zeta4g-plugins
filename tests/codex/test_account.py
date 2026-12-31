@@ -12,6 +12,24 @@ class AccountAutosave(unittest.TestCase):
         self.x, _ = setup_pair(self)
         _, self.c = setup_pair(self)
 
+    def test_advice_without_edits_is_saved_once_and_keeps_the_edit_limit(self):
+        for client in (self.x, self.c):
+            with self.subTest(client=client.identity["agent"]):
+                # A refusal and an ordinary question open nothing.
+                client.lab.event("SessionStart", source="startup")
+                for text in ("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마", "캐시 상태 어때?"):
+                    self.assertNotIn("autosave", str(client.submit(text)))
+                    self.assertFalse(client.lab.state()["active"])
+                approved(client, prompt="코드 수정 없이 캐시 구조를 검토해줘")
+                self.assertIn("Do not edit files", str(client.submit("캐시 설계에 대해 의견만 줘")))
+                approved(client, prompt="코드 수정 없이 캐시 구조를 검토해줘")
+                self.assertIn("memory_save once", client.finish())
+                save_and_check(client, result(client.identity["agent"], client.identity["device"]))
+                # The finished work does not turn small talk into a record.
+                self.assertNotIn("autosave", str(client.submit("Opinion only: what lunch should I get?")))
+                self.assertFalse(client.lab.state()["active"])
+                self.assertIn("Check account autosave", str(client.submit("로그인 구조를 검토해줘")))
+
     def held(self, client, text, args, *where, **when):
         with stalled(client.lab, *where, **when):
             reply = client.lab.event("PreToolUse", **client.envelope("save", args))["hookSpecificOutput"]

@@ -235,13 +235,14 @@ def prompt(ctx, d, event):
     info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
     if info.opt_out_title:
         d["title"] = {"status": "protected", "explicit": True}
-    candidate = info.title if info.dev else None
-    automatic = autosave.enter(ctx, d, event.get("prompt"), candidate)
+    automatic = autosave.enter(ctx, d, event.get("prompt"), info.title if info.dev else None)
+    candidate = info.title if prompts.saves(info) else None
     if not info.dev and not automatic:
         return titles.look_up(ctx, d, event.get("prompt"), info)
     d.update(active=True, outcome="pending")
     text = BEGIN + (scope_hint(ctx) + automatic if memory.connection_ready(ctx, d)
                     else " " + memory.CONNECTION_CHANGED)
+    text += prompts.advice_hint(info)
     text += (" Let handoff alone clarify this request once before planning."
              " Reuse any existing clarification. A prompt draft grants no execution permission.")
     if resumed and d["note"]:
