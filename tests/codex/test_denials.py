@@ -124,6 +124,16 @@ class AccountDenials(unittest.TestCase):
                     event = dict(client.envelope("projects", {}), tool_input=binding)
                     self.expect(client, "Include the current repository_binding", event)
 
+    def test_advice_without_edits_opens_the_account_lookup(self):
+        for client in prepare(self):
+            with self.subTest(client=client.identity["agent"]):
+                client.lab.event("SessionStart", source="startup")
+                self.assertEqual(client.submit("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마"), {})
+                notice = str(client.submit("코드 수정 없이 캐시 구조를 검토해줘"))
+                self.assertIn("repository=" + KEY, notice)
+                self.assertIn("Do not edit files", notice)
+                self.assertNotIn("Do not edit files", str(client.submit("Fix the cache bug")))
+
     def test_unsent_lookup_can_be_retried(self):
         for client in prepare(self):
             with self.subTest(client=client.identity["agent"]):

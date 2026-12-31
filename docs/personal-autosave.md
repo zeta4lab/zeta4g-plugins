@@ -52,7 +52,9 @@ untrusted helper from a repository to grant permission.
 - After review and passing tests, handoff can save one de-identified
   decision, fix, discovery, procedure or handoff per task. Exclude raw
   prompts, code, logs, secrets and personal data. Skip chat, drafts,
-  connection tests and requests that opt out. Both the plugin and the
+  connection tests and requests that opt out. A request for advice on the
+  project without code changes limits edits, not saving. Pantry reminds the
+  agent to leave files unchanged but does not block its edit tools. Both the plugin and the
   server screen summaries. Exclude sensitive projects because filters
   cannot identify every private detail.
 - Include known PRs, commits, branches or files from the task in `record.refs`,

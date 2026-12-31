@@ -28,10 +28,10 @@ def intent(ev, continuing):
     if not isinstance(text, str) or not text.strip():
         return None
     info = prompts.classify(text, continuing=bool(continuing))
-    if info.opt_out_memory or not info.dev:
+    if info.opt_out_memory or not prompts.saves(info):
         return None
     key = "" if info.opt_out_autosave else autosave.prompt_key(text, info.title, continuing)
-    return key, info.title, info.opt_out_title
+    return key, info.title, info.opt_out_title, prompts.advice_hint(info)
 
 
 def context(name, message):
@@ -272,7 +272,7 @@ def route(ctx, ev, base):
             request = first_intent if first_intent and not previous else intent(ev, previous.get("phase") == "active")
             if request is None:
                 return {}
-            key, candidate, keep = request
+            key, candidate, keep, hint = request
             row.update(prompt=key)
             if previous.get("phase") == "active" and "workspace" not in previous:
                 row["previous_binding"] = True
@@ -288,7 +288,7 @@ def route(ctx, ev, base):
             if name == "UserPromptSubmit" and automatic:
                 row.update(start or prepare_workspace(ctx, policy, base))
                 require(checkout.device_policy() == policy)
-                reply = context(name, workspaces.NOTICE)
+                reply = context(name, workspaces.NOTICE + hint)
                 attach_title(reply, ev, previous, row)
                 atomic(path, row)
                 return reply
@@ -301,7 +301,7 @@ def route(ctx, ev, base):
                 check_runtime(p, base, False, cwd=ctx.cwd)
                 notice = identify(row, root, gitdir, policy, cwd=ctx.cwd)
                 require(checkout.device_policy() == policy)
-                reply = context(name, notice)
+                reply = context(name, notice + hint)
                 attach_title(reply, ev, previous, row)
                 atomic(path, row)
                 return reply

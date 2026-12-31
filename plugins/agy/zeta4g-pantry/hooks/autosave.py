@@ -157,7 +157,7 @@ def configure(ctx, args):
 def prompt_key(prompt, info):
     if not isinstance(prompt, str) or not prompt.strip():
         return ""
-    if not info.dev or info.opt_out_autosave or info.opt_out_memory:
+    if not prompts.saves(info) or info.opt_out_autosave or info.opt_out_memory:
         return ""
     return digest(normalized(prompt))
 

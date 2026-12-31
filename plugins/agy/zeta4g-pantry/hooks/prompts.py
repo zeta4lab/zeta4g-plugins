@@ -104,6 +104,10 @@ NO_EDITS = re.compile(
     re.I,
 )
 
+OPINION = re.compile(r"의견|\b(?:opinion|thoughts|feedback)\b", re.I)
+ADVICE_HINT = (" The user wants advice without code or file changes. Do not edit files. "
+               "Check the conclusions against the code and report that check as the test evidence.")
+
 CASUAL = re.compile(
     r"^(?:/|\$|(?:안녕(?:하세요|하십니까)?|하이|고마워(?:요)?|감사(?:합니다|해요)?|수고(?:했어|하세요)?|오케이|알겠(?:어|습니다)|좋아(?:요)?|네|예|응|ㅇㅋ|hello|hi|hey|thanks|thank\s+you|ok|okay|got\s+it|sounds\s+good|nice|great|bye|goodbye)[!.,?~\s]*$)",
     re.I,
@@ -377,12 +381,16 @@ def classify(text, continuing=False, _tail=True):
     is_lookup = bool(LOOK_CUE.search(first_line))
 
     # Explicit non-editing opinion/review/discussion requests stay in analysis (Tier 2).
+    # A limit on edits is not a refusal to save. Advice on the project can still be recorded.
     if no_edits:
+        subject = NO_EDITS.sub("", topic_line)
+        about = continuing or issue or _pick(DOMAINS, subject, lang)
+        advises = is_analysis or OPINION.search(head) or (_pick(VERBS, subject, lang) and not is_explain)
         name = None if no_title else (_inquiry_title(first_line, lang, issue, domain, "analysis")
                                       or ("설계 검토" if lang == "ko" else "Design Review"))
         return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
-                               opt_out_memory=no_mem, opt_out_autosave=True,
-                               opt_out_title=no_title, continuation=False)
+                               opt_out_memory=no_mem, opt_out_autosave=no_save,
+                               opt_out_title=no_title, continuation=False, advice=bool(about and advises))
 
     # A fresh handoff can start work without previous turn state or a version number.
     # Keep the title independent of the prior client, author and any quoted text.
@@ -474,10 +482,24 @@ def classify(text, continuing=False, _tail=True):
                 opt_out_memory=no_mem or tail.opt_out_memory,
                 opt_out_autosave=no_save or tail.opt_out_autosave,
                 opt_out_title=no_title or tail.opt_out_title,
-                continuation=tail.continuation,
+                continuation=tail.continuation, advice=getattr(tail, "advice", False),
             )
 
     return _chat(lang, no_mem, no_save, no_title)
+
+
+def _saves_advice(info):
+    return getattr(info, "advice", False) and not (info.opt_out_memory or info.opt_out_autosave)
+
+
+def saves(info):
+    """Whether a prompt can lead to a record. Opt-outs of development requests are checked separately."""
+    return bool(info.dev or _saves_advice(info))
+
+
+def advice_hint(info):
+    """Repeat the user's limit on edits where the development workflow starts for advice."""
+    return ADVICE_HINT if _saves_advice(info) else ""
 
 
 def dev_intent(text):

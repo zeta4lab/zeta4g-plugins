@@ -589,6 +589,47 @@ assert not wrong, "\\n".join(map(str, wrong))
         subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
                        env=self.lab.env, check=True)
 
+    def test_advice_without_edits_can_be_saved_unless_refused(self):
+        import sys
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import prompts
+# (text, saves, memory opt-out, autosave opt-out). None of these is a development request.
+cases = [
+    ("자동제목 로직 어때? 코드 변경없이 의견줘.", True, False, False),
+    ("코드 수정 없이 캐시 구조를 검토해줘", True, False, False),
+    ("로그인 버그 원인을 분석해줘. 코드는 수정하지 마", True, False, False),
+    ("캐시 설계에 대해 의견만 줘", True, False, False),
+    ("What do you think about autosave? No code changes.", True, False, False),
+    ("Review the login design without changing any code", True, False, False),
+    # A refusal to save is separate and still applies.
+    ("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마", False, False, True),
+    ("코드 수정 없이 캐시 구조를 검토해줘. 자동저장해 주지 마", False, False, True),
+    ("코드 수정 없이 로컬에서만 캐시를 검토해줘", False, True, True),
+    ("코드 수정 없이 캐시를 검토해줘. 메모리는 사용하지 마", False, True, True),
+    ("Opinion only on the cache design, do not save", False, False, True),
+    # Explanations, checks and talk about anything else stay as they were.
+    ("코드 수정 없이 로그인 구조를 설명해줘", False, False, False),
+    ("코드 수정 없이 연결 상태 확인해줘", False, False, False),
+    ("의견만 줘", False, False, False),
+    ("Opinion only: what lunch should I get?", False, False, False),
+    ("캐시 설계 어때?", False, False, False),
+]
+wrong = []
+for text, *expected in cases:
+    info = prompts.classify(text)
+    actual = [prompts.saves(info), info.opt_out_memory, info.opt_out_autosave]
+    if actual != expected or info.dev or bool(prompts.advice_hint(info)) != expected[0]:
+        wrong.append((text, expected, actual, info.dev))
+assert not wrong, "\\n".join(map(str, wrong))
+assert prompts.saves(prompts.classify("의견만 줘", continuing=True))
+work = prompts.classify("로그인 버그를 고쳐줘")
+assert prompts.saves(work) and not prompts.advice_hint(work)
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)
+
     def test_requested_autosave_opens_only_without_a_refusal(self):
         from tests.autosave import approved, setup_pair
         for client in setup_pair(self):
