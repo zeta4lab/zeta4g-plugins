@@ -554,13 +554,26 @@ cases = [
     ("Fix the login bug without memory", "dev", "Bug Fix", True, False),
     ("Debug the login error in read-only mode", "dev", "Bug Analysis", False, True),
     ("Local-only. Fix the login bug", "chat", None, True, True),
+    # A refusal also applies next to a request, in any of its forms. A defect in saving is not one.
+    ("로그인 버그를 고쳐줘. 자동저장해 주지 마", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장해 주지 마세요", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장하지 말아줘", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장하지 않아도 돼", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장은 안 해도 돼", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 자동저장 끄고 진행해", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 메모리는 사용해 주지 마", "dev", "인증 오류 수정", True, True),
+    ("Fix the login bug, but do not auto-save", "dev", "Bug Fix", False, True),
+    ("Fix the login bug without autosave", "dev", "Bug Fix", False, True),
+    ("저장해 주지 않는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("저장하지 못하는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("로그인 버그를 고쳐줘. 자동저장해 줘", "dev", "자동저장 오류 수정", False, False),
     # Asking for autosave opens it. Asking about it does not.
     ("자동저장해", "dev", None, False, False),
     ("자동 저장해 줘.", "dev", None, False, False),
     ("작업이 끝나면 자동저장해", "dev", None, False, False),
     ("Autosave this.", "dev", None, False, False),
     ("자동저장하지 마", "chat", None, False, True),
-    ("자동저장해 주지 마", "chat", None, False, False),
+    ("자동저장해 주지 마", "chat", None, False, True),
     ("자동저장해. 메모리는 사용하지 마", "chat", None, True, True),
     ("자동저장해도 돼?", "lookup", "자동저장 확인", False, False),
     ("자동저장이 뭐야?", "lookup", "자동저장 설명", False, False),
@@ -577,14 +590,19 @@ assert not wrong, "\\n".join(map(str, wrong))
                        env=self.lab.env, check=True)
 
     def test_requested_autosave_opens_only_without_a_refusal(self):
-        from tests.autosave import setup_pair
+        from tests.autosave import approved, setup_pair
         for client in setup_pair(self):
             client.lab.event("SessionStart", source="startup")
             for text, opens in (("자동저장해", True), ("로컬에서만 재현되는 버그를 고쳐줘", True),
                                 ("로그인 버그를 고쳐줄 수 있어?", True), ("자동저장하지 마", False),
+                                ("로그인 버그를 고쳐줘. 자동저장해 주지 마", False),
                                 ("로컬에서만 작업해", False), ("로그인 버그는 왜 생겨?", False)):
                 with self.subTest(client=client.identity["agent"], text=text):
                     self.assertEqual("Check account autosave" in str(client.submit(text)), opens)
+            # An account approval from an earlier turn does not override a refusal either.
+            approved(client)
+            self.assertNotIn("autosave", str(client.submit("로그인 버그를 고쳐줘. 자동저장해 주지 마")))
+            self.assertFalse({"save_probe", "save_grant"} & set(client.lab.state()))
 
     def test_codex_title_same_checkout_accepts_worktree_and_subdir(self):
         import sys

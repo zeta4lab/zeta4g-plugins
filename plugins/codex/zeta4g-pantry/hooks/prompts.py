@@ -131,17 +131,21 @@ INSPECTION = re.compile(
     re.I,
 )
 
+# 하지 마, 해 주지 마, 하지 말아 줘 and 안 해도 돼 all decline. 해 주지 않는 describes a defect.
+DECLINE_KO = r"(?:금지|말고|(?:하|해\s*주)지\s*(?:마|말아|않아도)|안\s*해(?:\s*줘)?도)"
+
 OPT_OUT_MEMORY = re.compile(
     r"\b(?:local[- ]only|no\s+memory|without\s+memory|do\s+not\s+(?:use|access)\s+memory|don['’]?t\s+(?:use|access)\s+memory)\b"
-    r"|로컬(?:에)?서?만|메모리.{0,8}(?:사용|조회).{0,5}(?:금지|말고|하지\s*마)",
+    rf"|로컬(?:에)?서?만|메모리.{{0,8}}(?:사용|조회).{{0,5}}{DECLINE_KO}",
     re.I,
 )
 
 OPT_OUT_AUTOSAVE = re.compile(
-    r"\b(?:read[- ]only|local[- ]only|no\s+(?:autosave|memory|saving)|"
-    r"(?:never|do\s+not|don['’]?t)\s+(?:save|store|autosave)|without\s+saving)\b"
+    r"\b(?:read[- ]only|local[- ]only|no\s+(?:auto[- ]?save|memory|saving)|"
+    r"(?:never|do\s+not|don['’]?t)\s+(?:save|store|auto[- ]?save)"
+    r"|without\s+(?:saving|auto[- ]?sav(?:e|ing)))\b"
     r"|읽기\s*전용|로컬(?:에)?서?만"
-    r"|(?:저장|기억|기록|메모리).{0,14}(?:금지|말고|하지\s*마|제외|꺼\s*줘|없이)",
+    rf"|(?:저장|기억|기록|메모리).{{0,14}}(?:{DECLINE_KO}|제외|꺼\s*줘|끄고|없이)",
     re.I,
 )
 
