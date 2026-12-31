@@ -505,6 +505,105 @@ assert tail_opt.dev and tail_opt.opt_out_autosave and tail_opt.title == "오류 
         subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
                        env=self.lab.env, check=True)
 
+    def test_work_requests_and_opt_outs_are_not_confused_with_their_subject(self):
+        import sys
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import prompts
+# (text, tier, title, memory opt-out, autosave opt-out)
+cases = [
+    # A polite question asks for the work.
+    ("로그인 버그를 고쳐줄 수 있어?", "dev", "인증 오류 수정", False, False),
+    ("로그인 버그 좀 고쳐 줄래?", "dev", "인증 오류 수정", False, False),
+    ("캐시를 구현해 주실 수 있나요?", "dev", "성능 구현", False, False),
+    ("테스트를 수정해 주시겠어요?", "dev", "테스트 변경", False, False),
+    ("Can you fix the login bug?", "dev", "Bug Fix", False, False),
+    ("Could you please update the docs?", "dev", "Docs Update", False, False),
+    ("로그인 버그를 고쳐줄 수 있어? 메모리는 사용하지 마", "dev", "인증 오류 수정", True, True),
+    # A real question does not.
+    ("로그인 버그 수정 방법을 설명해 줄 수 있어?", "lookup", "인증 설명", False, False),
+    ("로그인 버그는 왜 생겨?", "lookup", "인증 설명", False, False),
+    ("로그인 버그를 수정했어?", "lookup", "인증 확인", False, False),
+    ("로그인 버그를 고칠 수 있는 문제야?", "lookup", "인증 확인", False, False),
+    ("배포해도 돼?", "lookup", "배포 확인", False, False),
+    ("Can you explain the login bug fix?", "lookup", "Bug Explanation", False, False),
+    ("Can you tell me how to fix the login bug?", "lookup", "Bug Check", False, False),
+    # The subject of the work is not an opt-out.
+    ("로컬에서만 재현되는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("로컬에서만 발생하는 로그인 오류를 수정해줘", "dev", "인증 오류 수정", False, False),
+    ("메모리 누수 없이 캐시를 구현해줘", "dev", "성능 구현", False, False),
+    ("읽기 전용 모드 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("읽기 전용 모드에서 발생하는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("읽기 전용 모드를 구현해줘", "dev", "구현", False, False),
+    ("Fix the read-only mode bug", "dev", "Bug Fix", False, False),
+    ("Implement the cache without memory leaks", "dev", "Performance Implementation", False, False),
+    # An actual refusal still applies, also next to such a subject.
+    ("저장하지 마", "chat", None, False, True),
+    ("메모리 쓰지 말고 버그 고쳐줘", "dev", "버그 오류 수정", False, True),
+    ("메모리 저장 없이 버그 고쳐줘", "dev", "버그 오류 수정", False, True),
+    ("로컬에서만 작업해", "chat", None, True, True),
+    ("로컬에서만 버그를 고쳐줘", "dev", "버그 오류 수정", True, True),
+    ("로컬에서만 재현되는 버그를 로컬에서만 고쳐줘", "dev", "버그 오류 수정", True, True),
+    ("메모리 누수 없이 캐시를 구현해줘. 저장하지 마", "dev", "성능 구현", False, True),
+    ("읽기 전용 모드 버그를 읽기 전용으로 분석해줘", "dev", "버그 분석", False, True),
+    ("읽기 전용으로 버그를 분석해줘", "dev", "버그 분석", False, True),
+    ("읽기 전용 모드로 버그를 분석해줘", "dev", "버그 분석", False, True),
+    ("읽기 전용 모드에서 버그를 분석해줘", "dev", "버그 분석", False, True),
+    ("읽기 전용 모드를 유지하고 버그를 분석해줘", "dev", "버그 분석", False, True),
+    ("Fix the login bug without memory", "dev", "Bug Fix", True, False),
+    ("Debug the login error in read-only mode", "dev", "Bug Analysis", False, True),
+    ("Local-only. Fix the login bug", "chat", None, True, True),
+    # A refusal also applies next to a request, in any of its forms. A defect in saving is not one.
+    ("로그인 버그를 고쳐줘. 자동저장해 주지 마", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장해 주지 마세요", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장하지 말아줘", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장하지 않아도 돼", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 저장은 안 해도 돼", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 자동저장 끄고 진행해", "dev", "인증 오류 수정", False, True),
+    ("로그인 버그를 고쳐줘. 메모리는 사용해 주지 마", "dev", "인증 오류 수정", True, True),
+    ("Fix the login bug, but do not auto-save", "dev", "Bug Fix", False, True),
+    ("Fix the login bug without autosave", "dev", "Bug Fix", False, True),
+    ("저장해 주지 않는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("저장하지 못하는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
+    ("로그인 버그를 고쳐줘. 자동저장해 줘", "dev", "자동저장 오류 수정", False, False),
+    # Asking for autosave opens it. Asking about it does not.
+    ("자동저장해", "dev", None, False, False),
+    ("자동 저장해 줘.", "dev", None, False, False),
+    ("작업이 끝나면 자동저장해", "dev", None, False, False),
+    ("Autosave this.", "dev", None, False, False),
+    ("자동저장하지 마", "chat", None, False, True),
+    ("자동저장해 주지 마", "chat", None, False, True),
+    ("자동저장해. 메모리는 사용하지 마", "chat", None, True, True),
+    ("자동저장해도 돼?", "lookup", "자동저장 확인", False, False),
+    ("자동저장이 뭐야?", "lookup", "자동저장 설명", False, False),
+]
+wrong = []
+for text, *expected in cases:
+    info = prompts.classify(text)
+    actual = [info.tier, info.title, info.opt_out_memory, info.opt_out_autosave]
+    if actual != expected or info.dev != (expected[0] == "dev"):
+        wrong.append((text, expected, actual))
+assert not wrong, "\\n".join(map(str, wrong))
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
+                       env=self.lab.env, check=True)
+
+    def test_requested_autosave_opens_only_without_a_refusal(self):
+        from tests.autosave import approved, setup_pair
+        for client in setup_pair(self):
+            client.lab.event("SessionStart", source="startup")
+            for text, opens in (("자동저장해", True), ("로컬에서만 재현되는 버그를 고쳐줘", True),
+                                ("로그인 버그를 고쳐줄 수 있어?", True), ("자동저장하지 마", False),
+                                ("로그인 버그를 고쳐줘. 자동저장해 주지 마", False),
+                                ("로컬에서만 작업해", False), ("로그인 버그는 왜 생겨?", False)):
+                with self.subTest(client=client.identity["agent"], text=text):
+                    self.assertEqual("Check account autosave" in str(client.submit(text)), opens)
+            # An account approval from an earlier turn does not override a refusal either.
+            approved(client)
+            self.assertNotIn("autosave", str(client.submit("로그인 버그를 고쳐줘. 자동저장해 주지 마")))
+            self.assertFalse({"save_probe", "save_grant"} & set(client.lab.state()))
+
     def test_codex_title_same_checkout_accepts_worktree_and_subdir(self):
         import sys
         lab = self.lab
