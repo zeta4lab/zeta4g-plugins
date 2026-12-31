@@ -104,9 +104,40 @@ NO_EDITS = re.compile(
     re.I,
 )
 
+# The common Korean forms of "do not edit". The verb inside names no requested work.
+EDIT_LIMIT_KO = re.compile(
+    r"(?:(?:코드|파일)(?:은|는|을|를|도)?\s*)?(?:(?:수정|변경)(?:은|는|을|를|도)?\s*하|고치|건드리)지(?:는)?\s*"
+    r"(?:마(?:세요|라|요)?|말고|말아\s*(?:줘요?|주세요))(?![가-힣])"
+)
+EDIT_REQUEST_KO = re.compile(
+    r"고쳐|바꿔|(?:수정|변경|구현|개발|추가|개선|제거|삭제|적용|배포|업데이트|리팩[터토]링)(?:을|를|도)?\s*(?:진행\s*)?해"
+)
+
 OPINION = re.compile(r"의견|\b(?:opinion|thoughts|feedback)\b", re.I)
-ADVICE_HINT = (" The user wants advice without code or file changes. Do not edit files. "
-               "Check the conclusions against the code and report that check as the test evidence.")
+ADVICE_CHECK = " Check the conclusions against the code and report that check as the test evidence."
+# Keyed by whether the user stated a limit on edits.
+ADVICE_HINTS = {
+    "limited": " The user wants advice without code or file changes. Do not edit files." + ADVICE_CHECK,
+    "open": " The user asked for advice. Edit files only if the request asks for it." + ADVICE_CHECK,
+}
+ADVICE_VERBS = ("Code Review", "Verification", "Analysis")
+# "빌드 상태 어때?" asks for a status, not for an opinion.
+STATUS_ASK = re.compile(r"(?:상태|현황|상황|결과)(?:은|는|이|가)?\s*(?:좀\s*)?어때")
+# After earlier work, only a request made entirely of these words points back at it.
+# Any other word may name a new topic, so it does not count.
+FOLLOW_UP = re.compile(
+    r"(?:[\s.,!?？:;~\"'()-]"
+    r"|(?:(?:이|그|저|위|앞|앞선|앞서|이런|그런|방금|지금|첫|두|세|번째|좀|그냥|다시|한번|간단히|짧게"
+    r"|(?:이|그)?(?:거|것)|방식|방법|방안|방향|접근법?|제안|계획|내용|부분|변경\s*사항|작업"
+    r"|의견|생각|검토|리뷰|분석|판단|비교|평가|장단점)"
+    r"(?:해(?:\s*(?:줘요?|주세요))?|에\s*대(?:한|해서?)|은|는|이|가|을|를|의|에|도|만|으로|로)?"
+    r"|해|해\s*줘|해\s*주세요|줘요?|주세요|세요|부탁(?:해요?|합니다|드립니다)?|말해|들려|어때요?|어떤지|어떨까요?"
+    r"|나을까요?|좋을까요?|괜찮(?:아요?|을까요?)|맞아요?)(?=[\s.,!?？:;~\"'()-]|$)"
+    r"|\b(?:opinion|thoughts?|feedback|review|compare|evaluate|advise|only|just|please|give|share|tell|me|your?|on|about|of|for"
+    r"|the|this|that|these|those|it|above|first|second|third|approach|plan|proposal|option|idea|solution|changes?|work"
+    r"|what|which|do|think|is|are|better|and|or|pros|cons|trade-?offs?)\b)*",
+    re.I,
+)
 
 CASUAL = re.compile(
     r"^(?:/|\$|(?:안녕(?:하세요|하십니까)?|하이|고마워(?:요)?|감사(?:합니다|해요)?|수고(?:했어|하세요)?|오케이|알겠(?:어|습니다)|좋아(?:요)?|네|예|응|ㅇㅋ|hello|hi|hey|thanks|thank\s+you|ok|okay|got\s+it|sounds\s+good|nice|great|bye|goodbye)[!.,?~\s]*$)",
@@ -343,6 +374,18 @@ def _chat(lang="en", no_mem=False, no_save=False, no_title=False):
     )
 
 
+def _advice(limit, text, issue, lang, continuing):
+    """The hint key when a request asks for advice on the project, else an empty string."""
+    about = issue or _pick(DOMAINS, text, lang) or (continuing and FOLLOW_UP.fullmatch(text))
+    if not about or STATUS_ASK.search(text) or (limit == "limited" and EDIT_REQUEST_KO.search(text)):
+        return ""
+    if ANALYSIS_CUE.search(text) or OPINION.search(text):
+        return limit
+    # The words for the limit are gone, so any verb left is requested work.
+    verbs = {en for pattern, _, en in VERBS if re.search(pattern, text, re.I)}
+    return limit if verbs and verbs <= set(ADVICE_VERBS) and not EXPLAIN_CUE.search(text) else ""
+
+
 def classify(text, continuing=False, _tail=True):
     """Classify a prompt into chat, lookup, analysis or dev with a safe bilingual title."""
     if not isinstance(text, str) or not text.strip():
@@ -361,19 +404,37 @@ def classify(text, continuing=False, _tail=True):
     if is_prompt_draft(text):
         # A title instruction inside a draft applies to its recipient.
         return _chat(lang, no_mem, no_save, False)
-    if is_inspection(text) or PROHIBITED_HEAD.search(first_line):
+    if is_inspection(text):
         return _chat(lang, no_mem, no_save, no_title)
+    if PROHIBITED_HEAD.search(first_line):
+        # "수정하지 마. 로그인 설계만 검토해줘" still asks for advice after the limit.
+        rest = " ".join(re.sub(r"^[^.!,\n]*[.!,\n]?", "", prefix).split())
+        rest = OPT_OUT_AUTOSAVE.sub("", OPT_OUT_MEMORY.sub("", rest))
+        issue = issue_number(rest)
+        advice = _advice("limited", rest, issue, lang, continuing)
+        if not advice:
+            return _chat(lang, no_mem, no_save, no_title)
+        name = None if no_title else (_inquiry_title(rest, lang, issue, _pick(DOMAINS, rest, lang), "analysis")
+                                      or ("설계 검토" if lang == "ko" else "Design Review"))
+        return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
+                               opt_out_memory=no_mem, opt_out_autosave=no_save,
+                               opt_out_title=no_title, continuation=False, advice=advice)
     # Bare single-line greeting with no follow-up work (e.g. "안녕하세요", "alpha 안녕?").
     if len(lines) <= 1 and GREETING_PREFIX.search(first_line) and not (DEV_FRAMING.search(first_line) or LOOK_CUE.search(first_line)):
         return _chat(lang, no_mem, no_save, no_title)
     if len(lines) <= 1 and re.search(r"(?:^|\s)(?:안녕|hello|hi|thanks)\s*[?!.]*$", first_line, re.I):
         return _chat(lang, no_mem, no_save, no_title)
 
+    limited = ""
+    if lang == "ko" and EDIT_LIMIT_KO.search(OPT_OUT_TITLE.sub("", head)):
+        first_line = " ".join(EDIT_LIMIT_KO.sub(" ", first_line).split())
+        limited = _advice("limited", OPT_OUT_AUTOSAVE.sub("", OPT_OUT_MEMORY.sub("", first_line)),
+                          issue_number(first_line), lang, continuing)
     topic_line = OPT_OUT_AUTOSAVE.sub("", OPT_OUT_MEMORY.sub("", first_line))
     issue = issue_number(first_line)
     domain = _pick(DOMAINS, topic_line, lang)
     action = _pick(VERBS, topic_line, lang) or _pick(VERBS, first_line, lang)
-    no_edits = bool(NO_EDITS.search(head))
+    no_edits = bool(limited or NO_EDITS.search(head))
     is_polite = bool(POLITE_REQUEST.search(first_line))
     is_question = bool(re.search(r"[?？]\s*$", first_line)) and not is_polite
     is_analysis = bool(ANALYSIS_CUE.search(head))
@@ -383,14 +444,14 @@ def classify(text, continuing=False, _tail=True):
     # Explicit non-editing opinion/review/discussion requests stay in analysis (Tier 2).
     # A limit on edits is not a refusal to save. Advice on the project can still be recorded.
     if no_edits:
-        subject = NO_EDITS.sub("", topic_line)
-        about = continuing or issue or _pick(DOMAINS, subject, lang)
-        advises = is_analysis or OPINION.search(head) or (_pick(VERBS, subject, lang) and not is_explain)
+        # "의견만" states the limit and also asks for the opinion.
+        subject = NO_EDITS.sub(lambda m: " 의견 " if OPINION.search(m[0]) else " ", topic_line)
         name = None if no_title else (_inquiry_title(first_line, lang, issue, domain, "analysis")
                                       or ("설계 검토" if lang == "ko" else "Design Review"))
         return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
                                opt_out_memory=no_mem, opt_out_autosave=no_save,
-                               opt_out_title=no_title, continuation=False, advice=bool(about and advises))
+                               opt_out_title=no_title, continuation=False,
+                               advice=_advice("limited", subject, issue, lang, continuing))
 
     # A fresh handoff can start work without previous turn state or a version number.
     # Keep the title independent of the prior client, author and any quoted text.
@@ -406,6 +467,9 @@ def classify(text, continuing=False, _tail=True):
                                opt_out_memory=no_mem, opt_out_autosave=no_save,
                                opt_out_title=no_title, continuation=resume)
 
+    # A design review needs no stated limit on edits.
+    advice = _advice("open", topic_line, issue, lang, continuing) if is_analysis else ""
+
     # Pure explanation or interrogative questions (not explicit dev commands) -> lookup/analysis.
     if (is_question or (is_explain and not is_polite and not re.search(r"\b(?:fix|implement|refactor|review|deploy|add|update|change)\b|수정|구현|리팩터링|배포|변경|추가", first_line, re.I))):
         if is_analysis:
@@ -418,7 +482,7 @@ def classify(text, continuing=False, _tail=True):
         if name or domain or issue:
             return SimpleNamespace(tier=tier, lang=lang, title=name, dev=False,
                                    opt_out_memory=no_mem, opt_out_autosave=no_save,
-                                   opt_out_title=no_title, continuation=False)
+                                   opt_out_title=no_title, continuation=False, advice=advice)
         return _chat(lang, no_mem, no_save, no_title)
 
     # Development requests (Tier 3) take priority over look-up when both match
@@ -461,7 +525,7 @@ def classify(text, continuing=False, _tail=True):
                                       or ("설계 검토" if lang == "ko" else "Design Review"))
         return SimpleNamespace(tier="analysis", lang=lang, title=name, dev=False,
                                opt_out_memory=no_mem, opt_out_autosave=no_save,
-                               opt_out_title=no_title, continuation=False)
+                               opt_out_title=no_title, continuation=False, advice=advice)
 
     # Look-up requests ("업그레이드 계획 확인해서 보고해", "Check the release plan", "PR #23 확인해 줘").
     if is_lookup or (domain and SYMPTOM.search(first_line)):
@@ -482,14 +546,14 @@ def classify(text, continuing=False, _tail=True):
                 opt_out_memory=no_mem or tail.opt_out_memory,
                 opt_out_autosave=no_save or tail.opt_out_autosave,
                 opt_out_title=no_title or tail.opt_out_title,
-                continuation=tail.continuation, advice=getattr(tail, "advice", False),
+                continuation=tail.continuation, advice=getattr(tail, "advice", ""),
             )
 
     return _chat(lang, no_mem, no_save, no_title)
 
 
 def _saves_advice(info):
-    return getattr(info, "advice", False) and not (info.opt_out_memory or info.opt_out_autosave)
+    return "" if info.opt_out_memory or info.opt_out_autosave else getattr(info, "advice", "")
 
 
 def saves(info):
@@ -498,8 +562,8 @@ def saves(info):
 
 
 def advice_hint(info):
-    """Repeat the user's limit on edits where the development workflow starts for advice."""
-    return ADVICE_HINT if _saves_advice(info) else ""
+    """Keep advice from turning into edits where the development workflow starts for it."""
+    return ADVICE_HINTS.get(_saves_advice(info), "")
 
 
 def dev_intent(text):

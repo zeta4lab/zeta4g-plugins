@@ -244,7 +244,7 @@ unless opted out (`manage.py autosave --disable --apply`) or opted out in the
 user prompt. Follow this branch once for verified development when the
 **installed hook** says `Personal autosave approved`. Skip chat, drafts, setup,
 connection checks, read-only requests, opt-outs and shared memory.
-Advice requested without code changes can still be saved. Leave files unchanged.
+Requested design advice and reviews can be saved. Edit files only if asked.
 
 1. Complete the personal access, context and recall checks above. Confirm
    `mode=personal`, exact project write grant and `write_consent_required=false`.

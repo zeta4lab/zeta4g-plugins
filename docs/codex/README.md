@@ -39,7 +39,8 @@ Nine [Codex hooks](lifecycle.md) connect these steps. Automatic titles and
 automatic session management are opt-in. With `titles --auto`, the default
 `replace` mode can replace existing titles and later edits by you or Codex.
 Add `--preserve` to protect both or `--replace` to switch back. A question
-or analysis request can get a title without starting development.
+or analysis request can get a title without starting development. Where
+autosave is on, design advice and reviews can also be saved.
 Personal autosave is enabled by default on registered
 version 2 `personal` write checkouts (with per-checkout opt-out via
 `autosave --disable --apply`). A handoff is verified only when

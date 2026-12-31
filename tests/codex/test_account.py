@@ -17,7 +17,7 @@ class AccountAutosave(unittest.TestCase):
             with self.subTest(client=client.identity["agent"]):
                 # A refusal and an ordinary question open nothing.
                 client.lab.event("SessionStart", source="startup")
-                for text in ("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마", "캐시 설계 어때?"):
+                for text in ("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마", "캐시 상태 어때?"):
                     self.assertNotIn("autosave", str(client.submit(text)))
                     self.assertFalse(client.lab.state()["active"])
                 approved(client, prompt="코드 수정 없이 캐시 구조를 검토해줘")
@@ -25,6 +25,10 @@ class AccountAutosave(unittest.TestCase):
                 approved(client, prompt="코드 수정 없이 캐시 구조를 검토해줘")
                 self.assertIn("memory_save once", client.finish())
                 save_and_check(client, result(client.identity["agent"], client.identity["device"]))
+                # The finished work does not turn small talk into a record.
+                self.assertNotIn("autosave", str(client.submit("Opinion only: what lunch should I get?")))
+                self.assertFalse(client.lab.state()["active"])
+                self.assertIn("Check account autosave", str(client.submit("로그인 구조를 검토해줘")))
 
     def held(self, client, text, args, *where, **when):
         with stalled(client.lab, *where, **when):
