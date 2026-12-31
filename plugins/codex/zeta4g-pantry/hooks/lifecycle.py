@@ -305,9 +305,10 @@ def checkpoint(ctx, d, data):
     if stage == "close":
         return extra("PostToolUse", closures.select(ctx, d, data["session_id"]))
     if stage == "cancel-save":
-        if d.get("pending_save") and not d["pending_save"].get("id"):
+        # A denied autosave can hold a reservation without a pending save.
+        if not d.get("pending_save", {}).get("id") and (d.get("pending_save") or d.get("automatic_save")):
             autosave.abandon(ctx, d, confirmed_unsent=True)
-            d.pop("pending_save")
+            d.pop("pending_save", None)
             return extra("PostToolUse", "Cleared local attempt. No server record changed.")
         return extra("PostToolUse", "No unconfirmed attempt to cancel. Verify any returned ID.")
     if stage == "chat":
@@ -607,19 +608,30 @@ def handle(ctx, d, ev):
             # A failed refresh, including a missing response, must revoke
             # previous grants before any subsequent call.
             memory.reset_access(d["memory"])
+        recorded = tracked or (ctx.requires_mode and op == "memory_projects") or op in memory.STORES
+        raw = ctx.path.read_bytes() if recorded else None
+        dispatched = d.get("automatic_save", {}).get("sent")
         try:
-            auto_ok = autosave.pre(ctx, d, op, ev["tool_input"])
-        except TimeoutError:
+            try:
+                auto_ok = autosave.pre(ctx, d, op, ev["tool_input"])
+            except TimeoutError:
+                raise
+            except memory.ERRORS:
+                raise denial.Refused("autosave") from None
+            rev_ok = revision.approved(ctx, op, ev.get("tool_input"))
+            if tracked and (auto_ok or rev_ok):
+                calls[key]["eligible"] = "autosave" if auto_ok else "revision"
+            if op in memory.STORES:
+                memory.before_save(d, op, ev["tool_input"])
+            if recorded:
+                ctx.save(d)
+                autosave.committed()
+        except BaseException:
+            # This includes the deadline in run.py. The call is denied, so keep no trace of it.
+            if recorded:
+                intent = d.get("automatic_save", {})
+                autosave.withdraw(ctx.path, raw, ctx, intent if intent.get("sent") and not dispatched else None)
             raise
-        except memory.ERRORS:
-            raise denial.Refused("autosave") from None
-        rev_ok = revision.approved(ctx, op, ev.get("tool_input"))
-        if tracked and (auto_ok or rev_ok):
-            calls[key]["eligible"] = "autosave" if auto_ok else "revision"
-        if op in memory.STORES:
-            memory.before_save(d, op, ev["tool_input"])
-        if tracked or (ctx.requires_mode and op == "memory_projects") or op in memory.STORES:
-            ctx.save(d)
         return {}
     ctx.count(d, name)
     if name == "SessionStart":

@@ -24,6 +24,8 @@ fixed text. They never repeat the rejected value, an ID, a path or a server repl
 | Read-only, or no confirmed write access | The checkout or account does not permit writing | Keep the summary local |
 | Connection, policy, account mode or account lookup | The local configuration or account link no longer matches | Keep work local and run doctor |
 | Already sent, or another hook is using the state | A repeated or concurrent delivery | Wait for the result |
+| Could not finish checking this call in time | Git or the disk was too slow, so Pantry stopped before the host's limit. The call was not sent and its local record was undone | Retry it once, then keep work local and run doctor |
+| Could not clear its local record | The call was not sent, but the disk was too slow to undo its record | For a save, use one `cancel-save` checkpoint in the same turn, then check the status checkpoint. Otherwise keep work local and run doctor |
 
 Content rules cover formatting, length, line breaks, addresses, paths,
 credential labels and shapes, IP addresses, long numbers, credential
@@ -43,6 +45,9 @@ it follows its main checkout's registration and approvals. Repositories
 linked only through your account still need a prompt in their checkout.
 
 Do not retry an unchanged call, switch projects or sign in again unless the
-message says so. If the hook itself fails, Codex and Claude Code follow their
-own failure rules. The Antigravity package replies with a denial when Python
-or the hook is broken.
+message says so. If the hook itself fails or runs out of time, Claude Code
+blocks the call. In Codex, Pantry denies a check that takes longer than two
+seconds, but a hook that cannot start, for example without Python, or cannot
+answer within Codex's three second limit, for example during a blocked disk
+write, falls back to Codex's own approval settings. The Antigravity package replies with a denial when
+Python or the hook is broken.

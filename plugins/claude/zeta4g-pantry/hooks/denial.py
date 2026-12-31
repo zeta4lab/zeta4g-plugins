@@ -25,6 +25,9 @@ REASONS = {
     "tool": "Pantry does not permit this memory operation here. Use a documented memory operation.",
     "busy": "Another Pantry hook is using this state. Wait for it, then retry the same call once.",
     "inflight": "This call was already sent or too many results are outstanding. Wait for the results.",
+    "uncleared": "Pantry could not clear its local record of this call. The call was not sent. For a save, use one "
+                 "cancel-save checkpoint now, then check the status checkpoint. Otherwise keep work local and "
+                 "run doctor.",
     "projects": "Current project access is unconfirmed. Call memory_projects with no arguments, then memory_context.",
     "mode": "The account mode does not match this checkout's memory scope. Stop memory calls and run doctor.",
     "context": "Project access is confirmed, but context is not. Call memory_context for this project, then retry.",

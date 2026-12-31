@@ -4,12 +4,62 @@ import unittest
 
 from tests.autosave import (ACCESS, CONTEXT, MID, RECORD, SESSION, account_save, approval, approved,
                             readback, result, save_and_check, setup_pair)
+from tests.denials import RETRY, UNCLEARED, stalled
 
 
 class AccountAutosave(unittest.TestCase):
     def setUp(self):
         self.x, _ = setup_pair(self)
         _, self.c = setup_pair(self)
+
+    def held(self, client, text, args, *where, **when):
+        with stalled(client.lab, *where, **when):
+            reply = client.lab.event("PreToolUse", **client.envelope("save", args))["hookSpecificOutput"]
+        self.assertEqual(reply["permissionDecision"], "deny")
+        self.assertIn(text, reply["permissionDecisionReason"])
+
+    def test_unsent_autosave_releases_its_reservation_and_can_be_retried(self):
+        for client in (self.x, self.c):
+            approved(client)
+            client.finish()
+            args, before = account_save(client), client.lab.state()
+            # After the first and the last reservation update, and after the state rename.
+            for where, first in (("/autosave/", 1), ("/autosave/", 3), ("/state.json", 1)):
+                with self.subTest(client=client.identity["agent"], where=where, first=first):
+                    self.held(client, RETRY, args, where, first, first)
+                    self.assertEqual(client.lab.state(), before)
+                    rows = [json.loads(path.read_text()) for path in client.store.glob("*/*.json")]
+                    self.assertEqual([row["state"] for row in rows], ["reserved"] * 3)
+            save_and_check(client, result(client.identity["agent"], client.identity["device"]))
+
+    def test_uncleared_autosave_can_be_cancelled_and_saved_again(self):
+        for client in (self.x, self.c):
+            for where in ("/autosave/", "/state.json"):
+                with self.subTest(client=client.identity["agent"], where=where):
+                    approved(client)
+                    client.finish()
+                    self.held(client, UNCLEARED, account_save(client), where, 1, 99)
+                    reply = client.lab.checkpoint("cancel-save", why="Request was never sent")
+                    self.assertIn("Cleared local attempt", str(reply))
+                    self.assertFalse(list(client.store.glob("*/*.json")))
+            approved(client)
+            self.assertIn("memory_save once", client.finish())
+            save_and_check(client, result(client.identity["agent"], client.identity["device"]))
+
+    def test_late_retry_never_releases_a_dispatched_autosave(self):
+        for client in (self.x, self.c):
+            with self.subTest(client=client.identity["agent"]):
+                approved(client)
+                client.finish()
+                args = account_save(client)
+                client.pre(client.envelope("save", args))
+                before = client.lab.state()
+                with stalled(client.lab):
+                    client.denied("save", args)
+                client.denied("save", args)
+                self.assertEqual(client.lab.state(), before)
+                rows = [json.loads(path.read_text()) for path in client.store.glob("*/*.json")]
+                self.assertEqual([row["state"] for row in rows], ["sent"] * 3)
 
     def test_autosave_duplicate_accepts_union_only_after_requested_refs_return(self):
         from tests.autosave import reference_links
