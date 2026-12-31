@@ -1,8 +1,11 @@
 """Every memory denial names a fixed cause and next step on each host, with no rejected text."""
+from contextlib import contextmanager
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import uuid
 
 MID = "mem-" + "a" * 32
@@ -24,17 +27,42 @@ TEXT = {
     "It is empty or too long": "word " * 700 + "end",
 }
 
-# Stand in for the hook's interpreter and never let a Git call finish.
-STALLED = """import runpy, subprocess, sys, time
-real = subprocess.run
-def run(command, *args, **kwargs):
-    if command[0] == "/usr/bin/git":
+# Stand in for the hook's interpreter. Hold every Git call, or chosen updates of matching files after the rename.
+STALLED = """import os, runpy, subprocess, sys, time
+where, first, last = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+run, replace, seen = subprocess.run, os.replace, 0
+def held_run(command, *args, **kwargs):
+    if where == "git" and command[0] == "/usr/bin/git":
         time.sleep(60)
-    return real(command, *args, **kwargs)
-subprocess.run = run
-sys.argv = sys.argv[3:]
+    return run(command, *args, **kwargs)
+def held_replace(source, target, **kwargs):
+    global seen
+    replace(source, target, **kwargs)
+    if where in str(target):
+        seen += 1
+        if first <= seen <= last:
+            time.sleep(60)
+subprocess.run, os.replace = held_run, held_replace
+sys.argv = sys.argv[6:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
+RETRY = "could not finish checking this call in time. The call was not sent. Retry it once"
+UNCLEARED = "could not clear its local record of this call. The call was not sent"
+
+
+@contextmanager
+def stalled(lab, where="git", first=1, last=1):
+    with tempfile.TemporaryDirectory(dir=lab.home) as folder:
+        script, shim = Path(folder, "stalled.py"), Path(folder, "python3")
+        script.write_text(STALLED)
+        shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I -B "{script}" "{where}" {first} {last} "$@"\n')
+        shim.chmod(0o700)
+        path = lab.env["PATH"]
+        lab.env["PATH"] = f"{folder}:{path}"
+        try:
+            yield
+        finally:
+            lab.env["PATH"] = path
 
 
 class Deadline:
@@ -42,26 +70,47 @@ class Deadline:
     def test_unfinished_check_is_denied_before_the_host_limit(self):
         self.prepare()
         self.start()
-        folder = self.lab.home / "stalled"
-        folder.mkdir()
-        (folder / "stalled.py").write_text(STALLED)
-        shim = folder / "python3"
-        shim.write_text(f'#!/bin/sh\nexec "{sys.executable}" -I -B "{folder}/stalled.py" "$@"\n')
-        shim.chmod(0o700)
-        path = self.lab.env["PATH"]
-        self.lab.env["PATH"] = f"{folder}:{path}"
         # The lab stops the declared command at its declared limit, as the host does.
-        self.expect("could not finish checking this call in time. The call was not sent",
-                    "memory_save", self.save())
-        self.lab.env["PATH"] = path
+        with stalled(self.lab):
+            self.expect(RETRY, "memory_save", self.save())
         self.assertNotIn("pending_save", self.state())
         self.call("memory_save", self.save(), dict(id=MID))
+
+    def test_unsent_save_leaves_no_record_and_can_be_retried(self):
+        self.prepare()
+        self.start()
+        before = self.state()
+        with stalled(self.lab, "/state.json"):
+            self.expect(RETRY, "memory_save", self.save())
+        self.assertEqual(self.state(), before)
+        self.call("memory_save", self.save(), dict(id=MID))
+
+    def test_earlier_dispatched_save_stays_pending_after_a_late_retry(self):
+        self.prepare()
+        self.start()
+        self.assertFalse(self.unasked("memory_save", self.save()))
+        pending = self.state()["pending_save"]
+        with stalled(self.lab, "/state.json"):
+            self.expect(RETRY, "memory_save", self.save())
+        self.assertEqual(self.state()["pending_save"], pending)
+        self.expect("earlier save is unverified", "memory_save",
+                    self.save(request_id="another", content="Another result"))
+
+    def test_uncleared_record_names_the_unsent_recovery(self):
+        self.prepare()
+        self.start()
+        with stalled(self.lab, "/state.json", last=99):
+            self.assertIn("cancel-save", self.expect(UNCLEARED, "memory_save", self.save()))
+        self.lab.checkpoint("cancel-save", why="Request was never sent")
+        self.assertNotIn("pending_save", self.state())
+        self.call("memory_save", self.save(request_id="another", content="Another result"), dict(id=MID))
 
     def test_deadline_leaves_room_before_the_host_limit(self):
         hooks = json.loads((self.package / "hooks/hooks.json").read_text())["hooks"]
         command, = hooks["PreToolUse"][0]["hooks"]
-        seconds, = re.findall(r"(?m)^SECONDS = (\d+)", (self.package / "hooks/run.py").read_text())
-        self.assertLessEqual(int(seconds) + 1, command["timeout"])
+        source = (self.package / "hooks/run.py").read_text()
+        seconds, grace = (float(re.search(rf"(?m)^{name} = ([\d.]+)", source)[1]) for name in ("SECONDS", "GRACE"))
+        self.assertLessEqual(seconds + grace + 0.5, command["timeout"])
 
 
 class Denials:

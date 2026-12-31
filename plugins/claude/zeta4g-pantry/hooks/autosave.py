@@ -6,6 +6,7 @@ client sends requests. The ledger contains hashes, states and timestamps only.
 import os
 from pathlib import Path
 import re
+import signal
 import time
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -15,11 +16,12 @@ import account
 from account import fingerprint, normalized
 import delegation
 import artifacts
+import denial
 import memory
 import prompts
 import references
 from checkpoint import MEM_ID, SESSION, title
-from state import (AGENT, HOME, POLICY, atomic, digest, lock, private_dir, read_json,
+from state import (AGENT, HOME, POLICY, atomic, atomic_bytes, digest, lock, private_dir, read_json,
                    repository, worktree_stamp)
 
 
@@ -390,7 +392,7 @@ def transition(ctx, intent, expected, target=None):
             row = receipt(folder, key)
             if target == "release":
                 # An expired reservation can now belong to the other client.
-                if row and row["owner"] == intent["owner"] and row["state"] == expected:
+                if row and row["owner"] == intent["owner"] and row["state"] in expected:
                     (folder / (key + ".json")).unlink()
             elif not row or row["owner"] != intent["owner"]:
                 raise PermissionError
@@ -405,10 +407,35 @@ def abandon(ctx, d, *, confirmed_unsent=False):
     """Never release a dispatched write on interrupt, resume or a change of scope."""
     intent = d.get("automatic_save")
     if intent and (not intent.get("sent") or confirmed_unsent):
-        transition(ctx, intent, "sent" if intent.get("sent") else "reserved", "release")
+        # An interrupted update can leave some receipts sent and others reserved.
+        transition(ctx, intent, ("reserved", "sent") if confirmed_unsent else ("reserved",), "release")
         d.pop("automatic_save")
     for field in ("save_grant", "save_probe", "prompt_hash", "save_seen", "save_complete"):
         d.pop(field, None)
+
+
+def committed():
+    """The record of an approved call is complete. A later deadline must not contradict it."""
+    signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+def withdraw(path, raw, ctx=None, intent=None):
+    """Restore the record of a call that this hook is about to deny. The host never sends it.
+
+    Pass an intent only if this hook marked it sent. Earlier dispatches stay sent.
+    """
+    try:
+        if intent:
+            folder = directory(ctx, intent)
+            with lock(folder):
+                for key in intent["keys"]:
+                    row = receipt(folder, key)
+                    if row and row["owner"] == intent["owner"] and row["state"] == "sent":
+                        atomic(folder / (key + ".json"), dict(row, state="reserved"))
+        if path.read_bytes() != raw:
+            atomic_bytes(path, raw)
+    except BaseException:
+        raise denial.Refused("uncleared") from None
 
 
 def instruction(ctx, d):
@@ -563,8 +590,10 @@ def pre(ctx, d, op, args):
             transition(ctx, intent, "reserved")
             intent["starting"] = True
         else:
-            transition(ctx, intent, "reserved", "sent")
+            transition(ctx, intent, "reserved")
+            # Mark it first. An interrupted update must be known as this hook's own.
             intent["sent"] = True
+            transition(ctx, intent, "reserved", "sent")
         return True
     return matches(ctx, d, op, args)
 

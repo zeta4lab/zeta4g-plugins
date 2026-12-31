@@ -4,7 +4,7 @@ import unittest
 import uuid
 
 from tests.repositories import BINDING, KEY, git, prepare
-from tests.denials import Deadline, Denials, decision, reply
+from tests.denials import RETRY, Deadline, Denials, decision, reply, stalled
 from .lab import Lab, PLUGIN, TOOLS
 
 URL = "https://memory.example.invalid/oauth/mcp"
@@ -123,6 +123,15 @@ class AccountDenials(unittest.TestCase):
                 for binding in ({"repository_binding": "0" * 64}, {}):
                     event = dict(client.envelope("projects", {}), tool_input=binding)
                     self.expect(client, "Include the current repository_binding", event)
+
+    def test_unsent_lookup_can_be_retried(self):
+        for client in prepare(self):
+            with self.subTest(client=client.identity["agent"]):
+                client.lab.event("SessionStart", source="startup")
+                client.submit()
+                with stalled(client.lab, "/registration.json"):
+                    self.expect(client, RETRY, client.lookup())
+                self.assertNotEqual(decision(client.lab.event("PreToolUse", **client.lookup())), "deny")
 
     def test_account_revision_requires_the_current_binding_and_manual_approval(self):
         for client in prepare(self):

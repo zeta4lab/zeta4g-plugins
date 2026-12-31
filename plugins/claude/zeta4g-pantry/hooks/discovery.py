@@ -104,8 +104,14 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
     require(isinstance(key, str) and key)
     if name == "PreToolUse":
         require(row["phase"] == ready)
-        row.update(phase=sent, call=fingerprint(key), tool=tool, eligible=PRIMARY)
-        atomic(path, row)
+        raw = path.read_bytes()
+        try:
+            row.update(phase=sent, call=fingerprint(key), tool=tool, eligible=PRIMARY)
+            atomic(path, row)
+            autosave.committed()
+        except BaseException:
+            autosave.withdraw(path, raw)
+            raise
         if PRIMARY:
             return {}
         reason = "Account workspace policy only." if first else "Verified account repository lookup."
@@ -315,8 +321,8 @@ def route(ctx, ev, base):
                 if op in workspaces.TOOLS:
                     try:
                         output = resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=ctx.cwd)
-                    except memory.ERRORS:
-                        raise Refused("lookup") from None
+                    except memory.ERRORS as exc:
+                        raise (exc if isinstance(exc, Refused) else Refused("lookup")) from None
                     if output is not None:
                         return output
                     activation = True
