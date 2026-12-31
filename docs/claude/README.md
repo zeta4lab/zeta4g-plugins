@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Version `0.6.0`** · Claude Code 2.1.357+, Git and Python 3.11+.
+**Version `0.6.1`** · Claude Code 2.1.357+, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
 to connect eligible repositories. With `pantry_connect`, a first development
