@@ -2,7 +2,7 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md)
 
-With Pantry 0.6.1, verified personal autosave is **enabled by default** on
+With Pantry 0.6.2, verified personal autosave is **enabled by default** on
 registered personal write checkouts across **Codex**, **Claude Code**, and
 **Antigravity CLI** (opt out per checkout with `manage.py autosave --disable --apply`).
 On compatible Zeta4G authorization and MCP servers, Codex and Claude Code also

@@ -9,7 +9,8 @@ in `/hooks` and enable one copy of the hooks per repository.
 | --- | --- |
 | SessionStart | Check the exact root, global delegation and enabled copies. Recover a local checkpoint. In automatic mode, verify the project and reuse or start the authorized memory session. |
 | UserPromptSubmit | Recognize development requests with a limited vocabulary, prompt for checkpoints and respect user titles. |
-| PreToolUse | Check the reserved connection, project, session and configured memory scope. Record a pending save before dispatch. |
+| PreToolUse (MCP) | Check the reserved connection, project, session and configured memory scope. Record a pending save before dispatch. |
+| PreToolUse (Bash) | A separate local guard refuses commands that name the `z4g` login file. If the guard fails, the command can run. MCP checks keep their own rules. |
 | PermissionRequest | For opted-in personal work, allow one exact native memory operation already checked by PreToolUse in this turn. Leave other approvals to Codex. |
 | PostToolUse | Validate explicit checkpoints, track edits and compare saved content with the original session. |
 | PreCompact | Snapshot the last progress summary, Git status and verification flags. |
