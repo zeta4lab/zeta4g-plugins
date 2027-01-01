@@ -43,3 +43,10 @@ call the approved `my-zeta4g` tool `memory_session_end` with the exact project,
 Do not put task details in a summary visible to project members. Verify the
 returned ID and repeat status to confirm removal. Report any mismatch. Never
 close an active session or automatically process the rest of the list.
+
+Read `work_delivery.waiting` and `work_delivery.totals` as per-client
+counts for this home. Give the reason and count without printing queued
+data. `open` and `session_end` can be normal. For `identity` check the
+original account and binding. For `masking` check project secret access.
+`sent` includes supplements. It cannot verify a particular memory.
+Keep working locally on failure. Never redirect, inspect or edit the queue.

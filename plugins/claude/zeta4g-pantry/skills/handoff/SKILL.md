@@ -110,13 +110,14 @@ Preserve permission limits, including read-only work, on every turn.
    After confirmation call `memory_context`
    with the current project and `shared=false` for personal or `shared=true`
    for shared memory. Keep connection tests read-only.
-3. Reuse an open session in this thread. Separate clients of one owner use
-   distinct devices and sessions. Never copy another thread's session ID.
-   Start an authorized session only when needed. Send agent `claude`,
-   device, project and start request ID with `memory_session_start`. Require
-   local write access. Require `role=write` with
-   `write_consent_required=false` for every write, including session changes.
-   Use the doctor skill for setup failures and status for pending work.
+3. Use a separate device and session for each client. Keep local-only
+   work local. A storage refusal also rules out direct writes. If access
+   is missing or the service is unavailable, continue the requested task
+   locally. Give one brief connection notice at most per session.
+   For any write require local write access, `role=write` and
+   `write_consent_required=false`. With a work key, let the sender own
+   the session. Never open or close it yourself. Never copy a session or
+   key from another thread.
 4. Use `memory_search` in the current project with the same explicit
    `shared` flag. Omit agent, session and history filters for cross-device
    recall. Previews can omit scope or include mixed scopes. Treat them as
@@ -262,18 +263,20 @@ JSON
 
 Use the user's language. Allowed results are done, failed and blocked.
 Verification can be passed, failed or not_run. Use outcome, next_steps and
-open_questions for handoff. Include previous_quality only on explicit user
-acceptance or correction of the preceding answer (accepted or corrected).
+open_questions for handoff. Include previous_quality before Stop only when
+the user explicitly accepts or corrects the preceding answer (accepted or
+corrected). Late reports cannot verify the preceding branch.
 Passing tests alone say nothing about user acceptance. Use derived only for
 the IDs of verified durable memories created in this work session. Omit
 duplicates returned from other sessions.
 
-Use the quoted JSON delimiter as shown. The helper prints only a receipt.
-The paired post-tool hook checks the turn and stores the report locally.
-Missing keys, storage failures and missing connections never prevent
-completing the task. Never start a session
-or call memory_save for a work report. A manually requested durable memory
-uses the separate verification procedure below.
+Use the quoted JSON delimiter as shown. Run each command separately.
+The helper prints a receipt. Only the paired hook can confirm local storage.
+Do not wait for delivery, ask for login or write a fallback summary if the
+report is missing or rejected. The sender can record the main turn without
+a report and supplement the same Episode later. It may read the original
+request, tool inputs and results. Only known registered values are masked
+before delivery. Never put secrets in a report.
 
 ## Verify a handoff
 
@@ -281,15 +284,26 @@ For manual writes review the goal, changes, tests, open issues and next step.
 Present a brief sanitized summary, project and audience for approval before
 writing. This always applies to shared writes.
 Never transfer approval between scopes. Check for duplicates.
-Use `memory_save` with the active session ID, current project, agent, device,
-a fresh request ID, type, title and content. Explicitly set `scope=shared`
-in shared mode and `scope=personal` in personal mode. Shared records can
+For durable knowledge use `memory_save` with the current project, agent,
+device, a fresh request ID, type, title and content.
+
+- For a work turn use exactly the supplied `start_key` and `device` with
+  `scope=personal`. Omit `session_id`, `start_request_id` and
+  `autosave_revision`. Never save a task or Episode yourself. Report a
+  verified ID in `derived` only for the original turn in this session.
+- For a separate manual workflow use the active `session_id` in this
+  thread and the exact approved `scope=shared` or `scope=personal`.
+  Only open a manual session when authorized with the supplied start
+  request ID. Never use it to work around an unavailable work key.
+
+Shared records can
 reach other authorized readers. Get approval for that audience. Omit optional
 metadata unless separately reviewed below. Retry an uncertain result only with the
 same request ID and identical payload. Check the returned ID, active status,
 configured scope, project, agent, device, type, title, content and the outgoing
-IN_SESSION link to the original session via `memory_get`.
-Report success only after verification.
+`IN_SESSION` link to the original session via `memory_get`. If a duplicate
+belongs to another session, keep the original and omit that ID from
+`derived`. Report success only after verification.
 
 If the session resumes with a pending save, verify its returned ID against
 the **original** session before attempting another save. If the reply was
@@ -312,7 +326,8 @@ python3 -I -B "CHECKPOINT" '{"stage":"blocked","reason":"Connection unavailable"
 
 Use `verification=not-required` only with a reason in `tests`. Use `blocked`
 when the requested work itself cannot be completed. A missing work report
-or unavailable memory never blocks unrelated work. In manual mode, end the memory session
+or unavailable memory never blocks unrelated work. For a separate manual
+session, end that session
 only on an explicit end request, using the same session and agent and one
 fixed outcome such as `Work complete.` or `Work pending.`. Never send task
 details in the project-visible session summary. Use the status skill to review a previous

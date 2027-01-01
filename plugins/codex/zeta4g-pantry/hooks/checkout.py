@@ -285,8 +285,11 @@ def record_path(root, sid):
 
 
 def observed(root, gitdir, policy, sid, *, cwd=None):
+    return validate_registration(root, gitdir, policy, sid, read_json(record_path(root, sid)), cwd=cwd)
+
+
+def validate_registration(root, gitdir, policy, sid, row, *, cwd=None):
     import workspaces
-    row = read_json(record_path(root, sid))
     effective = workspaces.effective(root, gitdir, policy, row, cwd=cwd)
     info = inspect(root, gitdir, effective, cwd=cwd)
     require(type(row["version"]) is int and row["version"] == 1 and row["agent"] == AGENT

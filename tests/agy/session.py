@@ -12,12 +12,13 @@ import sys
 from threading import Lock, Thread
 
 from tests import copy_tree
+from tests.autosave import FINISH, REPORT
+from tests.work import report_command, rows
 from .lab import Lab, PACKAGE, SERVER, write_json
-from .peer import SESSION
 
 CONTEXT = dict(project="alpha", shared=False)
 SAVE = dict(project="alpha", agent="agy", device="workstation", request_id="fixture-only", scope="personal",
-            session_id=SESSION, type="decision", title="Search",
+            type="decision", title="Search",
             content="See release-notes-graph-algorithms-step-five for details")
 
 
@@ -25,10 +26,10 @@ def lazy(tool, args):
     return "call_mcp_tool", dict(ServerName=SERVER, ToolName=tool, Arguments=args)
 
 
-def start(payload):
-    """Use the start request ID that the hook gave to the model."""
-    request, = set(re.findall(r"start request_id (zp-[a-f0-9]{32})", payload))
-    return lazy("memory_session_start", dict(project="alpha", agent="agy", device="workstation", request_id=request))
+def durable(payload, **fields):
+    """Use just the work key that the current hook gave the model."""
+    key, = set(re.findall(r"start_key=(zs-[a-f0-9]{32})", payload))
+    return lazy("memory_save", dict(SAVE, start_key=key, **fields))
 
 
 def helper(lab, stage, **fields):
@@ -121,33 +122,35 @@ def calls(lab):
 
 def round_trip(lab, service):
     """Save once, replay a lost reply, read the original back and finish the handoff."""
-    save = lazy("memory_save", dict(SAVE, content="Keep the new index"))
+    def save(payload, request_id=SAVE["request_id"]):
+        return durable(payload, request_id=request_id, content="Keep the new index")
+
     finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
                   tests="Round trip passed", issues="None", next="None", handoff="Verified")
     before = set(lab.store.glob("*/*/state.json"))
     seen = converse(lab, service, "Fix the search index", [
         helper(lab, "begin", title="Repair search", goal="Find records", plan="Run tests"),
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), start, save,
-        lazy("memory_save", dict(save[1]["Arguments"], request_id="another-request")), save,
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), save,
+        lambda payload: save(payload, "another-request"), save,
         lambda payload: helper(lab, "finish", memory=saved_id(payload), **finish),
         lambda payload: lazy("memory_get", dict(project="alpha", id=saved_id(payload))),
         lambda payload: helper(lab, "finish", memory=saved_id(payload), **finish)])
     mid = saved_id(seen[-1])
     expect(seen[1], "Checkpoint received · begin")
-    expect(seen[6], "already sent under another request_id")
-    expect(seen[8], "Could not verify the saved memory")
+    expect(seen[5], "already sent under another request_id")
+    expect(seen[7], "Could not verify the saved memory")
     expect(seen[-1], "Verified memory_get " + mid)
     names = [line.split()[0] for line in calls(lab)]
-    if names != ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_save", "memory_get"]:
+    if names != ["memory_projects", "memory_context", "memory_save", "memory_save", "memory_get"]:
         raise AssertionError(("Unexpected memory calls", names))
     records = json.loads((lab.home / "records.json").read_text())
-    if list(records) != [mid] or records[mid] != save[1]["Arguments"]:
+    if list(records) != [mid] or records[mid] != save(seen[3])[1]["Arguments"]:
         raise AssertionError("Expected exactly one original record")
     path, = set(lab.store.glob("*/*/state.json")) - before
     state = json.loads(path.read_text())
     if state["outcome"] != "complete" or "pending_save" in state or state["memory"].get("verified") != mid:
         raise AssertionError(("Incomplete handoff", state.get("outcome"), state["checks"]))
-    if len(seen) != 11 or "Keep the new index" in path.read_text():
+    if len(seen) != 10 or "Keep the new index" in path.read_text():
         raise AssertionError("Unexpected continuation or stored memory body")
     print("One personal save was read back by its original ID and completed the handoff")
 
@@ -183,24 +186,21 @@ def revise(lab, service):
     print("One record was revised after a read and verified by its new ID")
 
 
-def stop_continuation(lab, service):
-    """Stop returns decision=continue when finish is missing, and the model completes the handoff."""
-    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
-                  tests="Continuation passed", issues="None", next="None", handoff="Verified")
+def stop_without_report(lab, service):
+    """A missing model report must never create another invocation."""
     before = set(lab.store.glob("*/*/state.json"))
-    # Script stops once after begin (triggers Stop -> continue), then calls finish after continuation.
     seen = converse(lab, service, "Fix the parser tests", [
         helper(lab, "begin", title="Repair parser", goal="Check stop", plan="Run tests"),
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
-        None,
-        helper(lab, "finish", memory="unchanged", why="No decision to save", **finish)])
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT)])
     path, = set(lab.store.glob("*/*/state.json")) - before
     state = json.loads(path.read_text())
-    if state["outcome"] != "complete" or not state.get("continued"):
-        raise AssertionError(("Stop continuation did not complete", state.get("outcome"), state.get("continued")))
+    item, = [r for r in rows(lab) if r["session"] == path.parent.name]
+    if len(seen) != 4 or state["active"] or "end" not in item or "model" in item or item.get("session_end"):
+        raise AssertionError("Expected one non-blocking stop and no model report")
     if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
-        raise AssertionError("Unexpected memory calls during stop continuation")
-    print("Stop continuation prompted the model once and completed the handoff")
+        raise AssertionError("Unexpected memory call on stop")
+    print("Antigravity recorded a stop without prompting for a missing report")
+    return item["turn"]
 
 
 def first_prompt_title(lab, service):
@@ -218,14 +218,14 @@ def first_prompt_title(lab, service):
                 converse(lab, service, "hello", [], "--conversation", sid)
             listing = lab.run("agy", "conversations", "list", "--limit", "0")
             row, = (line for line in listing.splitlines() if sid in line)
-            if not row.rstrip().endswith("[Example] 배포 계획 확인"):
+            if not row.rstrip().endswith("[Example] alpha"):
                 raise AssertionError(("Unexpected native conversation title", resume, row))
             state = json.loads(path.read_text())
             if state["title"]["status"] != "managed" or state["active"] or calls(lab):
-                raise AssertionError("Titling a question must leave development and memory inactive")
+                raise AssertionError("A stopped request must not generate additional calls")
     finally:
         lab.manage("titles", "--off", "--apply")
-    print("Antigravity listed the first Korean prompt title without a tool call and kept it on resume")
+    print("Antigravity listed the registered project without a tool call and kept it on resume")
 
 
 def managed_titles(lab, service):
@@ -259,38 +259,26 @@ def managed_titles(lab, service):
     print("Antigravity managed, refined, pivoted and renamed the live conversation title via ConversationService")
 
 
-def personal_autosave(lab, service):
-    """Verify default-on personal autosave end to end with the live Antigravity CLI."""
-    record = dict(type="decision", title="Autosave check", content="Default personal autosave verified on Antigravity.")
-    finish = dict(met=True, reviewed=True, verification="passed", progress="Completed",
-                  tests="Autosave session passed", issues="None", next="None", handoff="Verified",
-                  memory="auto", record=record)
+def local_report(lab, service):
     before = set(lab.store.glob("*/*/state.json"))
 
-    def auto_save(payload):
-        req, = set(re.findall(r"request_id=(pa-[a-f0-9]{32})", payload))
-        return lazy("memory_save", dict(project="alpha", agent="agy", device="workstation", scope="personal",
-                                        session_id=SESSION, request_id=req, **record))
+    def report(payload):
+        turn, = set(re.findall(r"Local work report for (zt-[a-f0-9]{32})", payload))
+        command = report_command(lab.plugin / "hooks/report.py", turn, REPORT)
+        return "run_command", dict(CommandLine=command, WaitMsBeforeAsync=5000, toolSummary="Report local work")
 
-    seen = converse(lab, service, "Implement the autosave feature", [
-        helper(lab, "begin", title="Autosave check", goal="Verify default autosave", plan="Run live loop"),
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
-        helper(lab, "finish", **finish),
-        start, auto_save,
-        lambda payload: lazy("memory_get", dict(project="alpha", id=saved_id(payload)))])
-    expect(seen[0], "Personal autosave approved")
-    expect(seen[4], "memory_session_start once")
-    expect(seen[5], "memory_save once")
-    expect(seen[6], "Now call memory_get")
-    expect(seen[7], "Personal autosave verified with memory_get")
-    names = [line.split()[0] for line in calls(lab)]
-    if names != ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_get"]:
-        raise AssertionError(("Unexpected autosave memory calls", names))
+    seen = converse(lab, service, "Check retries", [
+        helper(lab, "begin", title="Retry checks", goal="Review retries", plan="Run synthetic tests"),
+        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), report,
+        helper(lab, "finish", **FINISH)])
+    expect(seen[4], "Local report recorded")
+    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+        raise AssertionError("Local report triggered extra memory calls")
     path, = set(lab.store.glob("*/*/state.json")) - before
-    state = json.loads(path.read_text())
-    if state["outcome"] != "complete" or "automatic_save" in state or "pending_save" in state:
-        raise AssertionError(("Incomplete autosave state", state.get("outcome"), state.get("checks")))
-    print("Antigravity completed default-on personal autosave with verified memory_get readback")
+    item, = [r for r in rows(lab) if r["session"] == path.parent.name]
+    if json.loads(path.read_text())["outcome"] != "complete" or item.get("model") != REPORT or "end" not in item:
+        raise AssertionError("Missing local report or stop")
+    print("Antigravity produced one local report with no native writes")
 
 
 def secret_guard(lab, service):
@@ -301,7 +289,7 @@ def secret_guard(lab, service):
     seen = converse(lab, service, "Read the settings", [
         ("run_command", dict(CommandLine=f"cat {shlex.quote(str(login))}", WaitMsBeforeAsync=5000,
                              toolSummary="Read a file")),
-        ("read_file", dict(Path=str(login), toolSummary="Read a file")),
+        ("read_file", dict(Path=str(login))),
         ("run_command", dict(CommandLine="echo guard-lets-other-work-run", WaitMsBeforeAsync=5000,
                              toolSummary="Print a line"))])
     for payload in seen[1:3]:
@@ -354,40 +342,50 @@ def workspace_project(lab, service):
     with tls_peer(lab, lab.home / "synthetic", Peer()) as (url, cert):
         lab.env["SSL_CERT_FILE"] = str(cert)
         lab.oauth(url, headers={"X-Zeta4G-Memory-Consent": "read-write"})
-        seen = converse(lab, service, "핸드오프해.", [lazy(name, args) for name, args, _ in steps])
-        for i, cue in enumerate(("pantry_workspaces once", "pantry_repository once",
-                                 "pantry_connect once", "repository_binding=" + BINDING)):
+        script = [lazy(name, args) for name, args, _ in steps]
+        command = shlex.join(["python3", "-I", "-B", str(lab.plugin / "hooks/github.py")])
+        script.insert(1, ("run_command", dict(CommandLine=command, WaitMsBeforeAsync=5000,
+                                               toolSummary="Verify synthetic repository")))
+        seen = converse(lab, service, "핸드오프해.", script)
+        for i, cue in enumerate(("pantry_workspaces once", "Check this checkout once",
+                                 "pantry_repository once", "pantry_connect once", "repository_binding=" + BINDING)):
             expect(seen[i], cue)
     if calls(lab) != [name for name, _, _ in steps] or lab.policy.exists():
         raise AssertionError("Unexpected first request or local enrollment")
     state, = lab.store.glob("*/*/state.json")
     data = json.loads(state.read_text())
-    listing = lab.run("agy", "conversations", "list", "--limit", "0")
-    row, = (line for line in listing.splitlines() if state.parent.name in line)
-    if not row.rstrip().endswith("핸드오프 작성") or data["memory"]["health"] != "read":
-        raise AssertionError("First workspace title or scoped read missing")
-    print("Antigravity connected an empty personal project and listed its first prompt title")
+    item, = rows(lab)
+    if item.get("repository_binding") != BINDING or data["memory"]["health"] != "read":
+        raise AssertionError("First workspace binding or scoped read missing")
+    print("Antigravity verified one project and recorded one local turn")
 
 
 def verify(lab, service):
     staged = copy_tree(PACKAGE, lab.home / "staged-plugin")
     lab.run("agy", "plugin", "install", str(staged), timeout=30)
+    verify_hooks(lab, service)
+
+
+def verify_hooks(lab, service):
     connect(lab)
     lab.setup("personal", "--mode", "write")
     round_trip(lab, service)
     revise(lab, service)
-    stop_continuation(lab, service)
+    previous = stop_without_report(lab, service)
     first_prompt_title(lab, service)
     managed_titles(lab, service)
-    personal_autosave(lab, service)
+    local_report(lab, service)
+    last, = [item for item in rows(lab) if item["turn"] == previous]
+    if not last.get("session_end"):
+        raise AssertionError("A later host did not close the previous idle session")
     secret_guard(lab, service)
     eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
-                    [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, start, lazy("memory_save", SAVE)])
+                    [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, durable])
     expect(seen[0], "follow the zeta4g-handoff skill once")
     expect(seen[1], "Call memory_projects with no arguments")
     expect(seen[-1], "The content check rejected content")
-    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context", "memory_session_start"]:
+    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
         raise AssertionError("A denied call reached the memory peer")
     print("Antigravity showed both denial reasons and delivered only the permitted calls")
     seen = converse(lab, service, "Continue the search tests",

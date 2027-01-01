@@ -108,7 +108,8 @@ class ManageTests(unittest.TestCase):
             "transport": "oauth", "automatic_sessions": False, "memory_scope": "personal",
             "auto_title": False, "title_mode": "off",
             "global_skill": "absent", "duplicate_plugins": False, "personal_autosave": "off", "personal_updates": "ask",
-            "account_autosave": "off", "cross_client_recall": "off", "live_mcp": "not_checked"})
+            "cross_client_recall": "off", "live_mcp": "not_checked",
+            "work_delivery": {"waiting": {}, "totals": {}}})
         self.assertNotIn("memory.example.invalid", raw)
         lab.manage("doctor", "--server", "--json", success=False)
         for suffix in ('bearer_token_env_var = "Z4_MEMORY_TOKEN"\n',
@@ -121,7 +122,7 @@ class ManageTests(unittest.TestCase):
         policy = json.loads(lab.policy.read_text())
         policy["repositories"][str(lab.repo)]["automatic_sessions"] = True
         lab.policy.write_text(json.dumps(policy))
-        self.assertIn("OAuth uses Codex manual sessions", lab.manage("doctor", success=False))
+        self.assertIn("manual MCP sessions", lab.manage("doctor", success=False))
         self.assertFalse(lab.data.exists())
 
     def test_bridge_permissions_and_project_grants(self):
@@ -145,14 +146,18 @@ class ManageTests(unittest.TestCase):
         lab.manage("doctor", success=False)
         lab.manage(*SETUP, "--apply", success=False)
 
-    def test_no_automatic_access_without_explicit_tool_grants(self):
+    def test_doctor_never_recommends_tool_grants_for_automatic_sessions(self):
         lab = self.lab
         self.local()
         lab.manage(*SETUP, "--apply")
         config = json.loads(lab.policy.read_text())
         config["repositories"][str(lab.repo)]["automatic_sessions"] = True
         lab.policy.write_text(json.dumps(config))
-        self.assertIn("explicit approval", lab.manage("doctor", success=False))
+        self.assertIn("manual MCP sessions", lab.manage("doctor", success=False))
+        with lab.config.open("a") as config:
+            for op in ("projects", "context", "get", "session_start", "session_end"):
+                config.write(f'\n[mcp_servers.my-zeta4g.tools.memory_{op}]\napproval_mode = "approve"\n')
+        self.assertIn("manual MCP sessions", lab.manage("doctor", success=False))
         self.assertFalse(list(lab.home.rglob("bridge-executed")))
 
     def test_opt_in_local_checks_suppress_output_and_preserve_failure(self):
@@ -221,6 +226,9 @@ def status(rows):
 assert status(hooks) == "trusted"
 assert status(hooks[:-1]) == "missing-or-duplicate"
 assert status(hooks + hooks) == "missing-or-duplicate"
+p, g = [i for i, h in enumerate(hooks) if h["eventName"] == "preToolUse"]
+assert status([*hooks[:g], hooks[p], *hooks[g + 1:]]) == "missing-or-duplicate"
+assert status([*hooks[:g], dict(hooks[g], eventName="stop"), *hooks[g + 1:]]) == "missing-or-duplicate"
 for key, value, expected in (("enabled", False, "review"), ("trustStatus", "modified", "review"),
                              ("trustStatus", "untrusted", "review"), ("sourcePath", "old", "different-installation")):
     assert status([dict(hooks[0], **{key:value}), *hooks[1:]]) == expected

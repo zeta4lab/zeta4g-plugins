@@ -194,7 +194,7 @@ class SharedTests(ScopedCase):
         self.assertIn("mode=personal", compact["systemMessage"])
         self.assertNotIn("Use start request_id", str(compact))
         self.assertIn("mode=personal", self.lab.event("Stop", stop_hook_active=False)["systemMessage"])
-        self.assertEqual(self.lab.state()["outcome"], "blocked")
+        self.assertNotEqual(self.lab.state()["outcome"], "complete")
         self.access()
         self.assertEqual(self.pre("memory_session_start", req), {})
 

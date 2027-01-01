@@ -20,7 +20,7 @@ def eligible(ctx, record, owner):
     if (record.get("version") != 1 or record.get("scope") != ctx.scope
             or record.get("session") != owner or record.get("memory_scope", "personal") != ctx.memory_scope
             or record.get("policy_version", 2) != getattr(ctx, "policy_version", 2)
-            or record.get("pending_save") or record.get("automatic_save")):
+            or record.get("pending_save") or record.get("work", {}).get("start_key")):
         return
     for row in record.get("close_queue", []):
         yield row, None
@@ -85,7 +85,7 @@ def select(ctx, d, sid):
     if not available(ctx):
         return "Manual closure is not available. Use the original registered write checkout."
     matches = [choice for choice in candidates(ctx, d) if choice["session_id"] == sid]
-    if len(matches) == 1 and d.get("turn") and not d.get("pending_save") and not d.get("automatic_save"):
+    if len(matches) == 1 and d.get("turn") and not d.get("pending_save"):
         selected, = matches
         d["selected_close"] = selected
         return f"Selected {sid} for this turn. Use the fixed summary exactly as shown. {selected['summary']}"

@@ -205,7 +205,10 @@ def diagnose(current, args):
         candidate = check_offline(root, gitdir, current)
     except (subprocess.SubprocessError, *memory.ERRORS):
         raise SystemExit("No verified personal workspace. Check local exclusions, Git and connection settings.")
-    report = dict(configuration="workspace", registration="check-at-runtime", transport="oauth",
+    import work
+    import guard
+    report = dict(work_delivery=work.diagnostics(), secret_guard=guard.status(Path(__file__).with_name("hooks.json")),
+                  configuration="workspace", registration="check-at-runtime", transport="oauth",
                   memory_scope="local", project=None, automatic_sessions=False,
                   account_autosave="check-at-runtime", personal_autosave="off", live_mcp="not_checked",
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins())
@@ -219,6 +222,8 @@ def diagnose(current, args):
                 global_gate.check_creation()
         except memory.ERRORS:
             report["global_path_gate"] = "review"
+    if not args.json:
+        print(f"Work delivery {report['work_delivery']}")
     if args.json:
         import json
         print(json.dumps(report, sort_keys=True))
@@ -226,5 +231,5 @@ def diagnose(current, args):
         print("Global path checker needs review. Keep work local. Preview setup-global --account-workspaces.")
     else:
         print("No live grant checked. Verify the personal workspace, GitHub and account registration "
-              "in a development prompt. Use status in that same session.")
+              "on the next eligible request. Use status in that same session.")
     return True

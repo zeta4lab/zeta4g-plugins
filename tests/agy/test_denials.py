@@ -141,6 +141,18 @@ class AgyDenials(Denials, unittest.TestCase):
         (lab.plugin / "hooks/memory.py").write_text("broken(")
         self.assertIn("could not run", lab.event("PreToolUse", **event)["reason"])
 
+    def test_python_startup_timeout_denies_before_the_host_limit(self):
+        self.prepare()
+        lab = self.lab
+        folder = lab.home / "slow-start"
+        folder.mkdir()
+        python = folder / "python3"
+        python.write_text("#!/bin/sh\nexec /bin/sleep 13\n")
+        python.chmod(0o700)
+        env = dict(lab.env, PATH=str(folder) + ":/usr/bin:/bin")
+        event = lab.memory("memory_projects", {})
+        self.assertEqual(lab.event("PreToolUse", env=env, **event)["decision"], "deny")
+
     def test_other_servers_keep_host_permissions_and_eager_names_are_checked(self):
         self.prepare()
         self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory("lookup", {}, server="another")), {})

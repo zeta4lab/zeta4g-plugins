@@ -262,20 +262,18 @@ Use `memory_get` with an observed project and ID pair or the current
 project's pending save ID. Check the exact ID, project, active status
 and configured scope before using any content.
 
-For writes require local write access, effective `role=write`
-and `write_consent_required=false` on the current project. Reuse only the
-current thread's open session. Start a session only for authorized work
-using the supplied request ID, project, agent and device. Obtain approval
-for the exact project, audience and sanitized summary. With the optional
-[personal autosave](../personal-autosave.md) approval the hook supplies the
-save request ID for one eligible outcome. Account mode also supplies
-`autosave_revision` and either `session_id` or `start_request_id`. A new
-session in that mode belongs to the winning save. Keep `automatic_sessions=false`
-and the original OAuth login. For manual saves use a fresh request ID.
-Always set the scope explicitly. Verify the stored ID, active scope, project,
-agent, device, type, title, content and outgoing `IN_SESSION` link to the
-original session. Another device can read the record without using that
-session. Keep session closure explicit.
+For direct writes require local access, `role=write` and
+`write_consent_required=false`. Review the exact project, audience and
+sanitized content. Keep `automatic_sessions=false` and the original
+OAuth login for version 2. During a [work turn](../personal-autosave.md),
+the sender owns the session. Use the supplied `start_key` and `device`
+with a fresh request ID and `scope=personal` for durable `memory_save`.
+Omit `session_id`. Separate manual writes use their authorized session.
+
+Verify the stored ID, active scope, project, agent, device, type, title,
+content and outgoing `IN_SESSION` link via `memory_get`. Report the
+verified ID to the local helper only for its own turn. A duplicate in an
+earlier session keeps the original link.
 
 To correct a personal record from a verified checkout, read it
 with `memory_get`, approve the exact change and send `memory_update` with a fresh
@@ -305,11 +303,10 @@ A personal account's write role never grants sharing.
 
 ### Upgrading a manual policy
 
-Version 1 retains its implicit personal storage behavior. Keep version 1
-for automatic sessions. Version 2 requires an explicit scope per root.
-The beta.4 client only understands `shared` and `local` in version 2.
-Upgrade all clients that read a policy to beta.5 or later before selecting
-explicit `personal`. Never downgrade a policy to bypass verification.
+Version 2 requires an explicit scope per root. Review older registrations
+before migrating them. Use `automatic_sessions=false` for manual MCP tools.
+The lifecycle hooks do not start a bridge, recall records or close manual
+sessions. Work records use a separate [delivery path](../personal-autosave.md).
 
 Pause concurrent memory work, reconcile outstanding saves in the original
 scope and back up the private policy outside the checkout. Review every
@@ -326,12 +323,7 @@ A pending save or unconsumed receipt blocks a scope change. Restore the
 original binding to reconcile it. Never transfer approvals or requests
 between audiences. Existing records retain their original visibility.
 
-## Verify and optionally automate
-
-The following personal-mode instructions apply to version 1. The automatic
-hook transport is for the existing stdio and bearer
-configurations only. For OAuth, leave `automatic_sessions` off; the handoff
-skill uses native Codex MCP calls.
+## Verify the connection
 
 Restart Codex in the registered root. Check the server in `/mcp`, request
 `memory_projects`, and verify your project is present. Confirm access with
@@ -341,28 +333,7 @@ result as personal. If unavailable, check permissions,
 the project mapping and the database before retrying. Do not change identities
 to bypass a denial.
 
-By default the agent uses Codex tools with your normal approval settings.
-To authorize automatic startup reads, set `automatic_sessions` to `true`
-and explicitly approve the following narrow list in the same user-level
-`config.toml`. In write mode this also authorizes session bookkeeping.
-Omit the last two entries in read mode. Review the effect on all Codex
-sessions using this server before changing tool approvals.
-
-```toml
-[mcp_servers.my-zeta4g.tools.memory_projects]
-approval_mode = "approve"
-[mcp_servers.my-zeta4g.tools.memory_context]
-approval_mode = "approve"
-[mcp_servers.my-zeta4g.tools.memory_get]
-approval_mode = "approve"
-[mcp_servers.my-zeta4g.tools.memory_session_start]
-approval_mode = "approve"
-[mcp_servers.my-zeta4g.tools.memory_session_end]
-approval_mode = "approve"
-```
-
-In automatic mode the hook uses this approved subset directly through the
-configured stdio bridge or HTTPS endpoint. It never sends a memory body.
-Keep `memory_save` and `memory_update` subject to user review. If the host filters the token
-from hook environments, use manual mode. Keep server-side permissions narrow
-even when the hooks are enabled.
+Use the usual Codex tool approvals for recall and reviewed manual writes.
+Do not grant startup access to memory tools for work delivery. On a registered
+personal checkout, the sender needs its own verified CLI account and project
+access. Check `work_delivery` in `doctor --json` for unavailable prerequisites.

@@ -275,7 +275,7 @@ class RecoveryTests(unittest.TestCase):
         path.write_text("second")
         lab.event("PostToolUse", tool_name="Bash", tool_input={"command": "generate"},
                   tool_response="updated")
-        self.assertEqual(lab.event("Stop", stop_hook_active=False).get("decision"), "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
         self.assertNotEqual(lab.state()["outcome"], "complete")
         lab.finish(memory="unchanged", why="No new decision")
         self.assertEqual(lab.event("Stop", stop_hook_active=True), {})
@@ -289,7 +289,7 @@ class RecoveryTests(unittest.TestCase):
             subprocess.run(["git", "add", path.name], cwd=lab.repo, env=lab.env, check=True)
             if value == "first":
                 lab.finish(memory="unchanged", why="No new decision")
-        self.assertEqual(lab.event("Stop", stop_hook_active=False).get("decision"), "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
 
     def test_compaction_preserves_priorities_within_declared_limit(self):
         lab = self.lab

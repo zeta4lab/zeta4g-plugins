@@ -43,17 +43,23 @@ refresh licenses or change identities during diagnosis.
    Mark any checks that did not run. Never treat static configuration as a
    successful MCP call.
 
-Report personal_autosave as the local checkout preference. The paired
-memory_projects response supplies the account decision and project access.
-An unset preference permits work records. A local queue entry does not
-confirm a remote write. Never start or end sessions for this check.
+Report `personal_autosave` as the local preference. A paired
+`memory_projects` result confirms the account policy for that turn.
+An unset preference permits records. Never open or close work sessions.
+
+Read `work_delivery.waiting` and `work_delivery.totals` as per-client
+counts for this home. Give the reason and count without printing queued
+data. `open` and `session_end` can be normal. For `identity` check the
+original account and binding. For `masking` check project secret access.
+`sent` includes supplements. It cannot verify a particular memory.
+Keep working locally on failure. Never redirect, inspect or edit the queue.
 
 For `configuration=workspace` and `registration=check-at-runtime`, report
 a local candidate only. `workspace_policy=check-at-runtime` means the
-account folder list must be checked on a development prompt. A value of
+account folder list must be checked on a request. A value of
 `device` means a configured local folder profile takes priority.
 The offline doctor does not contact GitHub or
-check account registration. Discovery runs on a development prompt.
+check account registration. Discovery runs on a request.
 Do not start discovery or use memory during this check.
 When present, report `global_path_gate` separately. `absent` is normal for
 a plugin-only installation. `device-only` supports earlier local folder
@@ -66,5 +72,6 @@ device aliases. A matching registration does not verify another app's login.
 
 For missing session or title hooks, use `doctor --hooks --json` on Linux to
 check the running local App Server's trust decisions. Review modified or
-untrusted hooks with the user in `/hooks`. Reopen the checkout and verify
-startup separately. Never change trust as part of diagnosis.
+untrusted hooks with the user in `/hooks`. Check all ten commands,
+including the separate Bash guard. The user renews trust on each device.
+Reopen the checkout and verify startup separately. Never change trust as part of diagnosis.

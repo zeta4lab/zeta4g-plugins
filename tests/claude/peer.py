@@ -13,8 +13,7 @@ def response(request, record, personal=None):
         common = ("project", "agent", "device", "request_id")
         for name, keys in {
                 "memory_session_start": common,
-                "memory_save": common + ("session_id", "scope", "type", "title", "content",
-                                         "autosave_revision", "start_request_id"),
+                "memory_save": common + ("session_id", "start_key", "scope", "type", "title", "content"),
                 "memory_get": ("project", "id")}.items():
             schemas[name] = {key: {"type": "string"} for key in keys}
         if getattr(personal, "registered", False):

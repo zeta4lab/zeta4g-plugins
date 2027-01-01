@@ -29,7 +29,7 @@ class Package(unittest.TestCase):
                  "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
                  "skills/setup/global-pantry.md", "README.md"}
         files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
-        files.update(f"hooks/{name}.py" for name in ("account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "checkpoint", "connection", "delegation",
+        files.update(f"hooks/{name}.py" for name in ("artifacts", "away", "closures", "denial", "exclusions", "work", "report", "capture", "transcript", "sender", "wire", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "checkpoint", "connection", "delegation",
                                                      "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
@@ -42,11 +42,6 @@ class Package(unittest.TestCase):
                         names = 'CLIENTS = {"codex": "policy.json", "claude": "claude-policy.json", "agy": "agy-policy.json"}'
                         self.assertEqual(text.splitlines().count(names), 1)
                         text = text.replace(names, "", 1)
-                    if path == PACKAGE / "hooks/account.py":
-                        # A server receipt can name either writer. The package must still be standalone.
-                        protocol = 'WRITERS = ("codex", "claude")'
-                        self.assertEqual(text.splitlines().count(protocol), 1)
-                        text = text.replace(protocol, "", 1)
                     self.assertNotRegex(text, r"(?i)\bcodex\b|CODEX_|\.agents/|\$\{PLUGIN_ROOT}")
         self.assertEqual(actual, files)
         for name in ("LICENSE", "LICENSE-APACHE"):

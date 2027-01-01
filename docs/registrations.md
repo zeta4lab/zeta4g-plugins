@@ -21,8 +21,9 @@ editing the policy, check for intervening changes and restore the matching
 backup with owner-only permissions. Reopen the checkout and run `doctor`.
 Removing a registration does not revoke server access, remove approval files
 or delete a checkout. For local-only use, choose `edit --memory-scope local`.
-This selects read mode. Review automatic saving before choosing personal write
-access. A changed binding may require new approval.
+This selects read mode. Review [work records](personal-autosave.md)
+before choosing personal write access. `doctor --json` reports local
+`work_delivery` counts. A registration change cannot redirect queued work.
 
 ## Pick up work in another client
 
@@ -86,9 +87,9 @@ requires a matching server mode for any remote call.
 ## Codex starts without a checkpoint
 
 On Linux, `doctor --hooks --json` checks the running local App Server for the
-nine hooks from this installation. It never changes trust. A saved configuration
+ten hook commands across nine events, including the separate Bash guard. It never changes trust. A saved configuration
 can still refer to an older package. If a hook is modified or untrusted, review
-the installed version and its commands in `/hooks`, then reopen the checkout.
+the installed commands in `/hooks`, renew trust on this device and reopen the checkout.
 If the daemon is unavailable, use `/hooks` directly. Confirm a new session
 actually receives the Pantry startup context. Trust alone cannot establish that
 a hook ran or that memory is reachable.

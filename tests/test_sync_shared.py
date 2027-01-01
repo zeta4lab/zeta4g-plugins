@@ -28,7 +28,7 @@ class SharedCopies(unittest.TestCase):
         package = self.root / sync_shared.PACKAGES["agy"]
         missing = package / "skills/zeta4g-handoff/contract.py"
         missing.unlink()
-        changed = package / "hooks/prompts.py"
+        changed = package / "hooks/exclusions.py"
         changed.write_text("drift")
         adapter = package / "hooks/lifecycle.py"
         adapter.write_text("native")
@@ -43,9 +43,9 @@ class SharedCopies(unittest.TestCase):
         self.assertEqual(adapter.read_text(), "native")
 
     def test_preflight_refuses_links_before_writing(self):
-        first = self.root / sync_shared.PACKAGES["claude"] / "hooks/prompts.py"
+        first = self.root / sync_shared.PACKAGES["claude"] / "hooks/exclusions.py"
         first.write_text("changed")
-        link = self.root / sync_shared.PACKAGES["agy"] / "hooks/prompts.py"
+        link = self.root / sync_shared.PACKAGES["agy"] / "hooks/exclusions.py"
         link.unlink()
         link.symlink_to(first)
         with self.assertRaises(ValueError):

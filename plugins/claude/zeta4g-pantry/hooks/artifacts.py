@@ -166,7 +166,7 @@ def link_receipt(mem, args):
 
 def history_allowed(ctx, d, args):
     return (ctx.memory_scope == "personal" and not d.get("pending_save")
-            and "autosave_request_id" not in args and revision.original(d["memory"], args["id"]))
+            and revision.original(d["memory"], args["id"]))
 
 
 def valid_history(args, obj):

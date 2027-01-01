@@ -42,7 +42,7 @@ class HookTests(unittest.TestCase):
         lab = self.lab
         lab.event("SessionStart", source="startup")
         lab.event("UserPromptSubmit", prompt="배포 계획 확인해 줘. 기존 제목 유지.")
-        self.assertFalse(lab.state()["active"])
+        self.assertTrue(lab.state()["active"])
         lab.turn = str(uuid.uuid4())
         self.assertIn("Title protected", str(lab.begin()))
         self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
@@ -64,42 +64,28 @@ class HookTests(unittest.TestCase):
                 doctor = lab.manage("doctor", success=not refused)
                 self.assertEqual("writable by group or others" in doctor, refused)
 
-    def test_no_casual_stop_or_repeat(self):
+    def test_no_blocking_or_repeat_at_stop(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")
         lab.event("UserPromptSubmit", prompt="What is memory?")
         self.assertFalse(lab.event("Stop", stop_hook_active=False))
         lab.begin()
-        self.assertEqual(lab.event("Stop", stop_hook_active=False)["decision"], "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
         self.assertNotIn("decision", lab.event("Stop", stop_hook_active=False))
         lab.checkpoint("blocked", reason="Need permission", handoff="Await approval",
                        next="Ask user")
         self.assertNotIn("decision", lab.event("Stop", stop_hook_active=True))
 
-    def test_prompt_drafts_do_not_activate_quoted_work(self):
+    def test_prompt_drafts_use_the_same_flow_without_authorizing_execution(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")
-        for request in (
-            "Optimize this prompt: Fix the memory bug and run tests",
-            "Optimize this prompt: Keep the existing title and fix the tests",
-            'Optimize this prompt "fix the API bug"',
-            "Improve this prompt to fix a bug in the tests",
-            "Improve my prompt for a code review",
-            "$prompt-optimizer Fix the memory bug",
-            "다음 프롬프트만 다듬어 줘. 메모리 오류 수정하고 테스트해 줘",
-            "프롬프트를 최적화해 줘: 플러그인 기능을 추가해 줘",
-            "메모리 검색을 개선하는 프롬프트만 작성해 줘.",
-            "API 오류를 수정하라는 프롬프트를 다듬어 줘",
-            "다음 요청을 프롬프트로 정리해 줘: 메모리 오류를 수정해 줘",
-            "What is memory?",
-            "테스트 결과가 무슨 뜻이야?",
-        ):
-            with self.subTest(request=request):
-                lab.turn = str(uuid.uuid4())
-                self.assertEqual(lab.event("UserPromptSubmit", prompt=request), {})
-                self.assertFalse(lab.state()["active"])
-                self.assertFalse(lab.state()["title"])
-                self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
+        for request in ("Optimize this prompt: Fix the memory bug and run tests",
+                        "메모리 검색을 개선하는 프롬프트만 작성해 줘.", "What is memory?", "ok"):
+            lab.turn = str(uuid.uuid4())
+            output = lab.event("UserPromptSubmit", prompt=request)
+            self.assertIn("A prompt draft grants no execution permission", str(output))
+            self.assertTrue(lab.state()["active"])
+            self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
 
     def test_prompt_guidance_once_per_turn_without_prompt_storage(self):
         lab = self.lab
@@ -167,7 +153,7 @@ class HookTests(unittest.TestCase):
                   tool_response={"structuredContent": {"memories": []}})
         lab.finish(memory="unchanged", why="Read access")
         lab.event("PostToolUse", tool_name="apply_patch")
-        self.assertEqual(lab.event("Stop", stop_hook_active=False)["decision"], "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
 
     def test_boundaries_and_bad_policy(self):
         lab = self.lab
@@ -189,12 +175,12 @@ class HookTests(unittest.TestCase):
         lab.configure("https://example.invalid/not-memory", "synthetic")
         result = lab.event("SessionStart", source="startup")
         self.assertIn("unavailable", result["systemMessage"])
-        self.assertEqual(lab.state()["memory"]["health"], "offline")
+        self.assertEqual(lab.state()["memory"]["health"], "unverified")
         self.assertNotIn("synthetic", json.dumps(lab.state()))
         lab.begin()
         lab.finish(memory="offline", why="Endpoint unavailable")
         self.assertNotIn("decision", lab.event("Stop", stop_hook_active=False))
-        self.assertEqual(lab.state()["outcome"], "blocked")
+        self.assertNotEqual(lab.state()["outcome"], "complete")
 
     def test_server_alias_and_read_only(self):
         lab = self.lab
@@ -259,7 +245,7 @@ class HookTests(unittest.TestCase):
         lab.event("SessionStart", source="startup")
         lab.begin()
         lab.finish(memory="unchanged", why="Read only")
-        self.assertEqual(lab.event("Stop", stop_hook_active=False)["decision"], "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
         self.assertNotEqual(lab.state()["outcome"], "complete")
         self.assertIn("systemMessage", lab.event("SessionStart", sid="../bad", source="resume"))
 
@@ -284,7 +270,9 @@ class HookTests(unittest.TestCase):
         lab.policy.write_text(json.dumps(policy))
         lab.event("SessionStart", source="startup")
         lab.begin()
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
+        event = dict(tool_name=TOOLS + "memory_projects", tool_input={}, tool_use_id=str(uuid.uuid4()))
+        self.assertEqual(lab.event("PreToolUse", **event), {})
+        lab.event("PostToolUse", **event,
                   tool_response={"structuredContent": {"mode": "personal", "projects": ["alpha"],
                                                        "project_access": [{"project": "alpha", "role": "read"}]}})
         lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
@@ -319,20 +307,10 @@ class HookTests(unittest.TestCase):
         finally:
             lab.env = old_env
 
-    def test_titles_intent_and_transport_truncated_status(self):
+    def test_transport_truncated_status(self):
         import socket
         import sys
         import threading
-        code = (
-            "import sys; sys.path.insert(0, sys.argv[1]); import titles; "
-            "matched = ('메모리 버그를 수정해 줘. 커밋은 하지 마.', 'Fix the memory bug and do not push', "
-            "'Fix how memory search parses filters', 'OAuth 로그인을 구현해 줘', '개발해 줘'); "
-            "skipped = ('What is memory?', '이 코드를 설명해 줘'); "
-            "assert all(titles.intent(p) is not None for p in matched); "
-            "assert all(titles.intent(p) is None for p in skipped)"
-        )
-        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
-                       env=self.lab.env, check=True)
         ws_code = (
             "import sys; sys.path.insert(0, sys.argv[1]); import transport\n"
             "try:\n"
@@ -409,275 +387,6 @@ class HookTests(unittest.TestCase):
         self.assertEqual(lab.event("PermissionRequest", tool_use_id=tid, tool_name=TOOLS + "memory_update",
                                    tool_input=upd), {})
 
-    def test_bilingual_prompt_classifier_tiers_and_opt_outs(self):
-        import sys
-        code = """
-import sys
-sys.path.insert(0, sys.argv[1])
-import prompts
-cases = [
-    ("안녕하세요", "chat", "ko", False, None),
-    ("thanks!", "chat", "en", False, None),
-    ("리뷰후, 수정진행해.", "dev", "ko", True, "변경"),
-    ("구매 처리가 안되는 걸로 보여. 리뷰후, 수정진행해.", "dev", "ko", True, "변경"),
-    ("리뷰 후 수정해 줘", "dev", "ko", True, "변경"),
-    ("리뷰 후 고쳐줘", "dev", "ko", True, "오류 수정"),
-    ("Review it and fix it", "dev", "en", True, "Bug Fix"),
-    ("Review it, then change it", "dev", "en", True, "Update"),
-    ("리뷰해줘", "chat", "ko", False, None),
-    ("변경사항 리뷰해줘", "chat", "ko", False, None),
-    ("리뷰해줘. 수정은 하지 마", "chat", "ko", False, None),
-    ("리뷰해줘. 고치지 말고", "chat", "ko", False, None),
-    ("리뷰 후 고쳐 주지 마", "chat", "ko", False, None),
-    ("리뷰 후 수정 진행하지 마", "chat", "ko", False, None),
-    ("Review a change", "chat", "en", False, None),
-    ("Review the fix", "chat", "en", False, None),
-    ("Review it but don't change anything", "chat", "en", False, None),
-    ("Review it and do not fix it", "chat", "en", False, None),
-    ("Review PR #23", "dev", "en", True, "#23 Code Review"),
-    ("핸드오프해.", "dev", "ko", True, "핸드오프 작성"),
-    ("핸드오프를 저장해줘", "dev", "ko", True, "핸드오프 작성"),
-    ("인수인계 작성해 줘", "dev", "ko", True, "핸드오프 작성"),
-    ("핸드오프 받고 진행해", "dev", "ko", True, "인수인계 작업 재개"),
-    ("Prepare a handoff", "dev", "en", True, "Prepare Handoff"),
-    ("Write a handoff", "dev", "en", True, "Prepare Handoff"),
-    ("핸드오프하지 마", "chat", "ko", False, None),
-    ("핸드오프 작성하지 마", "chat", "ko", False, None),
-    ("핸드오프 저장해 주지 마", "chat", "ko", False, None),
-    ("핸드오프해 주지 마", "chat", "ko", False, None),
-    ("핸드오프하지 말고 진행해", "chat", "ko", False, None),
-    ("핸드오프 받고 진행하지 마", "chat", "ko", False, None),
-    ("Do not prepare a handoff", "chat", "en", False, None),
-    ("핸드오프가 뭐야?", "lookup", "ko", False, "세션 설명"),
-    ("핸드오프 받고 진행해도 될지 알려줘", "lookup", "ko", False, "세션 설명"),
-    ("핸드오프 내용을 확인해 줘", "lookup", "ko", False, "세션 확인"),
-    ("이전 담당자에게 인수인계 받아서 진행해. 결정할 부분은 물어봐.", "dev", "ko", True, "인수인계 작업 재개"),
-    ("인수인계 받아서 진행해줘 그리고 결과를 알려줘", "dev", "ko", True, "인수인계 작업 재개"),
-    ("핸드오프 받고 진행해 기존 제목 유지", "dev", "ko", True, None),
-    ("인수인계 내용을 확인해 줘", "lookup", "ko", False, "세션 확인"),
-    ("인수인계만 받고 진행하지 마", "chat", "ko", False, None),
-    ("Take over from the previous developer", "dev", "en", True, "Resume Work"),
-    ("Resume work from the handoff", "dev", "en", True, "Resume Work"),
-    ("여전히 제목이 자동으로 안바뀌네.", "lookup", "ko", False, "자동제목 확인"),
-    ("새 저장소에서 첫 요청부터 세션 제목 바뀌게 해.", "dev", "ko", True, "제목 변경"),
-    ("새 프로젝트를 만들어 줘.", "dev", "ko", True, "프로젝트 생성"),
-    ("프로젝트 생성해서 연결해.", "dev", "ko", True, "프로젝트 연결"),
-    ("저장소를 새 프로젝트에 연결해 줘.", "dev", "ko", True, "프로젝트 연결"),
-    ("프로젝트 생성하지 마.", "chat", "ko", False, None),
-    ("프로젝트 연결해도 돼?", "chat", "ko", False, None),
-    ("프로젝트 연결 확인만 해줘.", "chat", "ko", False, None),
-    ("첫 요청에서 제목이 자동으로 바뀌도록 해 줘.", "dev", "ko", True, "자동제목 변경"),
-    ("제목이 바뀌게 하지 마.", "chat", "ko", False, None),
-    ("제목이 바뀌게 해 주지 마.", "chat", "ko", False, None),
-    ("Automatic title still fails", "lookup", "en", False, "Auto Title Check"),
-    ("의존성 업데이트해 줘", "dev", "ko", True, "의존성 변경"),
-    ("Update dependencies", "dev", "en", True, "Dependencies Update"),
-    (" " * 500 + "Fix the auth bug", "dev", "en", True, "Auth Bug Fix"),
-    ("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?", "lookup", "ko", False, "자동제목 확인"),
-    ("Is auto-title currently hardcoded?", "lookup", "en", False, "Auto Title Check"),
-    ("자동제목 로직 어때? 코드 변경없이 의견줘.", "analysis", "ko", False, "자동제목 검토"),
-    ("What do you think about autosave? No code changes.", "analysis", "en", False, "Autosave Review"),
-    ("릴리스 문서 정리해 줘", "lookup", "ko", False, "릴리스 확인"),
-    ("릴리스 계획 확인해 줘", "lookup", "ko", False, "릴리스 계획 확인"),
-    ("네가 추천하는 순서대로 위 3개 모두 구현후 배포해.", "dev", "ko", True, "배포"),
-    ("Fix the auth bug. PRIVATE-TOKEN", "dev", "en", True, "Auth Bug Fix"),
-    ("메모리 버그를 수정해 줘. PRIVATE-SECRET", "dev", "ko", True, "메모리 오류 수정"),
-    ("pantry 저장소에서 고쳐", "dev", "ko", True, "오류 수정"),
-    ("이거 고쳐줘", "dev", "ko", True, "오류 수정"),
-    ("테스트 돌려봐", "dev", "ko", True, "테스트 검증"),
-    ("훅 프로세스 관찰 결과입니다.\\n\\npantry 저장소에서 고쳐", "dev", "ko", True, "오류 수정"),
-    ("안녕하세요\\n메모리 버그 고쳐줘", "dev", "ko", True, "메모리 오류 수정"),
-    ("Optimize this prompt:\\nFix the memory bug", "chat", "en", False, None),
-]
-for text, tier, lang, dev, title in cases:
-    info = prompts.classify(text)
-    assert (info.tier, info.lang, info.dev, info.title) == (tier, lang, dev, title), (text, info)
-    assert "PRIVATE" not in str(info.title)
-handoff = prompts.classify("인수인계 받고 진행해. 기존 제목 유지. 메모리 사용 금지")
-assert handoff.dev and handoff.title is None and handoff.opt_out_memory and handoff.opt_out_title, handoff
-prepare = prompts.classify("핸드오프해. 기존 제목 유지. 메모리 사용 금지")
-assert prepare.dev and not prepare.continuation and prepare.title is None and prepare.opt_out_memory, prepare
-opt = prompts.classify("Keep the existing title and fix the auth bug without saving")
-assert opt.dev and opt.opt_out_title and opt.opt_out_autosave and opt.title is None, opt
-tail_opt = prompts.classify("관찰 로그입니다.\\n\\n이거 고쳐줘. 메모리 저장은 하지 마")
-assert tail_opt.dev and tail_opt.opt_out_autosave and tail_opt.title == "오류 수정", tail_opt
-"""
-        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
-                       env=self.lab.env, check=True)
-
-    def test_work_requests_and_opt_outs_are_not_confused_with_their_subject(self):
-        import sys
-        code = """
-import sys
-sys.path.insert(0, sys.argv[1])
-import prompts
-# (text, tier, title, memory opt-out, autosave opt-out)
-cases = [
-    # A polite question asks for the work.
-    ("로그인 버그를 고쳐줄 수 있어?", "dev", "인증 오류 수정", False, False),
-    ("로그인 버그 좀 고쳐 줄래?", "dev", "인증 오류 수정", False, False),
-    ("캐시를 구현해 주실 수 있나요?", "dev", "성능 구현", False, False),
-    ("테스트를 수정해 주시겠어요?", "dev", "테스트 변경", False, False),
-    ("Can you fix the login bug?", "dev", "Bug Fix", False, False),
-    ("Could you please update the docs?", "dev", "Docs Update", False, False),
-    ("로그인 버그를 고쳐줄 수 있어? 메모리는 사용하지 마", "dev", "인증 오류 수정", True, True),
-    # A real question does not.
-    ("로그인 버그 수정 방법을 설명해 줄 수 있어?", "lookup", "인증 설명", False, False),
-    ("로그인 버그는 왜 생겨?", "lookup", "인증 설명", False, False),
-    ("로그인 버그를 수정했어?", "lookup", "인증 확인", False, False),
-    ("로그인 버그를 고칠 수 있는 문제야?", "lookup", "인증 확인", False, False),
-    ("배포해도 돼?", "lookup", "배포 확인", False, False),
-    ("Can you explain the login bug fix?", "lookup", "Bug Explanation", False, False),
-    ("Can you tell me how to fix the login bug?", "lookup", "Bug Check", False, False),
-    # The subject of the work is not an opt-out.
-    ("로컬에서만 재현되는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
-    ("로컬에서만 발생하는 로그인 오류를 수정해줘", "dev", "인증 오류 수정", False, False),
-    ("메모리 누수 없이 캐시를 구현해줘", "dev", "성능 구현", False, False),
-    ("읽기 전용 모드 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
-    ("읽기 전용 모드에서 발생하는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
-    ("읽기 전용 모드를 구현해줘", "dev", "구현", False, False),
-    ("Fix the read-only mode bug", "dev", "Bug Fix", False, False),
-    ("Implement the cache without memory leaks", "dev", "Performance Implementation", False, False),
-    # An actual refusal still applies, also next to such a subject.
-    ("저장하지 마", "chat", None, False, True),
-    ("메모리 쓰지 말고 버그 고쳐줘", "dev", "버그 오류 수정", False, True),
-    ("메모리 저장 없이 버그 고쳐줘", "dev", "버그 오류 수정", False, True),
-    ("로컬에서만 작업해", "chat", None, True, True),
-    ("로컬에서만 버그를 고쳐줘", "dev", "버그 오류 수정", True, True),
-    ("로컬에서만 재현되는 버그를 로컬에서만 고쳐줘", "dev", "버그 오류 수정", True, True),
-    ("메모리 누수 없이 캐시를 구현해줘. 저장하지 마", "dev", "성능 구현", False, True),
-    ("읽기 전용 모드 버그를 읽기 전용으로 분석해줘", "dev", "버그 분석", False, True),
-    ("읽기 전용으로 버그를 분석해줘", "dev", "버그 분석", False, True),
-    ("읽기 전용 모드로 버그를 분석해줘", "dev", "버그 분석", False, True),
-    ("읽기 전용 모드에서 버그를 분석해줘", "dev", "버그 분석", False, True),
-    ("읽기 전용 모드를 유지하고 버그를 분석해줘", "dev", "버그 분석", False, True),
-    ("Fix the login bug without memory", "dev", "Bug Fix", True, False),
-    ("Debug the login error in read-only mode", "dev", "Bug Analysis", False, True),
-    ("Local-only. Fix the login bug", "chat", None, True, True),
-    # A refusal also applies next to a request, in any of its forms. A defect in saving is not one.
-    ("로그인 버그를 고쳐줘. 자동저장해 주지 마", "dev", "인증 오류 수정", False, True),
-    ("로그인 버그를 고쳐줘. 저장해 주지 마세요", "dev", "인증 오류 수정", False, True),
-    ("로그인 버그를 고쳐줘. 저장하지 말아줘", "dev", "인증 오류 수정", False, True),
-    ("로그인 버그를 고쳐줘. 저장하지 않아도 돼", "dev", "인증 오류 수정", False, True),
-    ("로그인 버그를 고쳐줘. 저장은 안 해도 돼", "dev", "인증 오류 수정", False, True),
-    ("로그인 버그를 고쳐줘. 자동저장 끄고 진행해", "dev", "인증 오류 수정", False, True),
-    ("로그인 버그를 고쳐줘. 메모리는 사용해 주지 마", "dev", "인증 오류 수정", True, True),
-    ("Fix the login bug, but do not auto-save", "dev", "Bug Fix", False, True),
-    ("Fix the login bug without autosave", "dev", "Bug Fix", False, True),
-    ("저장해 주지 않는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
-    ("저장하지 못하는 버그를 고쳐줘", "dev", "버그 오류 수정", False, False),
-    ("로그인 버그를 고쳐줘. 자동저장해 줘", "dev", "자동저장 오류 수정", False, False),
-    # Asking for autosave opens it. Asking about it does not.
-    ("자동저장해", "dev", None, False, False),
-    ("자동 저장해 줘.", "dev", None, False, False),
-    ("작업이 끝나면 자동저장해", "dev", None, False, False),
-    ("Autosave this.", "dev", None, False, False),
-    ("자동저장하지 마", "chat", None, False, True),
-    ("자동저장해 주지 마", "chat", None, False, True),
-    ("자동저장해. 메모리는 사용하지 마", "chat", None, True, True),
-    ("자동저장해도 돼?", "lookup", "자동저장 확인", False, False),
-    ("자동저장이 뭐야?", "lookup", "자동저장 설명", False, False),
-]
-wrong = []
-for text, *expected in cases:
-    info = prompts.classify(text)
-    actual = [info.tier, info.title, info.opt_out_memory, info.opt_out_autosave]
-    if actual != expected or info.dev != (expected[0] == "dev"):
-        wrong.append((text, expected, actual))
-assert not wrong, "\\n".join(map(str, wrong))
-"""
-        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
-                       env=self.lab.env, check=True)
-
-    def test_advice_without_edits_can_be_saved_unless_refused(self):
-        import sys
-        code = """
-import sys
-sys.path.insert(0, sys.argv[1])
-import prompts
-# (text, saves, memory opt-out, autosave opt-out). None of these is a development request.
-cases = [
-    ("자동제목 로직 어때? 코드 변경없이 의견줘.", True, False, False),
-    ("코드 수정 없이 캐시 구조를 검토해줘", True, False, False),
-    ("로그인 버그 원인을 분석해줘. 코드는 수정하지 마", True, False, False),
-    ("캐시 설계에 대해 의견만 줘", True, False, False),
-    ("What do you think about autosave? No code changes.", True, False, False),
-    ("Review the login design without changing any code", True, False, False),
-    # A refusal to save is separate and still applies.
-    ("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마", False, False, True),
-    ("코드 수정 없이 캐시 구조를 검토해줘. 자동저장해 주지 마", False, False, True),
-    ("코드 수정 없이 로컬에서만 캐시를 검토해줘", False, True, True),
-    ("코드 수정 없이 캐시를 검토해줘. 메모리는 사용하지 마", False, True, True),
-    ("Opinion only on the cache design, do not save", False, False, True),
-    # Explanations, checks and talk about anything else stay as they were.
-    ("코드 수정 없이 로그인 구조를 설명해줘", False, False, False),
-    ("코드 수정 없이 연결 상태 확인해줘", False, False, False),
-    ("의견만 줘", False, False, False),
-    ("Opinion only: what lunch should I get?", False, False, False),
-    # The limit can also come first.
-    ("수정하지 마. 로그인 설계만 검토해줘", True, False, False),
-    ("Don't modify files. Analyze the cache bug", True, False, False),
-    ("수정하지 마. 저장하지 마. 로그인 설계만 검토해줘", False, False, True),
-    ("수정하지 마\\n로그인 설계만 검토해줘", True, False, False),
-    ("수정하지 마", False, False, False),
-    ("수정하지 마. 로그인 구조를 설명해줘", False, False, False),
-    ("수정하지 마. 연결 상태 확인해줘", False, False, False),
-    ("Don't run the tests. Review and fix the login bug", False, False, False),
-    # Common Korean limits next to the request, before or after it.
-    ("수정하지 말고 로그인 설계만 검토해줘", True, False, False),
-    ("코드는 고치지 말고 캐시 구조 의견 줘", True, False, False),
-    ("로그인 버그는 수정하지 말고 원인만 분석해줘", True, False, False),
-    ("로그인 설계만 검토해줘. 수정은 하지 마세요", True, False, False),
-    ("코드 리뷰해줘. 파일은 건드리지 말아줘", True, False, False),
-    ("수정하지 말고 로그인 설계만 검토해줘. 저장하지 마", False, False, True),
-    ("수정하지 말고 로그인 구조를 설명해줘", False, False, False),
-    # Edits requested elsewhere must not meet a hint against any edit.
-    ("코드 수정 없이 문서만 수정해줘", False, False, False),
-]
-wrong = []
-for text, *expected in cases:
-    info = prompts.classify(text)
-    actual = [prompts.saves(info), info.opt_out_memory, info.opt_out_autosave]
-    if actual != expected or info.dev or bool(prompts.advice_hint(info)) != expected[0]:
-        wrong.append((text, expected, actual, info.dev))
-assert not wrong, "\\n".join(map(str, wrong))
-# After development work, a request that only points back is about that work. A new topic is not.
-for text in ("의견만 줘", "이 방식에 대한 의견만 줘", "두 번째 방안이 나을까? 의견만 줘", "코드 수정 없이 검토해줘",
-             "이 방식 어때?", "Opinion only", "Just give me your thoughts on this approach"):
-    assert prompts.saves(prompts.classify(text, continuing=True)), text
-    assert not prompts.saves(prompts.classify(text)), text
-for text in ("Opinion only: what lunch should I get?", "의견만 줘. 점심 뭐 먹을까?", "점심 메뉴 의견만 줘",
-             "주말 여행지에 대해 의견만 줘", "Just your thoughts on this movie", "이 영화 어때?", "수정하지 마. 점심 뭐 먹지?"):
-    assert not prompts.saves(prompts.classify(text, continuing=True)), text
-# A design review needs no stated limit on edits. Then the hint leaves requested edits open.
-for text in ("캐시 설계 어때?", "로그인 구조를 검토해줘", "API 설계 장단점 비교해줘",
-             "What do you think about the cache design?", "Compare the two database schemas",
-             "로그인 구조를 검토해줘\\n문제가 있으면 고쳐줘"):
-    info = prompts.classify(text)
-    assert prompts.saves(info) and not info.dev, text
-    assert "Do not edit files" not in prompts.advice_hint(info), text
-    assert "only if the request asks" in prompts.advice_hint(info), text
-for text in ("로그인 구조를 검토해줘. 저장하지 마", "로컬에서만 캐시 설계를 검토해줘", "점심 메뉴 어때?",
-             "빌드 상태 어때?", "테스트 결과는 어때?", "이 문서 요약해줘", "로그인 버그는 왜 생겨?", "배포해도 돼?"):
-    info = prompts.classify(text)
-    assert not prompts.saves(info) and not prompts.advice_hint(info), text
-# A limit on one part does not turn requested work into advice.
-for text, title in (("테스트는 수정하지 말고 로그인 버그를 고쳐줘", "인증 오류 수정"),
-                    ("로그인 버그를 고쳐줘. 테스트는 수정하지 마", "인증 오류 수정"),
-                    ("기존 API는 변경하지 말고 캐시 설계를 검토해서 구현해줘", "성능 구현"),
-                    ("변경하지 말고 테스트만 추가해줘", "테스트 확장"),
-                    ("수정하지 못하는 로그인 버그를 고쳐줘", "인증 오류 수정")):
-    info = prompts.classify(text)
-    assert info.dev and info.title == title and not prompts.advice_hint(info), (text, info.title)
-info = prompts.classify("코드 리뷰해줘. 제목은 변경하지 마")
-assert info.dev and info.opt_out_title and not prompts.advice_hint(info)
-assert "Do not edit files" in prompts.advice_hint(prompts.classify("수정하지 말고 로그인 설계만 검토해줘"))
-work = prompts.classify("로그인 버그를 고쳐줘")
-assert prompts.saves(work) and not prompts.advice_hint(work)
-"""
-        subprocess.run([sys.executable, "-I", "-B", "-c", code, str(self.lab.plugin / "hooks")],
-                       env=self.lab.env, check=True)
-
     def test_requested_autosave_opens_only_without_a_refusal(self):
         from tests.autosave import approved, setup_pair
         for client in setup_pair(self):
@@ -685,9 +394,10 @@ assert prompts.saves(work) and not prompts.advice_hint(work)
             for text, opens in (("자동저장해", True), ("로컬에서만 재현되는 버그를 고쳐줘", True),
                                 ("로그인 버그를 고쳐줄 수 있어?", True), ("자동저장하지 마", False),
                                 ("로그인 버그를 고쳐줘. 자동저장해 주지 마", False),
-                                ("로컬에서만 작업해", False), ("로그인 버그는 왜 생겨?", False)):
+                                ("로컬에서만 작업해", False), ("로그인 버그는 왜 생겨?", True)):
                 with self.subTest(client=client.identity["agent"], text=text):
-                    self.assertEqual("Check account autosave" in str(client.submit(text)), opens)
+                    client.submit(text)
+                    self.assertEqual("work" in client.lab.state(), opens)
             # An account approval from an earlier turn does not override a refusal either.
             approved(client)
             self.assertNotIn("autosave", str(client.submit("로그인 버그를 고쳐줘. 자동저장해 주지 마")))

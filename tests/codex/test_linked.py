@@ -8,6 +8,7 @@ import uuid
 from tests.autosave import URL, approved, setup_pair
 from tests.claude.lab import write_json
 from tests.repositories import HOOKS, git, prepare
+from tests.work import rows
 
 DATA = "3" * 64
 STATUS = "import sys, json; sys.path.insert(0, sys.argv[1]); import global_gate; print(json.dumps(global_gate.status(True)))"
@@ -42,17 +43,16 @@ class LinkedApprovals(unittest.TestCase):
         for client in self.pair:
             client.begin()
             client.access()
-        self.c.finish()
-        self.c.start()
-        self.c.save()
-        self.c.verify()
+        self.assertEqual({item["agent"] for item in rows(self.c.lab)}, {"codex", "claude"})
         self.c.configure("--disable", "--apply")
         self.assertEqual(self.states(), ("enabled", "off"))
+        self.assertEqual([item["agent"] for item in rows(self.c.lab)], ["codex"])
         enter(self.pair, main)
         self.assertEqual(self.states(), ("enabled", "enabled"))
         self.c.configure("--both", "--disable", "--apply")
         enter(self.pair, tree)
         self.assertEqual(self.states(), ("off", "off"))
+        self.assertEqual(rows(self.c.lab), [])
         self.assertNotIn("Check account autosave", str(self.x.submit()))
         # A choice made in the worktree applies there only.
         self.x.configure("--both", "--enable", "--apply")

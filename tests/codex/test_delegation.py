@@ -1,7 +1,6 @@
 """A global entry must keep working when only the active plugin is replaced."""
 from concurrent.futures import ThreadPoolExecutor
 import json
-import shutil
 import stat
 import unittest
 import uuid
@@ -84,7 +83,9 @@ class DelegationTests(unittest.TestCase):
         self.assertNotIn("plugins/cache", entry)
         self.assertIn("zeta4g-pantry:handoff", entry)
         self.assertIn("pantry-delegation: v1", entry)
-        self.assertIn("Fallback only", entry)
+        self.assertIn("every request in a registered repository", entry)
+        self.assertIn("keep work local", entry)
+        self.assertNotIn("older plugin", entry)
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.doctor()["global_skill"], "linked")
         original = self.skill.stat()
@@ -280,7 +281,7 @@ class DelegationTests(unittest.TestCase):
                 self.setup_global("--apply", success=False)
                 self.assertEqual(self.skill.read_bytes(), original)
 
-    def test_replay_cannot_reopen_finished_work_or_repeat_a_draft(self):
+    def test_replay_cannot_reopen_finished_work_but_a_new_draft_starts_work(self):
         lab = self.lab
         self.setup_global("--apply")
         lab.event("SessionStart", source="startup")
@@ -299,8 +300,10 @@ class DelegationTests(unittest.TestCase):
             self.assertFalse(lab.state()["active"])
             self.assertEqual(lab.state()["outcome"], "complete")
         lab.turn = str(uuid.uuid4())
+        draft = lab.event("UserPromptSubmit", prompt="다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘")
+        self.assertIn(CUE, str(draft))
+        self.assertTrue(lab.state()["active"])
         self.assertFalse(lab.event("UserPromptSubmit", prompt="다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘"))
-        self.assertFalse(lab.state()["active"])
 
     def test_one_cue_per_turn_across_concurrent_delivery_compact_resume_and_update(self):
         lab = self.lab

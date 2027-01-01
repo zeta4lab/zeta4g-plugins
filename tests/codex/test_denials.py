@@ -131,7 +131,7 @@ class AccountDenials(unittest.TestCase):
                 self.assertEqual(client.submit("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마"), {})
                 notice = str(client.submit("코드 수정 없이 캐시 구조를 검토해줘"))
                 self.assertIn("repository=" + KEY, notice)
-                self.assertIn("Do not edit files", notice)
+                self.assertNotIn("Do not edit files", notice)
                 self.assertNotIn("Do not edit files", str(client.submit("Fix the cache bug")))
 
     def test_unsent_lookup_can_be_retried(self):
@@ -183,14 +183,9 @@ class AccountDenials(unittest.TestCase):
                 self.expect(client, "Could not reverify the account-linked checkout", client.envelope("projects", {}))
                 git(client.lab, "remote", "set-url", "origin", "git@github.com:example/fruit.git")
 
-    def test_autosave_step(self):
-        for host in (0, 1):
-            # One client may own a record, so each needs its own profile.
-            client = prepare(self)[host]
-            with self.subTest(client=client.identity["agent"]):
-                client.work()
-                client.finish()
-                args = client.save_args() | dict(content="Another result", start_request_id="zp-" + "0" * 32,
-                                                 autosave_revision="0" * 64)
-                args.pop("session_id")
-                self.expect(client, "does not match the current autosave step", client.envelope("save", args))
+    def test_retired_summary_fields_cannot_authorize_a_write(self):
+        for client in prepare(self):
+            client.work()
+            args = dict(client.identity, type="decision", title="Title", content="Result", scope="personal",
+                        request_id="test", start_request_id="zp-" + "0" * 32, autosave_revision="0" * 64)
+            client.denied("save", args)

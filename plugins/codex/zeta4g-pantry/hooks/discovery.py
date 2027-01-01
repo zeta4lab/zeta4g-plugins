@@ -205,7 +205,16 @@ def route(ctx, ev, base):
             previous = read_json(path) if os.path.lexists(path) else {}
             recent = previous.get("recent", [])
             if turn in recent:
-                return {}
+                if previous.get("turn") != turn:
+                    return {}
+                if previous.get("phase") != "active":
+                    if exclusions.declined(ev.get("prompt")):
+                        block(path, previous)
+                    return {}
+                # Revalidate the same registration below. Only the normal prompt
+                # replay handler may withdraw or fill an already authorized turn.
+                name = "Replay"
+        if name == "UserPromptSubmit":
             row = dict(version=1, agent=AGENT, phase="blocked", turn=turn, session=sid,
                        base=str(base), recent=(recent + [turn])[-32:])
             if previous.get("protect_title"):
@@ -271,7 +280,7 @@ def route(ctx, ev, base):
                     if args.pop("repository_binding", None) != row["binding"]:
                         raise Refused("binding")
                     ev = dict(ev, tool_input=args)
-            if name in ("SessionEnd", "Interrupt"):
+            if name in ("SessionEnd", "Interrupt") and (not turn or turn == row.get("turn")):
                 block(path, row)
             if row["phase"] != "active":
                 return None
@@ -300,7 +309,7 @@ def activate(ctx, d, row, clear_turn, begin, hint):
         protect_title(ctx, row["turn"])
     ctx.count(d, "UserPromptSubmit")
     details = memory.start(ctx, d)
-    d.update(turn=row["turn"], repository_binding=row["binding"], repository=row["repository"],
+    d.update(turn=row["turn"], recent_prompts=row["recent"], repository_binding=row["binding"], repository=row["repository"],
              status="open", outcome="pending", active=True, local=False)
     report = work.attempt(work.begin, ctx, d, row.get("request"), None, row["recent"])
     owner = ("Global Pantry delegates once." if delegation.status() == "linked"

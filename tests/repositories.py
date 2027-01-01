@@ -4,8 +4,9 @@ import json
 import subprocess
 import sys
 
-from tests.autosave import Client, CONTEXT, approval, setup_pair
+from tests.autosave import Client, CONTEXT, URL, approval, setup_pair
 from tests.claude.lab import write_json
+from tests.work import CLIENTS, ENV
 
 KEY = hashlib.sha256(b"github.com:17:29").hexdigest()
 BINDING = "d" * 64
@@ -47,8 +48,8 @@ def profile(lab, device, root, *extra):
             "--gh", str(lab.home / "gh"), "--device", device, *extra)
 
 
-def prepare(case, folder="personal", *, apply=True):
-    x, c = setup_pair(case)
+def prepare(case, folder="personal", *, apply=True, url=URL):
+    x, c = setup_pair(case, url=url)
     root = clone(x.lab, folder)
     c.lab.repo = x.lab.repo
     x.lab.data = x.lab.config.parent / "plugins/data/agent-plugins" / ("3" * 64)
@@ -67,7 +68,27 @@ def prepare(case, folder="personal", *, apply=True):
     return clients
 
 
+def identify(lab, message, cwd=None):
+    """Act as the model only when prompted. The hook itself must not call gh."""
+    if "github.py" not in str(message):
+        return message
+    name = next(ENV[key] for key, cls in CLIENTS.items() if isinstance(lab, cls))
+    done = subprocess.run(["python3", "-I", "-B", str(lab.plugin / "hooks/github.py")],
+                          cwd=cwd or lab.repo, env=dict(lab.env, **{name: lab.sid}), text=True,
+                          capture_output=True, timeout=6)
+    if done.returncode:
+        return {}
+    return done.stdout
+
+
 class Registered(Client):
+    def submit(self, prompt="Fix the memory bug"):
+        return identify(self.lab, super().submit(prompt))
+
+    def post(self, ev, obj):
+        return identify(self.lab, super().post(ev, obj))
+
+
     def envelope(self, op, args):
         return super().envelope(op, dict({"repository_binding": BINDING}, **args))
 
@@ -103,17 +124,19 @@ class Registered(Client):
             self.case.assertEqual(rule["decision"]["behavior"], "allow")
         message = self.post(event, self.response())
         self.case.assertIn("repository_binding=" + BINDING, message)
-        self.case.assertIn("Check account autosave", message)
+        self.case.assertIn("memory_projects", message)
         if self.x:
             report = self.gate()
             self.case.assertEqual(report["scope"], "personal", report)
             self.case.assertEqual(report["project"], "alpha")
             self.case.assertEqual(report["registration"], "account")
-            self.case.assertEqual(report["start_request_id"], self.lab.state()["memory"]["request"])
+            self.case.assertNotIn("start_request_id", report)
+
+        return message
 
     def work(self):
-        self.resolve()
+        notice = self.resolve()
         self.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
         grant = dict(approval(self), repository_binding=BINDING)
-        self.case.assertIn("Personal autosave approved", self.call("projects", {}, grant))
+        self.case.assertEqual((notice + self.call("projects", {}, grant)).count("Local work report"), 1)
         self.call("context", CONTEXT, dict(memories=[]))

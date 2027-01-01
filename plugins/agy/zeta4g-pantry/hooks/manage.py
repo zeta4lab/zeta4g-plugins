@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import autosave
 import connection
 import guard
+import work
 import memory
 import registrations
 import recall
@@ -97,7 +98,7 @@ def configure_updates(args):
 
 def configure_autosave(args):
     check_installation()
-    ctx = None if args.disable else binding(device_policy())
+    ctx = binding(device_policy()) if args.enable else None
     autosave.configure(ctx, args)
 
 
@@ -154,9 +155,10 @@ def doctor(args):
         result = dict(configuration="workspace", registration="check-at-runtime", project=None,
                       workspace_policy="check-at-runtime", memory_scope="local", transport="oauth",
                       personal_autosave="off", live_mcp="not_checked", automatic_sessions=False,
+                      work_delivery=work.diagnostics(), secret_guard=guard.status(ROOT / "hooks.json"),
                       auto_title=True, title_mode="replace", installation="ready")
         print(json.dumps(result, sort_keys=True) if args.json else
-              "Personal workspace candidate. Verify the account rule and repository on a development request.")
+              f"Personal workspace candidate. Work delivery {result['work_delivery']}")
         return
     ctx = binding(policy)
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
@@ -168,7 +170,7 @@ def doctor(args):
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none",
                   live_mcp="not_checked", installation=installed(),
-                  secret_guard=guard.status(ROOT / "hooks.json"))
+                  work_delivery=work.diagnostics(), secret_guard=guard.status(ROOT / "hooks.json"))
     if ctx.requires_mode:
         report["required_server_mode"] = ctx.memory_scope
     if args.json:
@@ -206,10 +208,11 @@ def main():
     title_cmd.add_argument("--apply", action="store_true")
     title_cmd.set_defaults(run=configure_titles)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
-                                    help="Preview or apply personal autosave preference (default on for personal write).")
+                                    help="Review local work record settings.")
     action = automatic.add_mutually_exclusive_group(required=True)
     action.add_argument("--enable", action="store_true")
-    action.add_argument("--disable", action="store_true")
+    action.add_argument("--disable", action="store_true", help="Stop work records and clear this checkout's queue.")
+    action.add_argument("--inherit", action="store_true", help="Clear the checkout override and follow the account.")
     automatic.add_argument("--apply", action="store_true")
     automatic.set_defaults(run=configure_autosave)
     revision.arguments(commands, configure_updates)

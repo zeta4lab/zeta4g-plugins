@@ -11,6 +11,7 @@ import autosave
 import delegation
 import enrollment
 import guard
+import work
 import memory
 import registrations
 import recall
@@ -136,7 +137,7 @@ def doctor(args):
                   title_mode=ctx.title_mode if ctx.auto_title else "off",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none", live_mcp="not_checked",
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins(),
-                  secret_guard=guard.status(Path(__file__).with_name("hooks.json")))
+                  work_delivery=work.diagnostics(), secret_guard=guard.status(Path(__file__).with_name("hooks.json")))
     if ctx.requires_mode:
         report["required_server_mode"] = ctx.memory_scope
         if report["transport"] == "oauth":

@@ -21,7 +21,9 @@ Pantry는 정책을 잠그고 다시 확인한 뒤 같은 폴더에 소유자만
 
 등록을 지워도 서버 권한과 별도 승인 파일, 작업 폴더는 남습니다. 로컬에서만
 쓰려면 `edit --memory-scope local`로 읽기 모드를 선택하세요. 개인 쓰기 권한으로
-바꿀 때는 자동 저장 설정을 검토하세요. 등록 변경 후 다시 승인이 필요할 수 있습니다.
+바꿀 때는 [작업 기록 설정](personal-autosave.ko.md)을 검토하세요.
+`doctor --json`은 로컬 `work_delivery` 건수를 표시합니다. 등록을 바꿔도
+대기 중인 작업이 새 대상으로 옮겨지지 않습니다.
 
 ## 다른 앱에서 작업 이어가기
 
@@ -81,10 +83,10 @@ python3 -I -B "$HELPER" migrate --scope "$FIRST=personal" --scope "$SECOND=share
 
 ## Codex 시작 기록이 없을 때
 
-Linux에서 `doctor --hooks --json`은 실행 중인 App Server에 설치본의 훅 9개가
+Linux에서 `doctor --hooks --json`은 실행 중인 App Server에 이벤트 9종의 훅 명령 10개가
 어떻게 등록돼 있는지 확인합니다. 신뢰 설정은 바꾸지 않습니다. 설정에 이전
 버전의 승인이 남을 수 있습니다. `modified`나 `untrusted`라면 `/hooks`에서
-설치본과 명령을 검토하고 작업 경로를 다시 여세요. 데몬에 연결할 수 없을 때도
+Bash 검사를 포함한 명령을 검토한 뒤 이 장비에서 다시 신뢰하고 작업 경로를 여세요. 데몬에 연결할 수 없을 때도
 `/hooks`를 사용하세요. 새 세션에서 Pantry 시작 안내를 실제로 받는지 확인하세요.
 신뢰 상태만으로는 훅 실행이나 메모리 연결을 확인할 수 없습니다.
 

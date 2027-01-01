@@ -29,7 +29,7 @@ Have the owner verify the issuer, sign in and review **Personal folders and
 GitHub owners**. Each line pairs a parent folder under the user's home with
 a GitHub login, for example `~/github/example example`. Use
 `!~/github/example/private` to exclude an entire subtree. All devices use
-the same pairs. Explain that a matching development checkout sends its
+the same pairs. Explain that a matching checkout sends its
 owner and repository name to GitHub for verification before registration is
 known. Only the owner can check the approval box and select **Save personal
 workspaces**. Saving replaces the list. **Clear personal workspaces** stops
@@ -37,7 +37,7 @@ this route. A change affects the next check. Reopen the page to make any
 other change. Never submit a browser decision from a tool.
 
 A verified repository in an approved account folder can connect on its
-first development request. If no link exists, the hook can request
+first request. If no link exists, the hook can request
 `pantry_connect` for one empty personal project. This does not authorize
 a memory save. Keep the current OAuth scopes and tool restrictions.
 Use the following optional preview only to map a repository to a specific
@@ -144,29 +144,36 @@ verify one active Pantry plugin and check the global skill with doctor.
    register this checkout, repeat the same command with `--apply`. This adds
    a root to the private policy. Existing bindings are never overwritten.
    Do not change MCP tool approvals, hook trust or automatic session settings.
-5. Have the user inspect the ten commands in `/hooks` and restart Codex.
+5. After changes, have the user inspect all ten commands in `/hooks`,
+   including the Bash guard, renew trust on this device and restart Codex.
    Use the doctor skill for configuration errors. A successful preview alone
    does not prove the connection works.
 
-## Local work records
+## Personal work records
 
-Registered personal write checkouts follow the verified account and project
-settings. An unset account preference allows collection. Local-only requests,
-explicit refusals, disabled accounts and excluded projects take precedence.
-Shared, local and read-only checkouts never queue work.
+Explain that all requests in an eligible personal write checkout can become
+training material in the owner's service. Records can include the original
+prompt, assistant messages, tool input and output, Git references and
+reports. The sender masks only known registered values before sending.
+An unset preference permits records. Honor “do not save”, “local only”,
+account disable and project exclusions. Shared, read-only, outside, local
+and unregistered work stays out of the queue.
 
-The queue keeps the destination, session and turn markers, available model
-reports and verified references on this device. If a session has no recording
-path, the queue can retain the original request in its private file. The hooks
-do not send this queue. A local report is never proof of a remote save.
+Use a separate `z4g` OAuth login on each device. Delivery requires a
+verified account repository binding, matching write access, `records` for
+the agent and project secret access. Never ask for credentials. The private
+plaintext queue can hold a report or a fallback prompt after a policy check.
+It expires work on later activity after seven days. Missing CLI, login or
+service access must not interrupt the task.
 
-Preview local changes with manage.py autosave --disable or --enable. Apply
-only the requested preference with --apply. A local preference cannot
-override an account exclusion.
+Preview `autosave --disable` in the affected checkout. Add `--apply` only
+when requested. This clears pending work here for the selected profile.
+Use `--inherit` to remove an override. A local `--enable` never overrides
+an account exclusion.
 
-Use manage.py autosave --account to show the existing account settings link.
-Use --inherit to clear the local override and --both only for both default
-profiles. Never change account settings or sign-in from the plugin.
+Use `autosave --account` to show the account settings link. Use `--both`
+only for a local change to both default profiles in one home. Never change
+an account setting or login from the plugin.
 
 ## Automatic approval of record updates
 

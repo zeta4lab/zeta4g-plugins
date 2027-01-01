@@ -2,10 +2,11 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
-from threading import Barrier, Lock
+from threading import Barrier
 import unittest
 
-from tests.autosave import MID, RECORD, approval, readback, result, share_checkout
+from tests.autosave import REPORT, approval, share_checkout
+from tests.work import rows
 from tests.claude import session as claude
 from tests.codex import session as codex
 
@@ -37,7 +38,6 @@ class PairedSession(unittest.TestCase):
             clone(c, "projects" if workspace else "other-personal")
         log = c.home / "synthetic"
         barrier = Barrier(2)
-        lock, receipts = Lock(), []
 
         class Account(claude.Personal):
             def respond(self, name, args):
@@ -65,21 +65,6 @@ class PairedSession(unittest.TestCase):
                     return grant
                 if name == "memory_context":
                     return {"memories": []}
-                if name == "memory_save":
-                    with lock:
-                        if (args.get("autosave_revision") != "e"*64 or "session_id" in args
-                                or not args["start_request_id"].startswith("zp-")
-                                or args["agent"] != self.identity["agent"]
-                                or workspace and not args["device"].startswith(args["agent"] + "-")):
-                            raise AssertionError("Incorrect personal autosave")
-                        receipt = (dict(receipts[0], duplicate=True) if receipts
-                                   else result(args["agent"], args["device"]))
-                        receipts.append(receipt)
-                        return receipt
-                if name == "memory_get" and args["id"] == MID:
-                    detail = readback(receipts[0])
-                    detail["memory"]["project"] = project
-                    return detail
                 raise AssertionError("Unexpected account operation")
 
         left_peer, right_peer = Account(c, barrier), Account(c, barrier)
@@ -112,7 +97,7 @@ class PairedSession(unittest.TestCase):
                 right, transport = second.result()
         self.assertEqual(transport, "oauth")
         self.assertFalse(barrier.broken)
-        expected = dict(memory_projects=2, memory_context=2, memory_save=2, memory_get=2)
+        expected = dict(memory_projects=2, memory_context=2)
         if registered:
             expected["pantry_repository"] = 2
             for lab in (x, c):
@@ -124,18 +109,20 @@ class PairedSession(unittest.TestCase):
         if missing:
             expected["pantry_connect"] = 2
         self.assertEqual(Counter(log.read_text().splitlines()), expected)
-        self.assertEqual([r["duplicate"] for r in receipts], [False, True])
-        self.assertEqual(approvals, 4 + int(registered) + int(workspace) + int(missing))
+        self.assertEqual(approvals, int(registered) + int(workspace) + int(missing))
         for agent, lab, data in (("codex", x, left), ("claude", c, right)):
             self.assertFalse(list((lab.policy.parent / "autosave").glob("consent-*.json")))
             self.assertEqual(data["outcome"], "complete")
-            winner = agent == receipts[0]["agent"]
-            self.assertEqual(data["checks"]["memory"], MID if winner else "unchanged")
-            self.assertEqual("id" in data["memory"], winner)
+            self.assertEqual(data["checks"]["memory"], "unchanged")
             self.assertNotIn("pending_save", data)
-            self.assertNotIn("automatic_save", data)
+            item, = rows(lab)
+            self.assertEqual(item["agent"], agent)
+            self.assertEqual(item["model"], REPORT)
+            self.assertEqual(item["project"], project)
+            self.assertEqual(item.get("repository_binding"), BINDING if registered else None)
+            self.assertIn("end", item)
 
-    def test_one_approval_one_native_save(self):
+    def test_same_home_separate_local_turns(self):
         x = codex.Lab()
         self.addCleanup(x.close)
         c = claude.Lab(install=False)
@@ -144,7 +131,9 @@ class PairedSession(unittest.TestCase):
         log = c.home / "synthetic"
         barrier = Barrier(2)
         personal = claude.Personal(c, barrier)
-        with (claude.https_peer(c, log, personal) as endpoint, claude.serve(codex.Model) as xm,
+        left_peer = claude.Personal(c, barrier)
+        left_peer.identity = dict(project="alpha", agent="codex", device="lab")
+        with (claude.https_peer(c, log, personal, left_peer) as endpoint, claude.serve(codex.Model) as xm,
               claude.serve(claude.Fixture) as cm):
             cert = c.env["NODE_EXTRA_CA_CERTS"]
             x.env.update(SSL_CERT_FILE=cert, CODEX_CA_CERTIFICATE=cert)
@@ -165,20 +154,18 @@ class PairedSession(unittest.TestCase):
 
         self.assertEqual(transport, "oauth")
         self.assertFalse(barrier.broken)
-        self.assertEqual(Counter(log.read_text().splitlines()), dict(
-            memory_projects=2, memory_context=2, memory_session_start=1, memory_save=1, memory_get=1))
-        winner = personal.written["agent"]
-        self.assertIn(winner, ("codex", "claude"))
-        self.assertEqual(approvals, 5 if winner == "codex" else 2)
-        self.assertEqual(personal.written["scope"], "personal")
-        self.assertEqual({k: personal.written[k] for k in RECORD}, RECORD)
-        for agent, data, verified in (("codex", left, xm.completed), ("claude", right, personal.completed)):
+        self.assertEqual(Counter(log.read_text().splitlines()), dict(memory_projects=2, memory_context=2))
+        self.assertEqual(approvals, 0)
+        self.assertTrue(xm.completed and personal.completed)
+        items = rows(x)
+        self.assertEqual({item["agent"] for item in items}, {"codex", "claude"})
+        self.assertEqual(len({item["start_key"] for item in items}), 2)
+        self.assertEqual(len({item["turn"] for item in items}), 2)
+        self.assertEqual([item["model"] for item in items], [REPORT, REPORT])
+        for data in (left, right):
             self.assertEqual(data["outcome"], "complete")
-            self.assertEqual(data["checks"]["memory"], MID if agent == winner else "unchanged")
-            self.assertEqual("id" in data["memory"], agent == winner)
-            self.assertEqual(verified, agent == winner)
+            self.assertEqual(data["checks"]["memory"], "unchanged")
             self.assertNotIn("pending_save", data)
-            self.assertNotIn("automatic_save", data)
 
 
 if __name__ == "__main__":

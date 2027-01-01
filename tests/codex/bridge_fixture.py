@@ -37,6 +37,10 @@ def tool(name, args):
         log.write(json.dumps([name, args]) + "\n")
     if name == "memory_projects":
         mode = "personal" if PERSONAL_ACCOUNT.exists() else "shared"
+        if mode == "personal" and (ROOT / "records-policy").exists():
+            return dict(mode=mode, projects=["alpha"], project_access=[
+                dict(project="alpha", role="write", write_consent_required=False, autosave=False)],
+                personal_autosave=dict(agent="codex", version=1, state="unset", revision=None))
         return {"mode": mode, "projects": ["alpha"], "project_access": [
             {"project": "alpha", "role": "write", "write_consent_required": False}]}
     if args["project"] != "alpha":

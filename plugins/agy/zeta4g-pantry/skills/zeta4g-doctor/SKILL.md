@@ -18,8 +18,8 @@ to reinstall with `umask 022`. `not-installed` means the wrong helper ran.
 Check `agy plugin list`, `/hooks` and `/mcp` separately. Do not change settings
 or print configuration files. No live call was made.
 
-For `registration=check-at-runtime`, report a local candidate. Only a
-development request can verify the account folder and connect a repository.
+For `registration=check-at-runtime`, report a local candidate. A
+request can verify the account folder and connect a repository.
 Do not run discovery or create a project during a check.
 
 If the connection changed, keep checkpoints local and review the existing
@@ -31,3 +31,10 @@ and access to the exact project for this prompt. Do not write or start a session
 Use `doctor --all-clients --json` for an offline comparison of registrations
 in this private profile. Report scope or project differences and reused
 device aliases. A matching registration does not verify another app's login.
+
+Read `work_delivery.waiting` and `work_delivery.totals` as per-client
+counts for this home. Give the reason and count without printing queued
+data. `open` and `session_end` can be normal. For `identity` check the
+original account and binding. For `masking` check project secret access.
+`sent` includes supplements. It cannot verify a particular memory.
+Keep working locally on failure. Never redirect, inspect or edit the queue.

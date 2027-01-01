@@ -1,10 +1,10 @@
-"""Account registry, worktrees, device isolation and a single save/readback flow."""
+"""Account registry, worktrees and device isolation for the shared queue."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 
-from tests.autosave import MID, SESSION, result, save_and_check
-from tests.repositories import BINDING, git, prepare, profile
+from tests.work import rows
+from tests.repositories import BINDING, KEY, git, identify, prepare, profile
 
 
 class AccountRepositories(unittest.TestCase):
@@ -14,12 +14,12 @@ class AccountRepositories(unittest.TestCase):
             client.work()
             self.assertNotIn(str(client.lab.repo), json.loads(client.lab.policy.read_bytes())["repositories"])
         self.assertNotEqual(x.lab.state()["memory"]["request"], c.lab.state()["memory"]["request"])
-        self.assertIn("repository_binding=" + BINDING, x.finish())
-        self.assertIn("Another client reserved", c.finish())
-        save_and_check(x, result())
-        self.assertEqual(x.lab.state()["checks"]["memory"], MID)
-        self.assertEqual(x.gate().get("session_id"), SESSION)
-        self.assertEqual(c.lab.state()["checks"]["memory"], "unchanged")
+        queued = rows(x.lab)
+        self.assertEqual(len(queued), 2)
+        self.assertEqual({item["agent"] for item in queued}, {"codex", "claude"})
+        self.assertEqual({item["repository_binding"] for item in queued}, {BINDING})
+        self.assertEqual({item["repository"] for item in queued}, {KEY})
+        self.assertNotEqual(queued[0]["start_key"], queued[1]["start_key"])
         self.assertEqual((x.lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
 
     def test_other_device_different_root_and_worktree(self):
@@ -30,11 +30,11 @@ class AccountRepositories(unittest.TestCase):
         c.lab.repo = other
         for client in (x, c):
             client.work()
-            self.assertIn("memory_save once", client.finish())
-        save_and_check(x, result())
-        save_and_check(c, result(duplicate=True))
+            item, = rows(client.lab)
+            self.assertEqual(item["root"], str(client.lab.repo))
+            self.assertEqual(item["repository_binding"], BINDING)
         self.assertNotIn("id", c.lab.state()["memory"])
-        self.assertEqual(c.lab.state()["checks"]["memory"], "unchanged")
+
 
     def test_setup_and_registration_do_not_change_oauth(self):
         x, c = prepare(self, apply=False)
@@ -53,7 +53,7 @@ class AccountRepositories(unittest.TestCase):
             self.assertTrue(client.configure("--account").strip().endswith("/oauth/personal-autosave"))
             self.assertEqual(json.loads(lab.manage("doctor", "--json"))["registration"], "check-at-runtime")
         self.assertEqual([path.read_bytes() for path in files], before)
-        self.assertNotIn("pantry_repository", str(x.submit("Hello")))
+        self.assertIn("github.py", str(x.lab.event("UserPromptSubmit", prompt="Hello")))
         self.assertNotIn("pantry_repository", str(c.submit("Fix search. Local only.")))
         self.assertEqual((x.lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
 
@@ -72,12 +72,13 @@ class AccountRepositories(unittest.TestCase):
             self.assertEqual(json.loads(lab.policy.read_bytes())["repositories"], {})
             client.work()
 
-    def test_diagnostics_casual_prompts_and_optouts_stay_offline(self):
+    def test_all_requests_enter_discovery_and_optouts_stay_offline(self):
         for client in prepare(self):
-            for prompt in ("Test the connection", "Verify status", "연결 테스트만 해줘", "Fix the bug. No memory.",
-                           "Test the parser?", "/pantry", "테스트 코드를 설명해줘", "Review setup-global"):
-                self.assertNotIn("pantry_repository", str(client.submit(prompt)), prompt)
-            self.assertFalse((client.lab.home / "github-log").exists())
+            for prompt in ("Test the connection", "Verify status", "연결 테스트만 해줘", "ok", "왜?"):
+                self.assertIn("pantry_repository", str(client.submit(prompt)))
+            count = (client.lab.home / "github-log").read_bytes()
+            self.assertNotIn("pantry_repository", str(client.submit("Fix the bug. No memory.")))
+            self.assertEqual(count, (client.lab.home / "github-log").read_bytes())
             client.denied("projects", {})
 
     def test_only_trusted_root_real_checkout_and_history(self):
@@ -203,7 +204,7 @@ class AccountRepositories(unittest.TestCase):
             for task in calls:
                 self.assertIn("pantry_repository", str(task.result()))
         self.assertEqual((x.lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
-        for name in ("account", "autosave", "workspaces", "checkout", "enrollment", "github", "discovery"):
+        for name in ("work", "report", "autosave", "workspaces", "checkout", "enrollment", "github", "discovery"):
             self.assertEqual((x.lab.plugin / "hooks" / (name + ".py")).read_bytes(),
                              (c.lab.plugin / "hooks" / (name + ".py")).read_bytes())
 
@@ -226,7 +227,7 @@ class AccountRepositories(unittest.TestCase):
             for change in [dict(repository_binding="e"*64), dict(mode="shared"), dict(projects=["alpha","beta"]),
                            dict(project_access=[dict(project="alpha", role="read", write_consent_required=True)])]:
                 notice = client.call("projects", {}, dict(grant, **change))
-                self.assertNotIn("Personal autosave approved", str(notice))
+                self.assertNotIn("Local work report", str(notice))
                 client.denied("context", dict(project="alpha", shared=False))
 
     def test_worktree_device_profile_when_hook_runs_in_main_checkout(self):
@@ -239,13 +240,13 @@ class AccountRepositories(unittest.TestCase):
         for client in (x, c):
             lab = client.lab
             prompt = lab.event("UserPromptSubmit", prompt="Fix the memory bug", cwd=sub, process_cwd=root)
-            self.assertIn("pantry_repository once with repository=", str(prompt))
+            self.assertIn("pantry_repository once with repository=", str(identify(lab, prompt, sub)))
             lookup = client.lookup()
             pre = lab.event("PreToolUse", cwd=sub, process_cwd=root, **lookup)
             self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
             active = lab.event("PostToolUse", cwd=sub, process_cwd=root, **lookup,
                                tool_response={"structuredContent": client.response()})
-            self.assertIn("Check account autosave", str(active))
+            self.assertIn("repository_binding=", str(active))
             check = client.envelope("projects", {})
             pre_mem = lab.event("PreToolUse", cwd=sub, process_cwd=root, **check)
             self.assertNotEqual(pre_mem.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
@@ -257,10 +258,10 @@ class AccountRepositories(unittest.TestCase):
         for client, wt in ((x, codex_wt), (c, claude_wt)):
             lab = client.lab
             prompt = lab.event("UserPromptSubmit", prompt="Fix the search bug", cwd=wt, process_cwd=root)
-            self.assertIn("pantry_repository once with repository=", str(prompt))
+            self.assertIn("pantry_repository once with repository=", str(identify(lab, prompt, wt)))
             lookup = client.lookup()
             pre = lab.event("PreToolUse", cwd=wt, process_cwd=root, **lookup)
             self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
             active = lab.event("PostToolUse", cwd=wt, process_cwd=root, **lookup,
                                tool_response={"structuredContent": client.response()})
-            self.assertIn("Check account autosave", str(active))
+            self.assertIn("repository_binding=", str(active))

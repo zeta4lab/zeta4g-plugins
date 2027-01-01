@@ -1,6 +1,12 @@
 """Build one work turn in memory. Only registered literal values are hidden."""
 import json
 import re
+import os
+from pathlib import Path
+import sys
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import references
 import report
@@ -10,7 +16,6 @@ from work import encode
 LIMIT = 1024 * 1024 - 1024
 MAX_STEPS = 256
 MAX_CONTENT = 32768
-SESSION = ("outcome", "next_steps", "open_questions")
 
 
 class Retry(Exception):
@@ -21,29 +26,27 @@ class Reject(Exception):
     """An invalid request or an authorization refusal."""
 
 
-def check(condition):
+def check(condition, reason="invalid"):
     if not condition:
-        raise Reject
+        raise Reject(reason)
 
 
 def masker(values):
     """The caller supplies the matched registration's values, never the process environment."""
     if values is None or isinstance(values, (str, bytes)):
         raise Retry
-    if isinstance(values, dict):
-        values = values.values()
-    literals = set()
-    for value in values:
+    named = values.items() if isinstance(values, dict) else ((None, value) for value in values)
+    literals = {}
+    for name, value in named:
         if not isinstance(value, str) or not value:
             raise Retry
-        literals.add(value)
-        # Tool inputs can already be JSON strings.
-        literals.add(json.dumps(value, ensure_ascii=False)[1:-1])
-        literals.add(json.dumps(value, ensure_ascii=True)[1:-1])
+        replacement = f"[{name}]" if name else "[redacted]"
+        for spelling in (value, json.dumps(value, ensure_ascii=False)[1:-1], json.dumps(value)[1:-1]):
+            literals.setdefault(spelling, replacement)
     if not literals:
         return lambda s: s
     pattern = re.compile("|".join(re.escape(v) for v in sorted(literals, key=len, reverse=True)))
-    return lambda s: pattern.sub("[redacted]", s)
+    return lambda s: pattern.sub(lambda m: literals[m[0]], s)
 
 
 def body(obj):
@@ -88,6 +91,20 @@ def chunks(base, rows, mask):
     yield "steps", body(dict(base, steps=batch, final=True))
 
 
+def turns(base, message):
+    """A prompt, report and checks can fit separately even when JSON escapes overflow one call."""
+    batch = dict(base)
+    for key, value in message.items():
+        if key in base:
+            continue
+        if len(encode({**batch, key: value}).encode()) > LIMIT:
+            check(batch != base)
+            yield "turn", body(batch)
+            batch = dict(base)
+        batch[key] = value
+    yield "turn", body(batch)
+
+
 def packets(item, record, values, *, review=False, close=False):
     mask = masker(values)
     common = {k: item[k] for k in ("project", "device", "agent", "start_key")}
@@ -99,18 +116,26 @@ def packets(item, record, values, *, review=False, close=False):
         try:
             report.validate(fields)
         except (TypeError, ValueError):
-            raise Reject from None
+            raise Reject("invalid") from None
     handoff = None
-    if close and item.get("session_end") and fields.get("outcome"):
-        handoff = body(dict(common, **{k: fields[k] for k in SESSION if k in fields}))
+    if close and item.get("session_end") and not item.get("closed"):
+        closing = {k: fields[k] for k in report.SESSION if k in fields}
+        closing.setdefault("outcome", "Session ended.")
+        handoff = body(dict(common, **closing))
     if item.get("close_only"):
         check(handoff)
         yield "session", handoff
         return
-    message = dict(base, **{k: v for k, v in fields.items() if k not in (*SESSION, "previous_quality")})
-    refs = [v for v in item.get("refs", []) if v == mask(v)]
+    message = dict(base, **{k: v for k, v in fields.items() if k not in (*report.SESSION, "previous_quality")})
+    refs = [mask(v) for v in item.get("refs", [])]
     if refs and references.valid(refs):
         message["refs"] = refs
+    if item.get("report_only"):
+        if message != base:
+            yield from turns(base, message)
+        if handoff:
+            yield "session", handoff
+        return
     check(record["capture"] in ("full", "summary"))
     reason = record.get("capture_reason")
     if record.get("prompt"):
@@ -124,7 +149,7 @@ def packets(item, record, values, *, review=False, close=False):
         check(0 < len(message["capture_reason"]) <= 512 and "\0" not in message["capture_reason"])
     if record["capture"] == "summary":
         message["capture"] = "summary"
-    yield "turn", body(message)
+    yield from turns(base, message)
     if record["capture"] == "full":
         yield from chunks(base, record["steps"], mask)
         # The sender waits for complete=true before filling this field.
@@ -136,3 +161,17 @@ def packets(item, record, values, *, review=False, close=False):
         yield "review", body(previous)
     if handoff:
         yield "session", handoff
+
+
+if __name__ == "__main__":
+    # Run only as the isolated child of 'memory secret exec'. Its stdin comes from
+    # the worker. The worker never receives the injected environment or secret values.
+    try:
+        names = sys.argv[1:]
+        data = json.load(sys.stdin)
+        for op, payload in packets(values={name: os.environ[name] for name in names}, **data):
+            sys.stdout.buffer.write(op.encode() + b" " + payload + b"\n")
+    except Reject:
+        sys.exit(2)
+    except Exception:
+        sys.exit(1)

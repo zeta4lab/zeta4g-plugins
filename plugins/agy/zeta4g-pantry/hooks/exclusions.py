@@ -2,17 +2,22 @@
 import re
 
 LOCAL = re.compile(
-    r"\blocal[- ]only\b|\b(?:no|without)\s+memory\b(?=\s*(?:$|[.!?,]|please\b))"
+    r"\blocal[- ]only\b|\b(?:no|without)\s+memory\b(?=\s*(?:$|[.!?,]|please\b|for\s+this\b))"
     r"|\b(?:never|do\s+not|don['’]?t)\s+(?:use|access)\s+memory\b"
-    r"|로컬(?:에)?서?만(?!\s*(?:재현|발생))|메모리(?:를|는)?\s*(?:사용|조회)\s*(?:금지|하지\s*(?:마|말))",
+    r"|로컬\s*전용|로컬(?:에)?서?만(?!\s*(?:재현|발생))"
+    r"|메모리(?:를|는)?\s*(?:쓰지\s*(?:마|말)|(?:사용|조회)(?:은|는|를|을)?\s*"
+    r"(?:금지|(?:하|해\s*주)지\s*(?:마|말)))",
     re.I,
 )
 NO_SAVE = re.compile(
-    r"\b(?:never|do\s+not|don['’]?t)\s+(?:save|store|record|log|auto[- ]?save)\b"
+    r"\b(?:never|do\s+not|don['’]?t)\s+(?:save|store|record|log|remember|write\s+to\s+memory|auto[- ]?save)\b"
     r"|\b(?:no|without)\s+(?:saving|auto[- ]?sav(?:e|ing)|recording)\b"
+    r"|\bno\s+storage\b(?=\s*(?:$|[.!?,]|please\b))"
     r"|(?:저장|기억|기록|메모리)(?:은|는|도|을|를)?\s*"
-    r"(?:금지|말고|(?:하|해\s*주)지\s*(?:마|말|않아도)|안\s*해(?:\s*줘)?도|제외|꺼\s*줘|끄고|없이)"
-    r"|\b(?:memory|autosave)\s*[:=]?\s*(?:read[- ]only|off)\b|메모리(?:는|를)?\s*읽기\s*전용",
+    r"(?:금지|거부|말고|(?:하|해\s*주)지\s*(?:마|말|않아도|않기)|안\s*(?:함|해(?:\s*줘)?도)|제외|꺼\s*줘|끄고|없이)"
+    r"|(?:메모리에\s*쓰|기록(?:을|은)?\s*남기)지\s*(?:마|말)"
+    r"|\b(?:memory|autosave)\s*[:=]?\s*(?:read[- ]only|off)\b|메모리(?:는|를)?\s*읽기\s*전용"
+    r"|\bin\s+read[- ]only\s+mode\b|읽기\s*전용(?:으로|\s*모드(?:로|를\s*유지|에서(?!\s*(?:발생|재현))))",
     re.I,
 )
 

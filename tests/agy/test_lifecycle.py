@@ -88,8 +88,8 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn(" · Check ", lab.finish())
         lab.event("PostToolUse", **lab.tool("write_file", {"Path": "a", "Content": "b"}), result="", error="")
         reply = lab.stop()
-        self.assertEqual(reply["decision"], "continue")
-        self.assertIn("change review", reply["reason"])
+        self.assertEqual(reply, {})
+        self.assertNotEqual(lab.state()["outcome"], "complete")
         self.assertEqual(lab.stop(continuationActive=True), {})
         lab.finish()
         self.assertEqual(lab.stop(), {})
@@ -105,7 +105,8 @@ class Lifecycle(unittest.TestCase):
         lab.submit()
         self.assertIn("not available", lab.checkpoint("close", session_id=SID))
         record = dict(type="decision", title="Retry handling", content="Reuse the original request.")
-        self.assertIn("Personal autosave paused", lab.finish("auto", record=record))
+        cmd = lab.helper("finish", memory="auto", record=record)
+        self.assertIn("unsupported fields", lab.run(*cmd, ok=False))
         cmd = lab.helper("begin", title="Repair", goal="password: PRIVATE-EXAMPLE", plan="Test")
         self.assertIn("Check goal", lab.run(*cmd, env=dict(lab.env, ANTIGRAVITY_CONVERSATION_ID=lab.sid), ok=False))
         self.assertIn("Root Antigravity", lab.run(*lab.helper("status"), ok=False))
@@ -359,10 +360,10 @@ class Lifecycle(unittest.TestCase):
         state["title"] = "Auto English Host Title"
         state["updates"].clear()
         cue = lab.submit("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?")
-        self.assertIn("stage=title", cue)
+        self.assertIn("handoff", cue)
         self.assertIn("Title managed", run_cp("title", title="자동제목 동작 확인"))
         self.assertEqual(state["title"], "[Example] 자동제목 동작 확인")
-        self.assertFalse(lab.state()["active"])
+        self.assertTrue(lab.state()["active"])
         self.assertEqual(lab.stop(), {})
         # A subsequent development begin refines the lightweight title-stage title.
         lab.submit("자동제목 로직 변경하고 테스트해 줘")
@@ -450,14 +451,14 @@ class Lifecycle(unittest.TestCase):
         self.assertFalse(lab.submit(text, cwd=lab.home, env=ls_env, rootConversationId=str(uuid.uuid4())))
         self.assertFalse(state["updates"])
         self.assertFalse(lab.submit(text, cwd=lab.home, env=ls_env))
-        self.assertEqual(state["updates"], ["[Example] 업그레이드 계획 확인"])
+        self.assertEqual(state["updates"], ["[Example] alpha"])
         self.assertFalse(list(lab.store.glob(f"*/{lab.sid}/state.json")))
         self.assertFalse((lab.policy.parent / "away").exists())
         access = lab.event("PreToolUse", cwd=lab.home, **lab.memory("memory_projects", {}))
         self.assertEqual(access["decision"], "deny")
         state["title"] = "My existing title"
         lab.submit(text, cwd=lab.home, env=ls_env)
-        self.assertEqual(state["title"], "[Example] 업그레이드 계획 확인")
+        self.assertEqual(state["title"], "[Example] alpha")
         lab.manage("titles", "--auto", "--preserve", "--apply")
         state["title"] = "My existing title"
         lab.submit(text, cwd=lab.home, env=ls_env)
@@ -468,132 +469,7 @@ class Lifecycle(unittest.TestCase):
         ls_env["ANTIGRAVITY_CONVERSATION_ID"] = ls_env["ANTIGRAVITY_ROOT_CONVERSATION_ID"] = lab.sid
         state.update(title="", updates=[])
         lab.submit("이전 작업 인수인계 받아서 진행해.", env=ls_env)
-        self.assertEqual(state["updates"], ["[Example] 인수인계 작업 재개"])
-        self.assertTrue(lab.state()["title"]["initial"])
+        self.assertFalse(state["updates"])  # No service call from the request hook.
         state["title"] = "Edited by user"
         run_cp("begin", title="새 제목", goal="Verify", plan="Check")
         self.assertEqual(state["title"], "[Example] 새 제목")
-
-    def test_personal_automatic_file_and_pr_references(self):
-        lab = self.lab
-        lab.oauth()
-        lab.setup("personal", "--mode", "write")
-        lab.submit("Fix the parser and verify references")
-        lab.begin()
-        self.access(personal_references=True)
-        record = dict(type="decision", title="Parser", content="Store reference labels.", refs=["pr:28"])
-        refs = ["pr:28", "file:.env", "file:" + str(lab.repo / ".env"), "file:/etc/example/auth.json"]
-        hint = lab.finish("auto", record=record, files=[".env", "/etc/example/auth.json"])
-        self.assertIn("refs=" + json.dumps(refs, separators=(",", ":")), hint)
-        args = dict(project="alpha", agent="agy", device="workstation")
-        self.call("memory_session_start", dict(args, request_id=lab.state()["memory"]["request"]),
-                  dict(session_id=SID))
-        send = dict(args, scope="personal", session_id=SID, request_id=lab.state()["automatic_save"]["request"],
-                    **record)
-        self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", send))["decision"], "deny")
-        self.assertIn("matched_refs", self.call("memory_save", dict(send, refs=refs), dict(id=MID)))
-        links = [dict(relation="IN_SESSION", direction="out", target=SID)]
-        matched = [r.replace(":", ":alpha:", 1) for r in refs]
-        item = dict(send, id=MID, status="active")
-        get = dict(project="alpha", id=MID, refs=refs)
-        bad = lab.memory("memory_get", dict(get, refs=refs[1:]))
-        self.assertEqual(lab.event("PreToolUse", **bad)["decision"], "deny")
-        self.assertIn("Personal autosave verified",
-                      self.call("memory_get", get, dict(memory=item, links=links, matched_refs=matched)))
-        self.assertEqual(lab.state()["outcome"], "complete")
-
-    def test_legacy_autosave_reports_omission_and_verifies_one_summary(self):
-        lab = self.lab
-        lab.oauth()
-        lab.setup("personal", "--mode", "write")
-        lab.submit("Fix missing local details")
-        lab.begin()
-        self.access()
-        record = dict(type="decision", title="Check work", content="Keep original receipt.")
-        full = dict(record, refs=["pr:42"])
-        hint = lab.finish("auto", record=full, files=["/etc/example/auth.json"])
-        self.assertIn("References omitted", hint)
-        self.assertNotIn("auth.json", hint)
-        self.assertNotIn("refs=", hint)
-        author = dict(project="alpha", agent="agy", device="workstation")
-        start = dict(author, request_id=lab.state()["memory"]["request"])
-        self.assertIn("without refs", self.call("memory_session_start", start, dict(session_id=SID)))
-        send = dict(author, scope="personal", session_id=SID, request_id=lab.state()["automatic_save"]["request"],
-                    **record)
-        self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", dict(send, **full)))["decision"], "deny")
-        self.call("memory_save", send, dict(id=MID))
-        self.assertEqual(lab.event("PreToolUse", **lab.memory("memory_save", send))["decision"], "deny")
-        item = dict(send, id=MID, status="active")
-        links = [dict(relation="IN_SESSION", direction="out", target=SID)]
-        msg = self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=links))
-        self.assertIn("References omitted", msg)
-        self.assertIn("Personal autosave verified", msg)
-        self.assertEqual(lab.state()["outcome"], "complete")
-
-    def test_advice_without_edits_can_be_saved_unless_refused(self):
-        lab = self.lab
-        lab.oauth()
-        lab.setup("personal", "--mode", "write", "--auto-title")
-        cue = lab.submit("코드 수정 없이 캐시 구조를 검토해줘")
-        self.assertIn("Personal autosave approved", cue)
-        self.assertIn("Do not edit files", cue)
-        self.assertNotIn("no begin or finish needed", cue)
-        cue = lab.submit("로그인 구조를 검토해줘")
-        self.assertIn("Personal autosave approved", cue)
-        self.assertNotIn("Do not edit files", cue)
-        cue = lab.submit("코드 수정 없이 캐시 구조를 검토해줘. 저장하지 마")
-        self.assertNotIn("Personal autosave approved", cue)
-        self.assertNotIn("Do not edit files", cue)
-        self.assertIn("no begin or finish needed", cue)
-
-    def test_personal_autosave_default_on_dedup_and_opt_out(self):
-        lab = self.lab
-        lab.oauth()
-        lab.setup("personal", "--mode", "write")
-        doc = json.loads(lab.manage("doctor", "--json"))
-        self.assertEqual(doc["personal_autosave"], "enabled")
-        cue = lab.submit("Fix the search index tests")
-        self.assertIn("Personal autosave approved", cue)
-        lab.begin()
-        self.access()
-        record = dict(type="decision", title="Search index", content="Reuse the verified search index across runs.")
-        finish_msg = lab.finish("auto", record=record)
-        self.assertIn("memory_session_start once", finish_msg)
-        # Stop continuation directs the next autosave step until verified.
-        stop_reply = lab.stop()
-        self.assertEqual(stop_reply["decision"], "continue")
-        self.assertIn("memory_session_start once", stop_reply["reason"])
-        start_args = dict(project="alpha", agent="agy", device="workstation",
-                          request_id=lab.state()["memory"]["request"])
-        save_hint = self.call("memory_session_start", start_args, dict(session_id=SID))
-        self.assertIn("memory_save once", save_hint)
-        save_args = dict(project="alpha", agent="agy", device="workstation", scope="personal",
-                         session_id=SID, request_id=lab.state()["automatic_save"]["request"], **record)
-        # Mismatched autosave payload is denied before dispatch.
-        bad_save = lab.memory("memory_save", dict(save_args, content="Tampered summary"))
-        self.assertEqual(lab.event("PreToolUse", **bad_save)["decision"], "deny")
-        get_hint = self.call("memory_save", save_args, dict(id=MID))
-        self.assertIn("memory_get", get_hint)
-        item = dict(save_args, id=MID, status="active")
-        link = dict(relation="IN_SESSION", direction="out", target=SID)
-        verified_msg = self.call("memory_get", dict(project="alpha", id=MID), dict(memory=item, links=[link]))
-        self.assertIn("Personal autosave verified", verified_msg)
-        self.assertEqual(lab.state()["outcome"], "complete")
-        self.assertEqual(lab.state()["checks"]["memory"], MID)
-        self.assertEqual(lab.stop(), {})
-        # Identical normalized outcome in a new turn is deduplicated via the shared ledger.
-        lab.submit("Update the search index tests")
-        lab.begin()
-        self.access()
-        dup_msg = lab.finish("auto", record=dict(record, content=record["content"].swapcase()))
-        self.assertIn("Already verified", dup_msg)
-        self.assertEqual(lab.state()["checks"]["memory"], "unchanged")
-        # Prompt opt-out skips autosave.
-        self.assertNotIn("Personal autosave approved", lab.submit("Fix tests. Don't save."))
-        # Checkout opt-out disables autosave cleanly and --enable restores it.
-        self.assertIn("Preview only", lab.manage("autosave", "--disable"))
-        lab.manage("autosave", "--disable", "--apply")
-        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "off")
-        self.assertNotIn("Personal autosave approved", lab.submit("Fix the search parser"))
-        lab.manage("autosave", "--enable", "--apply")
-        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["personal_autosave"], "enabled")

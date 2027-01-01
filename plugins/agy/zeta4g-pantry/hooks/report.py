@@ -17,6 +17,7 @@ STRINGS = {"request": 65536, "acceptance": 16384, "title": 512, "report": 65536,
            "outcome": 16384, "next_steps": 16384, "open_questions": 16384}
 CHOICES = {"result": ("done", "failed", "blocked"), "verification": ("passed", "failed", "not_run"),
            "previous_quality": ("accepted", "corrected")}
+SESSION = ("outcome", "next_steps", "open_questions")
 
 
 def validate(fields):
@@ -42,6 +43,15 @@ def stamp(sid, root, turn, fields):
     return "Z4REPORT1 " + fingerprint([AGENT, sid, str(root), turn, fields])
 
 
+def supplement(item, fields):
+    """Only a session close can carry handoff fields. Wait for it without calling the CLI."""
+    item["model"] = fields
+    if fields.keys() - SESSION:
+        item.pop("close_only", None)
+    else:
+        item["close_only"] = True
+
+
 def receive(ctx, d, command, output):
     """Only the paired hook writes outside the model's workspace sandbox."""
     import work
@@ -57,15 +67,43 @@ def receive(ctx, d, command, output):
     if stamp(ctx.sid, ctx.root, turn, fields) not in str(output):
         return ""
     with work.queue() as db:
+        key = work.target(ctx)
+        if not work.permitted(db, key):
+            return ""
         item = work.get(db, turn)
-        if (not item or item.get("close_only") or item["start_key"] != work.session(ctx)
-                or item["root"] != str(ctx.root)):
+        resumed = item is None
+        if resumed:
+            item = work.receipt(db, turn)
+        if (not item or item["start_key"] != work.session(ctx) or item["root"] != str(ctx.root)
+                or not set(fields.get("derived", [])) <= set(d.get("verified_knowledge", {}).get(turn, []))):
             return ""
-        report = item.setdefault("model", {})
-        if any(report[k] != fields[k] for k in report.keys() & fields.keys()):
+        filled = item.get("filled", {})
+        if any(filled[k] != fingerprint(fields[k]) for k in filled.keys() & fields.keys()):
             return ""
-        report.update(fields)
-        work.update(db, item)
+        known = {**item.get("model", {}), **item.get("later", {})}
+        if any(known[k] != fields[k] for k in known.keys() & fields.keys()):
+            return ""
+        fields = {k: v for k, v in fields.items() if k not in filled and k not in known}
+        if fields:
+            # Never modify a packet after a possible dispatch, even on a lost reply.
+            frozen = not resumed and db.execute("SELECT batch FROM pending WHERE turn=?", (turn,)).fetchone()[0]
+            if item.get("closed") or frozen and item.get("session_end"):
+                if fields.keys() & SESSION:
+                    return ""
+            # A receipt alone cannot establish the previous transcript branch.
+            if frozen or item.get("report_only"):
+                fields.pop("previous_quality", None)
+                if not fields:
+                    return ""
+            if not frozen and item.get("report_only"):
+                supplement(item, {**known, **fields})
+            else:
+                item.setdefault("later" if frozen else "model", {}).update(fields)
+            if resumed:
+                if not work.resume(db, item, key):
+                    return ""
+            else:
+                work.update(db, item)
     return "Local report recorded."
 
 

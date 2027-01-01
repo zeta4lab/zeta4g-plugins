@@ -317,6 +317,7 @@ class Denials:
         get = dict(project="alpha", id=MID, history=2)
         self.expect("argument is missing", "memory_get", get)
         self.read()
+        self.expect("argument is missing", "memory_get", dict(get, autosave_request_id="pa-unsupported"))
         for n in (0, 21, True):
             self.expect("argument is missing", "memory_get", dict(get, history=n))
         older = dict(project="alpha", id=OTHER, status="superseded", content="Obsolete prose")
@@ -722,7 +723,8 @@ class Denials:
 
         for change in (dict(active=True), dict(pending_save={"id": MID}), dict(scope="invalid"),
                        dict(memory_scope="shared"), dict(updated=int(time.time())), dict(inflight={"x": 1}),
-                       dict(automatic_save={"sent": True}), dict(memory=dict(id=sid, closed=True))):
+                       dict(save_calls={"active": True}), dict(work={"start_key": "zs-" + "1" * 32}),
+                       dict(memory=dict(id=sid, closed=True))):
             write(**change)
             self.assertNotIn(sid, str(lab.checkpoint("status")))
         write()

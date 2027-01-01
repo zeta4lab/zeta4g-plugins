@@ -11,13 +11,14 @@ SCHEMAS = {
     "memory_context": {"project": STRING, "shared": FLAG},
     "memory_session_start": {name: STRING for name in ("project", "agent", "device", "request_id")},
     "memory_save": {name: STRING for name in ("project", "agent", "device", "request_id", "scope",
-                                              "session_id", "type", "title", "content")},
+                                              "start_key", "type", "title", "content")},
     "memory_update": {name: STRING for name in ("project", "agent", "device", "request_id", "id", "title", "content")},
     "memory_get": {"project": STRING, "id": STRING},
 }
 REPLIES = {
     "memory_projects": dict(mode="personal", projects=["alpha"], project_access=[
-        dict(project="alpha", role="write", write_consent_required=False)]),
+        dict(project="alpha", role="write", write_consent_required=False, autosave=False)],
+        personal_autosave=dict(version=1, state="unset", revision=None, agent="agy")),
     "memory_context": dict(memories=[]),
     "memory_session_start": dict(session_id=SESSION),
 }
@@ -36,14 +37,14 @@ def reply_to(name, args, store):
         if records.setdefault(mid, args) != args:
             raise ValueError
         store.write_text(json.dumps(records))
-        return dict(id=mid)
+        return dict(id=mid, duplicate=False, session_id=SESSION)
     record = records[args["id"]]
     if name == "memory_update":
         mid = "mem-" + hashlib.sha256(("update" + args["request_id"]).encode()).hexdigest()[:32]
         records[mid] = dict(record, **{k: v for k, v in args.items() if k != "id"}, supersedes=args["id"])
         store.write_text(json.dumps(records))
         return dict(id=mid)
-    links = [dict(relation="IN_SESSION", target=record["session_id"], direction="out")]
+    links = [dict(relation="IN_SESSION", target=SESSION, direction="out")]
     if "supersedes" in record:
         links.append(dict(relation="SUPERSEDES", target=record["supersedes"], direction="out"))
     return dict(memory=dict(record, id=args["id"], status="active", subject="fixture"), links=links)

@@ -14,10 +14,10 @@ register another checkout or change a connection as a side effect.
 ## Approved personal folders
 
 With an existing user-level `my-zeta4g` HTTPS OAuth connection, trusted GitHub
-CLI and a current account rule for a folder and GitHub owner, a development
+CLI and a current account rule for a folder and GitHub owner, a
 request can connect a fresh repository to an empty personal project. The
-hook can set a task title on that first request. No checkout registration,
-autosave consent or session is created by this process. The account owner
+first checkpoint can set a title. Discovery itself creates no local
+registration or work session. The account owner
 can review **Personal folders and GitHub owners** in the issuer's settings.
 Keep company, shared, excluded and ambiguous folders out of discovery.
 Never run discovery or call `pantry_connect` during setup.
@@ -70,23 +70,29 @@ privately. Do not remove options or change scopes to retry.
 The policy is `~/.config/zeta4g-pantry/agy-policy.json`. Once the plugin is
 enabled, its hooks deny `my-zeta4g` memory calls from unverified and
 local-only paths. After approval repeat the same command with `--apply`.
-Review the four hook events in `/hooks` and run doctor in a new conversation.
+Review the five commands across four events in `/hooks` and run doctor in a new conversation.
 
-## Local work records
+## Personal work records
 
-Registered personal write checkouts follow the verified account and project
-settings. An unset account preference allows collection. Local-only requests,
-explicit refusals, disabled accounts and excluded projects take precedence.
-Shared, local and read-only checkouts never queue work.
+Explain that all requests in an eligible personal write checkout can become
+training material in the owner's service. Records can include the original
+prompt, assistant messages, tool input and output, Git references and
+reports. The sender masks only known registered values before sending.
+An unset preference permits records. Honor “do not save”, “local only”,
+account disable and project exclusions. Shared, read-only, outside, local
+and unregistered work stays out of the queue.
 
-The queue keeps the destination, session and turn markers, available model
-reports and verified references on this device. If a session has no recording
-path, the queue can retain the original request in its private file. The hooks
-do not send this queue. A local report is never proof of a remote save.
+Use a separate `z4g` OAuth login on each device. Delivery requires a
+verified account repository binding, matching write access, `records` for
+the agent and project secret access. Never ask for credentials. The private
+plaintext queue can hold a report or a fallback prompt after a policy check.
+It expires work on later activity after seven days. Missing CLI, login or
+service access must not interrupt the task.
 
-Preview local changes with manage.py autosave --disable or --enable. Apply
-only the requested preference with --apply. A local preference cannot
-override an account exclusion.
+Preview `autosave --disable` in the affected checkout. Add `--apply` only
+when requested. This clears pending work here for the selected profile.
+Use `--inherit` to remove an override. A local `--enable` never overrides
+an account exclusion.
 
 ## Automatic approval of record updates
 

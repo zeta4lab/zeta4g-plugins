@@ -38,15 +38,7 @@ class Memory(unittest.TestCase):
     def call(self, tool, args, result, **kw):
         fields = self.envelope(tool, args, **kw)
         response = self.lab.event("PreToolUse", **fields)
-        state = self.lab.state()
-        auto_read = (tool == "projects" and state.get("save_probe")) or (
-            tool in ("projects", "context", "search", "get") and state.get("save_grant")
-            and not state.get("automatic_save") and not state.get("pending_save")
-            and state.get("memory", {}).get("server_mode") == "personal")
-        if auto_read:
-            self.assertEqual(response["hookSpecificOutput"]["permissionDecision"], "allow")
-        else:
-            self.assertEqual(response, {}, tool)
+        self.assertEqual(response, {}, tool)
         return self.lab.event("PostToolUse", **fields, tool_response=result)
 
     def projects(self, mode="personal", role="write", consent=False):
@@ -108,7 +100,7 @@ class Memory(unittest.TestCase):
         self.deny("session_start", dict(request, device="other"))
         self.deny("session_start", dict(request, request_id="changed"))
         query = self.lab.event("PreToolUse", **self.envelope("projects", {}))
-        self.assertEqual(query["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(query, {})
         self.deny("context", CONTEXT)
         self.projects()
         self.lab.prompt = str(uuid.uuid4())

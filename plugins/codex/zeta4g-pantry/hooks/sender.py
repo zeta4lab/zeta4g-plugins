@@ -1,17 +1,26 @@
-"""Explicit worker entry point. No hooks launch this module or wait for its results."""
+"""One detached, device-wide sender. It never holds a hook lock during I/O."""
 from hashlib import sha256
+import fcntl
 import json
+import os
+import re
+import sys
 from pathlib import Path
 import subprocess
 import time
 
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 import capture
 import checkout
 import discovery
+import guard
 import memory
+from report import SESSION, supplement
 from state import AGENT, POLICY, Binding, digest, repository
 import transcript
-from wire import SESSION, Reject, Retry, body, check, packets
+from wire import Reject, Retry, body, check, packets
 import work
 
 MAX_ATTEMPTS = 24
@@ -27,25 +36,105 @@ class Cli:
         check(self.path.is_absolute() and self.path.name == "z4g")
         self.env = dict(env)
 
+    @classmethod
+    def current(cls, ctx):
+        executable = guard.z4g()
+        if not executable:
+            raise Retry("cli_missing")
+        url = getattr(ctx, "url", None) or ctx.connection["url"]
+        if not url or not url.startswith("https://") or not url.endswith("/oauth/mcp"):
+            raise Retry("identity")
+        # Only load the local OAuth profile through z4g. Never inherit a bearer
+        # override or a project chosen by the hook's working directory.
+        env = {k: os.environ[k] for k in ("HOME", "XDG_CONFIG_HOME", "PATH", "LANG") if k in os.environ}
+        peer = cls(executable, dict(env, Z4_MEMORY_URL=url))
+        if peer.path.resolve().is_relative_to(ctx.root):
+            raise Retry("cli_missing")
+        for op in (["work"], ["secret", "list"], ["secret", "exec"]):
+            if peer.run([*op, "--help"]).returncode:
+                raise Retry("unsupported")
+        status = peer.run(["status"])
+        try:
+            state = json.loads(status.stdout)
+        except ValueError:
+            raise Retry("signed_out") from None
+        if status.returncode or not isinstance(state, dict):
+            raise Retry("signed_out")
+        # An expired OAuth access token is refreshed by the bound projects call.
+        if (state.get("connected") is not True
+                and not (state.get("connected") is False and state.get("refresh_available") is True)):
+            raise Retry("signed_out")
+        if state.get("client_id") != "zeta4g-cli" or state.get("resource") != url:
+            raise Retry("identity")
+        if state.get("write") is not True:
+            raise Retry("permission")
+        return peer
+
+    def run(self, args, data=b""):
+        try:
+            return subprocess.run([self.path, "memory", *args], input=data, capture_output=True,
+                                  timeout=36, cwd=self.path.parent, env=self.env)
+        except (OSError, subprocess.SubprocessError):
+            raise Retry("offline") from None
+
+    def protected(self, ctx, item, record, **options):
+        """Secret lookups only after bound projects. An empty list differs from a failed lookup."""
+        base = ["--project", ctx.project, "secret"]
+        result = self.run([*base, "list"])
+        if result.returncode:
+            raise Retry("masking")
+        try:
+            entries = json.loads(result.stdout)["secrets"]
+            names = sorted({e["name"] for e in entries})
+            if (not isinstance(entries, list) or len(entries) != len(names)
+                    or not all(re.fullmatch("[A-Za-z_][A-Za-z0-9_]*", n) for n in names)):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise Retry("masking") from None
+        if not names:
+            return list(packets(item, record, {}, **options))
+        args = [*base, "exec"]
+        for name in names:
+            args.extend(["--name", name])
+        child = [sys.executable, "-I", "-B", str(Path(__file__).resolve().with_name("wire.py"))]
+        raw = work.encode(dict(item=item, record=record, **options)).encode()
+        result = self.run([*args, "--", *child, *names], raw)
+        if result.returncode == 2:
+            raise Reject("invalid")
+        if result.returncode or not result.stdout:
+            raise Retry("masking")
+        parts = []
+        for line in result.stdout.split(b"\n"):
+            if not line:
+                continue
+            name, data = line.split(b" ", 1)
+            check(name in (b"turn", b"steps", b"review", b"session"))
+            message = json.loads(data)
+            check(all(message.get(k) == item.get(k) for k in
+                      ("agent", "device", "project", "repository_binding", "start_key")))
+            parts.append((name.decode(), body(message)))
+        return parts
+
     def __call__(self, op, data):
         args = ["projects", "--stdin"] if op == "projects" else ["work", op]
-        try:
-            run = subprocess.run([self.path, "memory", *args], input=data, capture_output=True,
-                                 timeout=12, cwd=self.path.parent, env=self.env)
-        except (OSError, subprocess.SubprocessError):
-            raise Retry from None
+        run = self.run(args, data)
+        if op == "projects" and run.returncode:
+            # projects uses exit 1 for both connection errors and HTTP denials.
+            if re.search(rb"\b403\b", run.stderr):
+                raise Reject("binding")
+            raise Retry("signed_out" if re.search(rb"\b401\b", run.stderr) else "offline")
         if run.returncode not in (0, 75):
-            raise Reject
+            raise Reject("refused")
         try:
             reply = json.loads(run.stdout)
         except ValueError:
-            raise Retry from None
+            raise Retry("offline") from None
         if not isinstance(reply, dict) or not reply:
-            raise Retry
+            raise Retry("offline")
         if run.returncode == 75:
             if reply.get("reason") in ("expected a JSON object on stdin", "memory input exceeds 1 MiB"):
-                raise Reject
-            raise Retry
+                raise Reject("invalid")
+            raise Retry("offline")
         return reply
 
 
@@ -56,32 +145,31 @@ def resolve(item, target):
     binding = item.get("repository_binding")
     entry = None
     if binding:
-        check(work.HEX.fullmatch(binding) and work.HEX.fullmatch(item.get("repository") or ""))
+        check(work.HEX.fullmatch(binding) and work.HEX.fullmatch(item.get("repository") or ""), "registration")
         repo, gitdir = repository(root)
-        check(root == repo and str(root) not in policy["repositories"])
-        # Session end withdraws that thread's discovery record. Wait for a fresh
-        # verified session of this exact target, keeping the original start key.
+        check(root == repo and str(root) not in policy["repositories"], "registration")
+        # A native SessionEnd revokes the model's grant. Replay the original local
+        # checks, including Git identity and exclusions, then require a fresh CLI grant.
         with work.queue() as db:
-            latest = db.execute("SELECT verified_session FROM policy WHERE target=?", (target,)).fetchone()
-        check(latest)
-        try:
-            row, info, effective = checkout.observed(root, gitdir, policy, latest[0], cwd=root)
-        except (FileNotFoundError, KeyError, PermissionError):
-            raise Retry from None
+            proof = db.execute("SELECT registration FROM policy WHERE target=?", (target,)).fetchone()
+        check(proof and proof[0], "registration")
+        evidence = json.loads(proof[0])
+        row, info, effective = checkout.validate_registration(root, gitdir, policy, evidence["session"],
+                                                             evidence, cwd=root)
         check(row["phase"] == "active" and row["repository"] == item["repository"]
-              and row["binding"] == binding and row["project"] == item["project"])
+              and row["binding"] == binding and row["project"] == item["project"], "registration")
         profile = checkout.profile(effective)
         _, entry, _, _ = discovery.entry(root, policy, profile, info, row)
         policy["repositories"][str(root)] = entry
     ctx = Binding(root, policy)
-    check(ctx.enabled and ctx.repo == root)
+    check(ctx.enabled and ctx.repo == root, "registration")
     ctx.sid = item["session"]
     ctx.account_entry = entry
     ctx.repository_binding = binding
     if binding:
         ctx.scope = digest(ctx.scope + binding)[:32]
-    if not memory.connection_ready(ctx, {"memory": {}}):
-        raise Retry
+    if not memory.connection_ready(ctx, {"memory": {}, "checks": {}}):
+        raise Reject("registration")
     return ctx
 
 
@@ -91,41 +179,42 @@ def authorize(item, target, peer):
     check(item["agent"] == AGENT and ctx.scope == item["registration"] and ctx.project == item["project"]
           and ctx.device == item["device"] and str(ctx.root) == item["root"] and ctx.sid == item["session"]
           and ctx.repository_binding == item.get("repository_binding") and work.session(ctx) == item["start_key"]
-          and work.target(ctx) == target and work.connection(ctx) == item["connection"] and work.allowed(ctx))
+          and work.target(ctx) == target and work.connection(ctx) == item["connection"] and work.allowed(ctx),
+          "registration")
+    if peer is None:
+        if not ctx.repository_binding:
+            raise Retry("identity")
+        peer = Cli.current(ctx)
     verify_actor(item, ctx, peer)
     args = dict(repository_binding=ctx.repository_binding) if ctx.repository_binding else {}
     reply = peer("projects", body(args))
-    if not work.policy(ctx, reply):
-        with work.queue() as db:
-            work.forget(db, target)
-        raise Reject
-    return ctx
+    if not work.policy(ctx, reply, agent="cli"):
+        raise Reject("policy")
+    return ctx, peer
 
 
 def verify_actor(item, ctx, peer):
     pin = item.get("subject_hash")
     if pin:
-        check(work.HEX.fullmatch(pin) and work.subject(ctx) == pin)
+        check(work.HEX.fullmatch(pin) and work.subject(ctx) == pin, "registration")
         # A separate CLI login cannot prove a bridge's subject. Require the same pinned peer.
         if not peer.subject_hash:
-            raise Retry
-        check(peer.subject_hash == pin and peer.connection == item["connection"])
+            raise Retry("identity")
+        check(peer.subject_hash == pin and peer.connection == item["connection"], "registration")
     elif not ctx.repository_binding:
         # Matching device, server URL or project names alone cannot identify an account.
-        raise Retry
+        raise Retry("identity")
     if isinstance(peer, Cli):
         expected = getattr(ctx, "url", None) or ctx.connection["url"]
-        check(expected and peer.env.get("Z4_MEMORY_URL") == expected)
+        check(expected and peer.env.get("Z4_MEMORY_URL") == expected, "registration")
 
 
 def claim(now):
     with work.queue() as db:
         work.expire(db, now)
         row = db.execute(
-            "SELECT p.body,p.target,p.attempts,p.position,p.batch FROM pending p JOIN policy a ON a.target=p.target "
-            "WHERE a.profile=? AND p.due<=? AND json_type(p.body,'$.end')='object' "
-            "AND (json_type(p.body,'$.close_only') IS NULL OR json_extract(p.body,'$.session_end')=1) "
-            "ORDER BY p.created,p.rowid LIMIT 1", (POLICY.name, now)).fetchone()
+            "SELECT p.body,p.target,p.attempts,p.position,p.batch " + work.READY +
+            " ORDER BY p.created,p.rowid LIMIT 1", (POLICY.name, now)).fetchone()
         if row:
             item = json.loads(row[0])
             db.execute("UPDATE pending SET due=? WHERE turn=?", (now + 60, item["turn"]))
@@ -134,25 +223,39 @@ def claim(now):
 
 def active(db, item, target):
     current = work.get(db, item["turn"])
-    check(current and work.permitted(db, target))
-    if current != item:
-        raise Retry
+    check(current and work.permitted(db, target), "registration")
+    # finish() sends a late handoff or report separately, on the same turn.
+    # Neither can alter packets already being prepared or retried.
+    expected = dict(item)
+    if current.get("session_end") is True:
+        expected["session_end"] = True
+    if "later" in current:
+        expected["later"] = current["later"]
+    if current != expected:
+        raise Retry("updated")
     latest = work.head(db, item["start_key"])
     if not latest:
         raise Retry
     return latest
 
 
-def prepare(item, head, registered, ctx, attempts):
+def prepare(item, head, registered, ctx, attempts, peer):
+    def build(record, **options):
+        if registered is None:
+            return peer.protected(ctx, item, record, **options)
+        return list(packets(item, record, registered(ctx), **options))
+
     if item.get("close_only"):
-        check(head["turn"] == item["turn"])
-        return list(packets(item, None, registered(ctx), close=True))
+        check(head["turn"] == item["turn"], "discarded")
+        return build(None, close=True)
+    if item.get("report_only"):
+        return build(None, close=head["turn"] == item["turn"])
     try:
         record = capture.convert(transcript, item, head)
     except capture.Pending:
         if attempts < FLUSH_ATTEMPTS:
             raise
-        check(head["turn"] == item["turn"])
+        check(head["turn"] == item["turn"], "discarded")
         record = dict(capture="summary", capture_reason="recording not finalized")
     review = False
     previous = item.get("previous")
@@ -162,16 +265,16 @@ def prepare(item, head, registered, ctx, attempts):
             review = capture.convert(transcript, previous, head)["capture"] == "full"
         except (capture.Pending, capture.Discard):
             pass
-    return list(packets(item, record, registered(ctx), review=review, close=head["turn"] == item["turn"]))
+    return build(record, review=review, close=head["turn"] == item["turn"])
 
 
 def transfer(peer, registered, job, clock):
     item, target, attempts, position, previous = job
-    ctx = authorize(item, target, peer)
+    ctx, peer = authorize(item, target, peer)
     verify_actor(item, ctx, peer)
     with work.queue() as db:
         head = active(db, item, target)
-    parts = prepare(item, head, registered, ctx, attempts)
+    parts = prepare(item, head, registered, ctx, attempts, peer)
     # Store only a digest and a cursor. Never spool a second copy of a transcript.
     batch = sha256()
     for name, data in parts:
@@ -180,50 +283,57 @@ def transfer(peer, registered, job, clock):
     # A late SessionEnd can append a close but cannot change a pending handoff.
     batch.update(body({k: item.get("model", {}).get(k) for k in SESSION}))
     signature = batch.hexdigest()
-    check(not previous or signature == previous)
+    if previous and signature != previous:
+        raise Reject("changed")
     for index, (op, data) in enumerate(parts):
         if index < position:
             continue
         verify_actor(item, ctx, peer)
         with work.queue() as db:
             if active(db, item, target) != head:
-                raise Retry
+                raise Retry("updated")
             db.execute("UPDATE pending SET batch=?,position=?,due=? WHERE turn=?",
                        (signature, index, int(clock()) + 60, item["turn"]))
         reply = peer(op, data)
         if not isinstance(reply, dict) or not reply:
             raise Retry
-        check(reply.get("ok", True) is True and not reply.get("isError") and not reply.get("error"))
+        check(reply.get("ok", True) is True and not reply.get("isError") and not reply.get("error"), "refused")
         args = json.loads(data)
         for field in ("agent", "project", "start_key", "repository_binding", "turn"):
             if field in reply and field in args:
-                check(reply[field] == args[field])
+                check(reply[field] == args[field], "refused")
         if op == "steps" and args.get("final") and reply.get("complete") is not True:
             with work.queue() as db:
                 db.execute("UPDATE pending SET position=1 WHERE turn=?", (item["turn"],))
-            raise Retry
+            raise Retry("incomplete")
         if op == "review" and reply.get("linked") is False:
             raise Retry
 
 
-def defer_close(db, item):
-    """Stop may be delivered before the session ends. Retain just the pending handoff."""
-    if item.get("session_end") or item["step"] is not None or not item.get("model", {}).get("outcome"):
-        return False
-    head = work.head(db, item["start_key"])
+def finish(db, item, target):
+    """Keep only the pending handoff or a report that arrived during a send."""
     current = work.get(db, item["turn"])
-    if not current or not head or head["turn"] != item["turn"]:
+    if not current or not work.permitted(db, target):
         return False
-    for field in ("prompt", "previous", "refs", "parent_path", "path"):
-        current.pop(field, None)
-    current["model"] = {k: current["model"][k] for k in SESSION if k in current["model"]}
-    current["close_only"] = True
-    db.execute("UPDATE pending SET body=?,batch=NULL,position=0,attempts=0,due=0 WHERE turn=?",
-               (work.encode(current), current["turn"]))
+    work.delivered(db, item, target)
+    latest = work.head(db, item["start_key"])
+    closing = (latest and latest["turn"] == item["turn"] and not item.get("session_end"))
+    later = current.get("later", {})
+    handoff = {k: v for k, v in current.get("model", {}).items() if k in SESSION}
+    if not later and not (closing and (handoff or current.get("session_end"))):
+        return False
+    pending = work.receipt(db, item["turn"])
+    if not pending:
+        return False
+    supplement(pending, {**handoff, **later})
+    if closing and current.get("session_end"):
+        pending["session_end"] = True
+    db.execute("UPDATE pending SET body=?,batch=NULL,position=0,attempts=0,due=0,reason=NULL WHERE turn=?",
+               (work.encode(pending), item["turn"]))
     return True
 
 
-def send_one(peer, registered, *, clock=time.time):
+def send_one(peer=None, registered=None, *, clock=time.time):
     """Attempt one ended turn. The host never needs a worker to be available."""
     try:
         job = claim(int(clock()))
@@ -232,19 +342,53 @@ def send_one(peer, registered, *, clock=time.time):
         item, target, attempts, _, _ = job
         try:
             transfer(peer, registered, job, clock)
-            status = "sent"
-        except (Reject, capture.Discard, PermissionError, KeyError, ValueError, TypeError):
+            status, reason = "sent", "closed" if item.get("close_only") else "sent"
+        except (Reject, capture.Discard, PermissionError, KeyError, ValueError, TypeError) as exc:
             status = "rejected"
-        except (Retry, capture.Pending, OSError, subprocess.SubprocessError):
+            reason = str(exc) if isinstance(exc, Reject) and exc.args else (
+                "discarded" if isinstance(exc, capture.Discard) else "registration")
+        except (Retry, capture.Pending, OSError, subprocess.SubprocessError) as exc:
             status = "retry" if attempts + 1 < MAX_ATTEMPTS else "expired"
+            reason = str(exc) if isinstance(exc, Retry) and exc.args else (
+                "recording" if isinstance(exc, capture.Pending) else "offline")
         with work.queue() as db:
-            if status == "retry":
+            if status == "retry" and reason == "updated":
+                # An event raced the policy check. Reclaim its latest state in this
+                # worker, with a fresh grant and no network failure penalty.
+                db.execute("UPDATE pending SET due=0 WHERE target=? AND turn=?", (target, item["turn"]))
+            elif status == "retry":
                 delay = min(21600, 2 ** (attempts + 1))
-                db.execute("UPDATE pending SET attempts=attempts+1,due=? WHERE target=? AND turn=?",
-                           (int(clock()) + delay, target, item["turn"]))
-            elif status != "sent" or not defer_close(db, item):
-                db.execute("DELETE FROM pending WHERE target=? AND turn=?", (target, item["turn"]))
+                db.execute("UPDATE pending SET attempts=attempts+1,due=?,reason=? WHERE target=? AND turn=?",
+                           (int(clock()) + delay, reason, target, item["turn"]))
+            elif reason in ("policy", "binding"):
+                n, = db.execute("SELECT count(*) FROM pending WHERE target=?", (target,)).fetchone()
+                work.count(db, reason, n)
+                work.forget(db, target)
+            else:
+                work.count(db, "expired" if status == "expired" else reason)
+                if status != "sent" or not finish(db, item, target):
+                    db.execute("DELETE FROM pending WHERE target=? AND turn=?", (target, item["turn"]))
         return status
     except Exception:
         # Keep a failed worker isolated from the native hook and its tool decision.
         return "unavailable"
+
+
+def main():
+    os.umask(0o077)
+    # Each package has its own parser. At most one of its processes may wait
+    # on the device lock, so simultaneous stops on different hosts are not lost.
+    with (work.STORE / (POLICY.name + ".lock")).open("a") as waiting:
+        try:
+            fcntl.flock(waiting, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        with (work.STORE / "sender.lock").open("a") as worker:
+            fcntl.flock(worker, fcntl.LOCK_EX)
+            for _ in range(work.MAX_PENDING):
+                if send_one() in ("idle", "unavailable"):
+                    break
+
+
+if __name__ == "__main__":
+    main()

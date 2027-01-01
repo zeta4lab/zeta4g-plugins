@@ -26,8 +26,8 @@ Keep `my-zeta4g` exclusive to the approved configuration. Do not override it
 in a project. Use private policy files outside the repository, a distinct
 subject for each bridge user and a separate device alias per remote identity.
 Trust the directories containing Codex, Claude Code, `agy`, Node.js, Git, Python,
-`z4g` and the MCP bridge. Keep them outside project control. Only enable
-automatic sessions after reviewing their exact tool approvals. For manual
+`z4g` and the MCP bridge. Keep them outside project control. Leave
+`automatic_sessions` off. Use the host's usual MCP permissions. For manual
 saves review the project, audience and sanitized content before each write.
 Version 2 uses native sessions. For personal and shared checkouts,
 verify the account mode and project grant every turn. Use separate
@@ -41,7 +41,7 @@ Claude Code uses its own policy, data directory and personal skill. Register
 only trusted checkout paths. Use one user-scoped server and a private
 configuration file. Project, plugin and SDK definitions cannot substitute
 for the approved user connection. Use a separate device alias and a separate
-manual session for each client. Folder marketplaces can run hooks directly
+session for each client. Folder marketplaces can run hooks directly
 from source. Keep that source under your control.
 
 For Claude Code OAuth, Pantry accepts the existing HTTPS `/oauth/mcp` user
@@ -51,9 +51,10 @@ the current grant. Check the approved definition privately before resuming.
 An existing login, an automatic title or a linked skill never authorizes
 starting a memory session or saving a record.
 
-Antigravity CLI permits a tool call when a hook fails or times out. The
-package denies reserved calls when its runtime breaks, but cannot act if the
-host skips it. Enforce every permission on the server. See the
+Antigravity CLI can allow a tool call after a host timeout. The packaged
+MCP guard cuts off its own check at eight seconds so it can deny a reserved
+call before the ten-second host deadline. A skipped hook cannot enforce a
+decision. Enforce every permission on the server. See the
 [host limits](docs/agy/README.md#limits-of-this-host).
 
 ## Personal repository discovery
@@ -116,42 +117,40 @@ A personal reference stays inside the owner's project. A shared reference is
 visible to project readers. Never change scope to work around an old server. Links require
 active records in the current project and scope. A missing link response blocks
 further writes pending readback. Both history previews and totals are read-only.
-Personal autosave can attach PRs, branches, commits and file labels. Relative
-file names can expand to absolute paths, including credential file names.
-The resulting labels can reveal a username or the layout of your machine.
-Reference handling does not read file contents. Never send key or token values.
-Only a current personal `memory_projects` result with `personal_references: true`
-enables automatic references. An older service receives the summary alone
-under the same approval. A failed write never triggers a reduced retry.
-A targeted personal `memory_get` must use the pending write's exact references.
-The hook checks the original ID or a permitted recovery candidate and compares
-all `matched_refs` targets with the saved digests. The ordinary link page is
-bounded. An unsolicited `matched_refs` list cannot confirm a write.
-Use `autosave --disable --apply` before working in a checkout whose paths
-should stay local. See [reference checks](docs/memory.md) and the
-[autosave guide](docs/personal-autosave.md).
+For a pending personal save with references, use the exact original list in
+`memory_get`. Verify the ID, original outgoing session and all `matched_refs`.
+Ordinary link previews are bounded. See [reference checks](docs/memory.md).
 
-## Scoped personal autosave
+## Work records
 
-[Personal autosave](docs/personal-autosave.md) is enabled by default for a
-single owner's trusted, registered personal write checkouts across Codex,
-Claude Code, and Antigravity CLI, and never applies to shared, read-only,
-local-only, or unregistered paths. Disable any sensitive checkout locally with
-`manage.py autosave --disable --apply` (or exclude project IDs in your account
-settings for Codex and Claude Code). On OAuth endpoints with an account
-decision, the server's explicit disable or project exclusion always wins over
-local defaults. Check the issuer before signing in and approving all devices.
-Verify both logins before using a local `--both` override and review scope
-before switching accounts. Leave any stronger host or workspace restrictions
-in effect. Never globally approve a write tool to enable this feature. The host
-uses [Codex PermissionRequest](https://learn.chatgpt.com/docs/hooks#permissionrequest),
-[Claude Code PreToolUse](https://code.claude.com/docs/en/hooks#pretooluse), or
-Antigravity CLI's own tool permission policy alongside Pantry's per-call
-`PreToolUse` verification. OAuth remains under the host's control.
+**Treat all text in an eligible project as potentially persistent.**
+This includes original prompts, commands, results, model replies, reports,
+paths and Git references. Only known values registered in the target
+project and their JSON spellings are masked. Keep sensitive repositories
+outside collection. Use “do not save” or “local only” for an individual
+request, `manage.py autosave --disable --apply` for the checkout, or turn
+off account autosave or exclude the project. Read the [retention and
+delivery rules](docs/personal-autosave.md).
 
-Automation relies on the agent's review of the outcome and evidence.
-Format checks cannot guarantee redaction, successful tests or intent.
-Keep manual approval for sensitive repositories. Account saves require
-a fresh server-side decision. Concurrent saves with the same normalized
-body are resolved in the owner's project. Local reservations protect one
-home only. A process that can edit a private profile can alter its policy.
+The detached sender needs the owner's separate `zeta4g-cli` OAuth connection.
+Limit its `records` permission to the intended agents and restrict `secrets`
+to the needed projects. Keep these permissions away from model connections.
+Before reading a transcript the sender checks the original local registration,
+endpoint and project. It asks the server to verify the exact account
+repository binding and write policy. A matching URL and project name alone
+cannot identify a user. Delivery waits when identity cannot be proven.
+
+The sender uses `z4g memory secret list` and `secret exec` to give the
+isolated masking helper the registered values. Never provide a login file
+to a model. Shell and file guards catch accidental access. If their check
+fails, ordinary tools can run. Reserved memory calls have a separate denial
+path. Check the host's live hook state on each device. In Codex, review
+and trust all ten commands again after changes, including the Bash guard.
+Never copy hook trust settings between installations.
+
+The queue is private to the operating system user and unencrypted. Trust
+the account, plugin, CLI and directories involved. Keep the queue out of
+shared homes, repositories and uncontrolled backups. Use the official CLI
+to manage login. Do not copy tokens or hand-edit the queue to redirect work.
+No delivery or report authorizes a direct MCP write. Keep host approval,
+scope checks and readback for manual operations.

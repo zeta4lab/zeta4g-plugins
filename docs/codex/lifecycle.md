@@ -7,16 +7,16 @@ in `/hooks` and enable one copy of the hooks per repository.
 
 | Event | Action |
 | --- | --- |
-| SessionStart | Check the exact root, global delegation and enabled copies. Recover a local checkpoint. In automatic mode, verify the project and reuse or start the authorized memory session. |
-| UserPromptSubmit | Recognize development requests with a limited vocabulary, prompt for checkpoints and respect user titles. |
+| SessionStart | Check the exact root, global delegation and enabled copies. Recover a local checkpoint. The hook makes no remote call. |
+| UserPromptSubmit | Mark the request, respect exclusions and ask for a checkpoint. |
 | PreToolUse (MCP) | Check the reserved connection, project, session and configured memory scope. Record a pending save before dispatch. |
 | PreToolUse (Bash) | A separate local guard refuses commands that name the `z4g` login file. If the guard fails, the command can run. MCP checks keep their own rules. |
-| PermissionRequest | For opted-in personal work, allow one exact native memory operation already checked by PreToolUse in this turn. Leave other approvals to Codex. |
-| PostToolUse | Validate explicit checkpoints, track edits and compare saved content with the original session. |
+| PermissionRequest | Apply only existing approvals to exact operations checked by PreToolUse. Leave other approvals to Codex. |
+| PostToolUse | Pair reports and grants, validate checkpoints, track edits and compare saved content with the original session. |
 | PreCompact | Snapshot the last progress summary, Git status and verification flags. |
-| Stop | Compare Git status with the reviewed state and request missing development checks at most once per turn. |
+| Stop | Freeze the recording boundary, wake the sender and check for outstanding manual work. |
 | Interrupt | Preserve progress and outstanding save receipts for recovery. |
-| SessionEnd | Mark the session ended locally and clean temporary files without an MCP call. |
+| SessionEnd | Record session end locally and wake the sender without waiting for the network. |
 
 A completed turn leaves the conversation open. The skill does not authorize
 a commit, push, deployment or conversation closure.
@@ -24,8 +24,8 @@ a commit, push, deployment or conversation closure.
 ## Account-linked checkouts
 
 For an [account-linked repository](../account-repositories.md) with no
-explicit checkout entry, `SessionStart` grants no project. A development
-prompt checks existing local limits. When needed the offline global path
+explicit checkout entry, `SessionStart` grants no project. A
+request checks existing local limits. When needed the offline global path
 gate reports `scope=workspace` for one empty `pantry_workspaces` request.
 After a local folder and owner match and GitHub verification, it reports
 `scope=discovery` for one `pantry_repository` request. A device profile
@@ -81,25 +81,19 @@ or no active handoff, global Pantry can apply the same principles itself.
 Only the active installed skill determines ownership. This choice does not
 change session ownership or memory permissions.
 
-`UserPromptSubmit` adds a fixed reminder on the first recognized development
-request of a new turn. The per-thread lock and last guided turn ID suppress
-another start or clarification on repeated delivery, compaction and resume.
-Required scope guidance can still appear. Its limited vocabulary can miss requests. The skill
-also handles direct use, repeated reminders and resumes. The hook does not
-rewrite the input. Prompt preparation requires no second model call,
-separate optimizer installation or additional storage.
+`UserPromptSubmit` handles every request in a registered checkout. A
+per-thread lock and recent native turn IDs suppress duplicate guidance.
+The hook leaves the user's wording intact and needs no extra model call.
 
-## Personal autosave
+## Work records
 
-[Personal autosave](../personal-autosave.md) is enabled by default for
-registered personal write checkouts (opt out with `manage.py autosave --disable --apply`)
-and accepts one `memory=auto` finish after review and passing tests. A
-registered personal OAuth writer also checks `memory_projects` with no
-arguments so the paired hook can apply any active account decision or project
-exclusion. The server creates a session only for a new record that needs one. A
-competing device retrieves the original record without adopting its session.
-The local ledger coordinates clients in one home. Shell commands, shared
-writes, and session closure remain outside this grant.
+[Work records](../personal-autosave.md) are on by default for eligible
+personal write projects. Use “do not save”, “local only” or
+`manage.py autosave --disable --apply`. The sender checks account
+policy and binding before reading the selected transcript. A stop can
+trigger delivery even if the model omitted its report. Later events can
+supplement the same turn. Session end is separate. A failed delivery
+leaves ordinary CLI work available. Check `work_delivery` in `doctor --json`.
 
 ## Checkout and title controls
 
@@ -159,7 +153,7 @@ pending state and use the doctor steps below before changing settings.
    unfinished checkpoints under the same binding. Another thread may still
    be active. A fresh start cannot infer its end from age.
 2. If the project, device or access looks wrong, run **doctor**. It checks
-   local connection settings, bridge grants and explicit automatic approvals.
+   local connection settings, bridge grants and work delivery counts.
    For a local Base check, `doctor --server` invokes `z4g setup --status`
    and `z4g server doctor` without showing child output. It reports their
    exit status. Inspect detailed diagnostics privately. It does not enroll,
@@ -198,7 +192,7 @@ process filters, report the limitation and review manually.
 
 ## When the first event is a prompt
 
-If no startup event reached Pantry, a recognized first prompt can still
+If no startup event reached Pantry, a first prompt can still
 apply the selected title policy to a verified root thread.
 Status reports `session_start_seen=false`. Check hook trust and try a new
 thread to verify startup. Outside Git, naming one registered personal project
@@ -206,8 +200,8 @@ uses that project's title policy without selecting it or opening memory.
 
 ## When a session ends
 
-In automatic write mode the next eligible start can close explicitly ended
-sessions with fixed summaries. In manual mode ask **status** to list ended
+For work records, the sender uses the same start key to close the session.
+For manual MCP sessions, ask **status** to list ended
 and long-idle sessions, then explicitly authorize one ID. Version 2 marks
 inactive sessions as `stale` after seven days if no save needs verification.
 Resuming the old thread invalidates its selection. The skill checks the selected

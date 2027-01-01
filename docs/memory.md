@@ -5,8 +5,8 @@
 Start with the registered connection, a current `memory_projects` grant and
 `memory_context` in the configured scope. These operations use version 2
 registrations. Review the exact input, destination and audience of each
-manual write with the user. Personal autosave can include references as described
-in the [autosave guide](personal-autosave.md#saving-and-verification).
+manual write with the user. For Git references on work records, see the
+[work record guide](personal-autosave.md#saving-and-verification).
 
 | Request | Conditions | Evidence to check |
 | --- | --- | --- |
@@ -23,8 +23,7 @@ Look for `personal_references: true` in the personal `memory_projects` reply.
 The flag describes server support only. It never grants write access.
 Older servers may reject private references or bound stats and links. Keep the
 scope and binding unchanged. Keep requested manual references intact and
-pause if the server cannot accept them. Only [autosave](personal-autosave.md)
-can select a summary alone before dispatch. A local `updates --auto` choice does not approve
+pause if the server cannot accept them. A local `updates --auto` choice does not approve
 history reads, metadata writes or links.
 
 For a topic such as `index-refresh`, a new save supersedes the active record.

@@ -7,11 +7,14 @@ import re
 import shlex
 import stat
 import subprocess
+import sys
 import time
 
 import autosave
+import checkout
 from checkout import fingerprint
 import exclusions
+import guard
 import references
 from state import AGENT, HOME, POLICY, digest, git, private_dir, trusted_file
 
@@ -37,16 +40,20 @@ def queue(create=False):
         except FileExistsError:
             pass
     trusted_file(DATABASE)
-    db = sqlite3.connect(DATABASE, timeout=0)
+    db = sqlite3.connect(DATABASE, timeout=0.04)
     try:
         with db:
             db.execute("BEGIN IMMEDIATE")
             if create:
                 db.execute("CREATE TABLE IF NOT EXISTS policy (target TEXT PRIMARY KEY, profile TEXT, "
-                           "checkout TEXT, inherited_from TEXT, verified_session TEXT)")
+                           "checkout TEXT, inherited_from TEXT, registration TEXT)")
                 db.execute("CREATE TABLE IF NOT EXISTS pending (turn TEXT PRIMARY KEY, target TEXT, "
                            "start_key TEXT, created INTEGER, body TEXT, attempts INTEGER DEFAULT 0, "
-                           "due INTEGER DEFAULT 0, position INTEGER DEFAULT 0, batch TEXT)")
+                           "due INTEGER DEFAULT 0, position INTEGER DEFAULT 0, batch TEXT, reason TEXT)")
+                db.execute("CREATE TABLE IF NOT EXISTS totals (profile TEXT, reason TEXT, count INTEGER, "
+                           "PRIMARY KEY(profile,reason))")
+                db.execute("CREATE TABLE IF NOT EXISTS receipts (turn TEXT PRIMARY KEY, target TEXT, "
+                           "created INTEGER, body TEXT)")
                 db.execute("CREATE INDEX IF NOT EXISTS by_target ON pending(target)")
                 db.execute("CREATE TABLE IF NOT EXISTS heads (start_key TEXT PRIMARY KEY, target TEXT, "
                            "created INTEGER, marker TEXT)")
@@ -77,8 +84,17 @@ def connection(ctx):
     return fingerprint(getattr(ctx, "url", None) or getattr(ctx, "connection", None))
 
 
+def count(db, reason, n=1, profile=POLICY.name):
+    db.execute("INSERT INTO totals VALUES (?,?,?) ON CONFLICT(profile,reason) "
+               "DO UPDATE SET count=count+excluded.count", (profile, reason, n))
+
+
 def expire(db, now):
+    for profile, n in db.execute("SELECT profile,count(*) FROM pending JOIN policy USING(target) "
+                                 "WHERE created<=? GROUP BY profile", (now - MAX_AGE,)):
+        count(db, "expired", n, profile)
     db.execute("DELETE FROM pending WHERE created<=?", (now - MAX_AGE,))
+    db.execute("DELETE FROM receipts WHERE created<=?", (now - MAX_AGE,))
     db.execute("DELETE FROM heads WHERE created<=?", (now - MAX_AGE,))
 
 
@@ -88,8 +104,8 @@ def allowed(ctx):
             and autosave.enabled(ctx))
 
 
-def policy(ctx, obj):
-    """Use only the matched, validated native projects response. Unset is on."""
+def policy(ctx, obj, *, agent=AGENT):
+    """Check the actor answering projects. The CLI speaks for its own client, not the agent."""
     if not isinstance(obj, dict) or not isinstance(obj.get("project_access"), list):
         return False
     rule = obj.get("personal_autosave")
@@ -99,7 +115,7 @@ def policy(ctx, obj):
             or ctx.repository_binding and (obj["projects"] != [ctx.project] or len(obj["project_access"]) != 1)
             or obj.get("repository_binding") != ctx.repository_binding or len(rows) != 1
             or rows[0].get("role") != "write" or rows[0].get("write_consent_required") is not False
-            or not isinstance(rule, dict) or rule.get("agent") != AGENT or type(rule.get("version")) is not int
+            or not isinstance(rule, dict) or rule.get("agent") != agent or type(rule.get("version")) is not int
             or rule["version"] != 1 or type(rows[0].get("autosave")) is not bool):
         return False
     if rule.get("state") == "unset":
@@ -116,6 +132,7 @@ def forget(db, key):
     db.execute("DELETE FROM policy WHERE target=?", (key,))
     db.execute("DELETE FROM pending WHERE target=?", (key,))
     db.execute("DELETE FROM heads WHERE target=?", (key,))
+    db.execute("DELETE FROM receipts WHERE target=?", (key,))
 
 
 def revoke(ctx):
@@ -140,11 +157,14 @@ def disable(root, profiles):
 def withdraw(ctx, d, native):
     """A repeated event may explicitly withdraw just this request."""
     request = d.pop("work", {}) if native and d.get("work", {}).get("native") == native else {}
+    if request:
+        d["no_save"] = True
     if native and DATABASE.exists():
         turn = request.get("turn") or "zt-" + fingerprint([session(ctx), native])[:32]
         with queue() as db:
             item = get(db, turn)
             db.execute("DELETE FROM pending WHERE target=? AND turn=?", (target(ctx), turn))
+            db.execute("DELETE FROM receipts WHERE target=? AND turn=?", (target(ctx), turn))
             latest = head(db, session(ctx))
             if latest and latest["turn"] == turn:
                 if item and item.get("previous"):
@@ -242,6 +262,8 @@ def begin(ctx, d, request, text=None, recent=None):
     history = recent if recent is not None else d.get("recent_prompts")
     if previous.get("turn") and (history is None or history[-2:] == [previous["native"], request["native"]]):
         request["prior"] = previous["turn"]
+    if getattr(ctx, "host_pid", None):
+        request["host_pid"] = ctx.host_pid
     d["work"] = request
     if not DATABASE.exists():
         return ""
@@ -286,9 +308,20 @@ def projects(ctx, d, obj, text=None):
     parent = (getattr(ctx, "account_entry", None) or {}).get("worktree_of")
     if ctx.inherited:
         parent = ctx.primary
+    # SessionEnd revokes the native tool grant. Keep only the registration evidence
+    # needed to revalidate the checkout and binding independently at delivery.
+    proof = None
+    if ctx.repository_binding:
+        row = checkout.read_json(checkout.record_path(ctx.root, ctx.sid))
+        if (row.get("phase") != "active" or row.get("binding") != ctx.repository_binding
+                or row.get("repository") != d.get("repository") or row.get("turn") != d.get("turn")):
+            return ""
+        proof = encode({k: row[k] for k in ("version", "phase", "agent", "session", "binding", "local",
+                        "anchor", "project", "repository", "automatic", "policy", "workspace", "connection",
+                        "device", "gh") if k in row})
     with queue(create=True) as db:
         db.execute("INSERT OR REPLACE INTO policy VALUES (?,?,?,?,?)",
-                   (target(ctx), POLICY.name, digest(str(ctx.root)), digest(str(parent)) if parent else None, ctx.sid))
+                   (target(ctx), POLICY.name, digest(str(ctx.root)), digest(str(parent)) if parent else None, proof))
     if not d["work"].get("turn"):
         return open_turn(ctx, d, text)
     if not d["work"]["path"]:
@@ -317,7 +350,7 @@ def head(db, start_key):
 def remember(db, item, key):
     # Only one branch marker per session. Do not copy content or chain prior markers.
     fields = ("turn", "session", "start_key", "native", "path", "parent_path", "step",
-              "prompt_hash", "begin", "end")
+              "prompt_hash", "begin", "end", "host_pid")
     marker = {k: item[k] for k in fields if k in item}
     db.execute("INSERT OR REPLACE INTO heads VALUES (?,?,?,?)",
                (item["start_key"], key, int(time.time()), encode(marker)))
@@ -361,6 +394,7 @@ def open_turn(ctx, d, text=None):
             db.execute("DELETE FROM pending WHERE turn=? AND json_extract(body,'$.close_only')=1",
                        (previous["turn"],))
         if db.execute("SELECT count(*) FROM pending").fetchone()[0] >= MAX_PENDING:
+            count(db, "full")
             return ""
         if previous and previous["turn"] != turn:
             if previous.get("end") and previous["turn"] == request.get("prior"):
@@ -372,8 +406,11 @@ def open_turn(ctx, d, text=None):
                            (turn, key, start_key, now, encode(item)))
         if added.rowcount:
             remember(db, item, key)
-    request["turn"] = turn
-    return (f" Local work report for {turn}. Run python3 -I -B {REPORT} {turn} <<'JSON' "
+    request.update(turn=turn, start_key=start_key)
+    help_text = attempt(notice, ctx, d)
+    return (f" {help_text} Local work report for {turn}. Use start_key={start_key} with device={ctx.device} "
+            "only for reviewed durable memory_save. Never start or end a work session. "
+            f"Run python3 -I -B {REPORT} {turn} <<'JSON' "
             "with one JSON object and a final JSON line. "
             "Supply request, acceptance, title, report, result, verification and checks when known. "
             "Did the user explicitly accept or correct the previous answer? Only then include "
@@ -389,6 +426,50 @@ def update(db, item):
     db.execute("UPDATE pending SET body=? WHERE turn=?", (encode(item), item["turn"]))
 
 
+def receipt(db, turn):
+    row = db.execute("SELECT created,body FROM receipts WHERE turn=?", (turn,)).fetchone()
+    if row and row[0] > int(time.time()) - MAX_AGE:
+        return json.loads(row[1])
+
+
+def delivered(db, item, key):
+    """A late report or end can fill empty fields, never replay the recording."""
+    proof = {k: item[k] for k in ("agent", "project", "device", "session", "start_key", "turn", "native",
+             "step", "prompt_hash", "begin", "registration", "connection", "root", "repository_binding",
+             "repository", "subject_hash", "host_pid", "session_end") if k in item}
+    proof.update(end={"kind": item["end"]["kind"]}, report_only=True, closed=bool(item.get("session_end")),
+                 filled={**item.get("filled", {}), **{k: fingerprint(v) for k, v in item.get("model", {}).items()}})
+    db.execute("INSERT OR REPLACE INTO receipts SELECT turn,target,created,? FROM pending WHERE turn=? AND target=?",
+               (encode(proof), item["turn"], key))
+    db.execute("DELETE FROM receipts WHERE rowid IN (SELECT rowid FROM receipts ORDER BY created DESC, "
+               "rowid DESC LIMIT -1 OFFSET ?)", (MAX_PENDING,))
+
+
+def resume(db, item, key):
+    if db.execute("SELECT count(*) FROM pending").fetchone()[0] >= MAX_PENDING:
+        count(db, "full")
+        return False
+    return db.execute("INSERT INTO pending (turn,target,start_key,created,body) "
+                      "SELECT turn,target,?,created,? FROM receipts WHERE turn=? AND target=?",
+                      (item["start_key"], encode(item), item["turn"], key)).rowcount == 1
+
+
+def finish_session(db, turn, key):
+    item = get(db, turn)
+    old = item or receipt(db, turn)
+    if not old or old.get("session_end") or not permitted(db, key):
+        return
+    latest = head(db, old["start_key"])
+    if not latest or latest["turn"] != turn:
+        return
+    old["session_end"] = True
+    if item:
+        update(db, old)
+    else:
+        old["close_only"] = True
+        resume(db, old, key)
+
+
 def replay(ctx, d, path):
     """agy may replay an idle invocation or reuse the step on a different branch."""
     request = d.get("work", {})
@@ -400,7 +481,7 @@ def replay(ctx, d, path):
                 and boundary(path) == item["end"]["mark"])
 
 
-def end(ctx, d, native, kind, answer=None, path=None):
+def end(ctx, d, native, kind, answer=None, path=None, text=None):
     if not native or not allowed(ctx):
         return
     request = d.get("work", {})
@@ -411,19 +492,23 @@ def end(ctx, d, native, kind, answer=None, path=None):
         turn = "zt-" + fingerprint([session(ctx), native])[:32]
     if not turn or not DATABASE.exists():
         return
+    if text and request.get("turn") == turn and not request["path"]:
+        fallback(ctx, request, text)
     with queue() as db:
         item = get(db, turn)
+    if kind == "SessionEnd" and (not item or item.get("end")):
+        with queue() as db:
+            finish_session(db, turn, target(ctx))
+        return
     if not item or item["start_key"] != session(ctx):
         return
     if item.get("end"):
         # Never widen an already observed boundary, including a late disk flush.
-        if kind == "SessionEnd" or (answer and "answer_hash" not in item["end"]):
+        if answer and "answer_hash" not in item["end"]:
             with queue() as db:
                 item = get(db, turn)
                 if item and item.get("end"):
-                    if kind == "SessionEnd":
-                        item["session_end"] = True
-                    elif item["end"]["kind"] == kind and isinstance(answer, str):
+                    if item["end"]["kind"] == kind and isinstance(answer, str):
                         item["end"].setdefault("answer_hash", digest(answer))
                     update(db, item)
         return
@@ -448,6 +533,20 @@ def end(ctx, d, native, kind, answer=None, path=None):
                 remember(db, item, target(ctx))
 
 
+def origin(pending, obj):
+    """A duplicate can return this session's ID while the record still belongs to an older one."""
+    from checkpoint import SESSION
+    links = [r.get("target") for r in obj.get("links", [])
+             if r.get("relation") == "IN_SESSION" and r.get("direction") == "out"]
+    if len(links) != 1 or not SESSION.fullmatch(links[0]):
+        raise ValueError
+    if links[0] == pending.get("session_id"):
+        return pending
+    if pending.get("duplicate") is not True or not pending.get("id"):
+        raise ValueError
+    return dict(pending, session_id=links[0])
+
+
 def record(ctx, d, args, result):
     if not isinstance(args, dict):
         return ""
@@ -461,6 +560,64 @@ def record(ctx, d, args, result):
 def attempt(action, *args):
     """Storage is optional. Its failure must never approve or block a tool."""
     try:
-        return action(*args) or ""
+        result = action(*args) or ""
+        # Only an eligible request can wake older work, including on another checkout.
+        if (action in (begin, end, observed) and args[1].get("work")) or (action == record and result):
+            attempt(wake)
+        return result
     except Exception:
         return ""
+
+
+def diagnostics():
+    """Return counts only. Never query a remote account or inspect a transcript."""
+    result = {"waiting": {}, "totals": {}}
+    if not DATABASE.exists():
+        return result
+    try:
+        with queue() as db:
+            result["totals"] = dict(db.execute("SELECT reason,count FROM totals WHERE profile=?", (POLICY.name,)))
+            result["waiting"] = dict(db.execute(
+                "SELECT CASE WHEN json_type(body,'$.end') IS NULL THEN 'open' "
+                "WHEN json_extract(body,'$.close_only')=1 AND json_type(body,'$.session_end') IS NULL "
+                "THEN 'session_end' ELSE COALESCE(reason,?) END,count(*) "
+                "FROM pending JOIN policy USING(target) WHERE profile=? GROUP BY 1",
+                ("ready" if guard.z4g() else "cli_missing", POLICY.name)))
+    except Exception:
+        return {"unavailable": True}
+    return result
+
+
+def notice(ctx, d, message=""):
+    """A connection problem is advisory and is announced at most once per session."""
+    if d.get("delivery_notice") or d.get("local") or ctx.memory_scope == "local":
+        return ""
+    if not message and allowed(ctx):
+        waiting = diagnostics().get("waiting", {})
+        if not guard.z4g() or any(k not in ("open", "ready", "session_end") for k in waiting):
+            message = "Work delivery unavailable. Continue locally. Check Pantry doctor for counts."
+    if message:
+        d["delivery_notice"] = True
+    return message
+
+
+READY = ("FROM pending p JOIN policy a ON a.target=p.target WHERE a.profile=? AND p.due<=? "
+         "AND json_type(p.body,'$.end')='object' AND (json_type(p.body,'$.close_only') IS NULL "
+         "OR json_extract(p.body,'$.session_end')=1)")
+
+
+def wake():
+    """Do no remote work in the host. A busy or unavailable worker can wait for another event."""
+    if not DATABASE.exists():
+        return
+    now = int(time.time())
+    with queue() as db:
+        expire(db, now)
+        if not db.execute("SELECT 1 " + READY + " LIMIT 1", (POLICY.name, now)).fetchone():
+            return
+    if not guard.z4g():
+        return
+    worker = Path(__file__).resolve().with_name("sender.py")
+    subprocess.Popen([sys.executable, "-I", "-B", worker], cwd=worker.parent,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     close_fds=True, start_new_session=True)

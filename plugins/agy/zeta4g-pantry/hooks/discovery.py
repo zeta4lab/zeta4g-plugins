@@ -151,8 +151,9 @@ def route(ctx, ev, call, receipt):
     private_dir(RUNTIME)
     with lock(private_dir(path.parent), 0):
         previous = read_json(path) if os.path.lexists(path) else {}
-        if first and not (previous.get("phase") == "active" and previous.get("child_pending")
-                          and previous.get("prompt") == digest(ev["lastUserInput"])):
+        if first and not (previous.get("phase") == "active"
+                          and previous.get("prompt") == digest(ev["lastUserInput"])
+                          and (previous.get("child_pending") or previous["first_step"] == ev["initialNumSteps"])):
             return begin(ctx, ev, policy, gitdir, path, previous, start)
         if previous.get("phase") == "blocked":
             return None

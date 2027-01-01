@@ -83,19 +83,6 @@ def configured_server():
     return cfg["mcp_servers"][SERVER]
 
 
-def automatic_tools(mode):
-    names = {"memory_projects", "memory_context", "memory_get"}
-    if mode == "write":
-        names.update(("memory_session_start", "memory_session_end"))
-    return names
-
-
-def approved(server, name):
-    return (name not in server.get("disabled_tools", [])
-            and ("enabled_tools" not in server or name in server["enabled_tools"])
-            and server.get("tools", {}).get(name, {}).get("approval_mode") == "approve")
-
-
 def connection(ctx):
     """Require the same transport and destination as the user's named connection."""
     server = configured_server()
@@ -178,6 +165,8 @@ def before_save(d, tool, args):
             attempt = revision.receipt(d, args)
         else:
             attempt = receipt(args)
+            if "start_key" in args:
+                attempt.update(start_key=args["start_key"], turn=d["work"]["turn"])
             if "topic" in args and (head := mem["topic_check"].get("head")):
                 attempt["heads"] = [head]
         mem.pop("topic_check", None)
@@ -369,8 +358,11 @@ def refusal(ctx, d, tool, args):
         return "scope"
     if tool in READ_ARGS:
         return read_refusal(tool, args)
-    if ctx.mode != "write":
+    if ctx.mode != "write" or d.get("no_save"):
         return "readonly"
+    work_key = d.get("work", {}).get("start_key")
+    if work_key and tool in ("memory_session_start", "memory_session_end"):
+        return "session"
     if tool == artifacts.LINK:
         return access_refusal(mem) or artifacts.link_refusal(ctx, d, args)
     if d.get("pending_save") and (d["pending_save"].get("link")
@@ -420,14 +412,20 @@ def refusal(ctx, d, tool, args):
         if reason := artifacts.save_refusal(ctx, d, args):
             return reason
         if (set(args) - {"agent", "device", "request_id", "type", "project", "scope", "topic", "refs",
-                         "session_id", "title", "content", "importance"}
+                         "session_id", "start_key", "title", "content", "importance"}
                 or not args.get("content") or not args.get("title")):
             return "arguments"
         if mem.get("closed"):
             return "closed"
         if args.get("scope") != ctx.memory_scope:
             return "scope"
-        if not mem.get("id") or args.get("session_id") != mem["id"]:
+        if work_key or "start_key" in args:
+            import work
+            if (not work_key or args.get("start_key") != work_key or "session_id" in args
+                    or args.get("type") in ("task", "episode") or work.session(ctx) != work_key
+                    or not work.allowed(ctx)):
+                return "session"
+        elif not mem.get("id") or args.get("session_id") != mem["id"]:
             return "session"
         if args.get("type") not in TYPES:
             return "arguments"
@@ -543,6 +541,11 @@ def observe(ctx, d, tool, args, response):
             if (not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]
                     or obj["id"] == args.get("id")):
                 raise ValueError
+            if pending.get("start_key"):
+                if (not SESSION.fullmatch(obj["session_id"]) or type(obj.get("duplicate")) is not bool
+                        or pending.get("session_id") not in (None, obj["session_id"])):
+                    raise ValueError
+                pending.update(session_id=obj["session_id"], duplicate=obj["duplicate"])
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
             if tool == "memory_save":
@@ -560,7 +563,16 @@ def observe(ctx, d, tool, args, response):
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
-                if matches(ctx, pending, obj, args["id"], selected="refs" in args):
+                proof = pending
+                if pending.get("start_key"):
+                    import work
+                    proof = work.origin(pending, obj)
+                if matches(ctx, proof, obj, args["id"], selected="refs" in args):
+                    if proof is not pending:
+                        d.pop("pending_save")
+                        mem.pop("written", None)
+                        mem["health"] = "read"
+                        return "Existing record verified in another session. Omit it from derived."
                     verified(d, args["id"])
                 elif (pending.get("references") and mem.get("personal_references") is True
                       and "refs" not in args and not artifacts.references_match(pending, obj, False)):
@@ -630,9 +642,11 @@ def describe(ctx, d):
     issue = mode_warning(ctx, mem)
     if issue:
         return details + " " + issue
-    if mem.get("id"):
+    if key := d.get("work", {}).get("start_key"):
+        details += f" Use start_key={key} only for durable knowledge. Pantry handles work sessions."
+    elif mem.get("id"):
         details += " Session " + mem["id"] + "."
-    elif mem.get("request"):
+    elif mem.get("request") and ctx.memory_scope == "shared":
         details += " Use start request_id " + mem["request"] + " if authorized."
     if revision.automatic(ctx):
         details += " Personal record updates approved for this checkout."
@@ -673,7 +687,9 @@ def matches(ctx, pending, obj, mid, *, selected=False):
         and m.get("agent") == AGENT
         and (not ctx.requires_mode or m.get("device") == ctx.device)
         and valid
-        and save_fingerprint(dict(m, session_id=pending["session_id"])) == pending["fingerprint"]
+        and pending.get("session_id")
+        and save_fingerprint(dict(m, session_id=None if pending.get("start_key") else pending["session_id"]))
+        == pending["fingerprint"]
         and any(link.get("relation") == "IN_SESSION"
                 and link.get("direction", None if ctx.requires_mode else "out") == "out"
                 and link.get("target") == pending["session_id"]
@@ -685,17 +701,18 @@ def verified(d, mid):
     proof = d.pop("pending_save")
     mem = d["memory"]
     mem.update(verified=mid, last_save=dict(proof, id=mid), health="ready")
+    if proof.get("start_key"):
+        seen = d.setdefault("verified_knowledge", {})
+        records = seen.setdefault(proof["turn"], [])
+        if mid not in records and len(records) < 32:
+            records.append(mid)
+        if len(seen) > 32:
+            del seen[next(iter(seen))]
     if "revises" in proof or "link" in proof:
         if not mem.get("id"):
             mem["health"] = "read"
     else:
         mem["written"] = mid
-    if "account" in proof:
-        if proof["account"]["duplicate"]:
-            mem.pop("written", None)
-            mem["health"] = "ready" if mem.get("id") else "read"
-        else:
-            mem["id"] = proof["session_id"]
 
 
 def verify(ctx, d, mid):

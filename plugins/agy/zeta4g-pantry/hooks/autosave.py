@@ -81,15 +81,15 @@ def status(ctx):
 
 
 def configure(ctx, args):
-    if args.disable:
+    if args.disable or args.inherit:
         root, _ = repository(Path.cwd())
         if not root:
-            raise SystemExit("Start in the checkout whose personal autosave you want to disable.")
+            raise SystemExit("Start in the checkout whose work record preference you want to change.")
         target_ctx = SimpleNamespace(root=root)
         check_store(target_ctx)
         previous = preference(target_ctx)
-        updated = dict(version=1, disabled=True)
-        print("Disable personal autosave | this checkout")
+        updated = None if args.inherit else dict(version=1, disabled=True)
+        print("Inherit personal autosave | this checkout" if args.inherit else "Disable personal autosave | this checkout")
     else:
         if not ctx.requires_mode or ctx.memory_scope != "personal" or ctx.mode != "write":
             raise SystemExit("Personal autosave requires a registered personal write checkout.")
@@ -109,7 +109,10 @@ def configure(ctx, args):
         with lock(private_dir(STORE)):
             if preference(target_ctx) != previous:
                 raise SystemExit("Autosave preference changed. Preview again.")
-            atomic(consent_file(target_ctx), updated)
+            if args.inherit:
+                consent_file(target_ctx).unlink()
+            else:
+                atomic(consent_file(target_ctx), updated)
     if args.disable and args.apply:
         import work
         try:

@@ -3,7 +3,7 @@ import json
 import unittest
 
 from tests.codex.test_workspaces import PROJECT, REVISION, selector
-from tests.repositories import BINDING, KEY, clone, git
+from tests.repositories import BINDING, KEY, clone, git, identify
 from .lab import Lab, write_json
 
 
@@ -22,7 +22,7 @@ class Workspaces(unittest.TestCase):
         self.resolved = dict(self.missing, project=PROJECT, binding=BINDING)
         self.bound = dict(repository_binding=BINDING)
         self.grant = dict(self.bound, mode="personal", projects=[PROJECT],
-                          project_access=[dict(project=PROJECT, role="write", write_consent_required=False)],
+                          project_access=[dict(project=PROJECT, role="write", write_consent_required=False, autosave=False)],
                           personal_autosave=dict(version=1, agent="agy", state="unset", revision=None))
 
     def call(self, op, args, response, eager=False):
@@ -31,7 +31,7 @@ class Workspaces(unittest.TestCase):
                  else lab.memory(op, args))
         self.assertEqual(lab.event("PreToolUse", **event), {"decision": "allow"}, op)
         lab.event("PostToolUse", **event, result=json.dumps(response), error="")
-        return lab.invoke(1)
+        return identify(lab, lab.invoke(1))
 
     def denied(self, op, args):
         self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory(op, args)).get("decision"), "deny")
@@ -48,7 +48,7 @@ class Workspaces(unittest.TestCase):
         env = dict(lab.env, PLUGIN_ROOT=str(lab.plugin), ANTIGRAVITY_CONVERSATION_ID=lab.sid)
         lab.text = "핸드오프해."
         self.assertIn("pantry_workspaces once", lab.invoke(artifactDirectoryPath=str(brain), env=env))
-        self.assertEqual((cli / "annotations" / (lab.sid + ".pbtxt")).read_text(), 'title:"핸드오프 작성"')
+        self.assertFalse((cli / "annotations").exists())
         self.assertFalse(lab.invoke(1))
         self.denied("pantry_connect", self.query)
         self.assertIn("pantry_repository once", self.call("pantry_workspaces", {}, self.policy, eager=True))
@@ -65,11 +65,11 @@ class Workspaces(unittest.TestCase):
         self.denied("memory_context", dict(self.bound, project=PROJECT, shared=False))
         self.call("memory_projects", self.bound, self.grant)
         self.call("memory_context", dict(self.bound, project=PROJECT, shared=False), {"memories": []}, eager=True)
-        self.assertEqual(lab.state()["title"]["status"], "managed")
+        self.assertNotIn("owned", lab.state()["title"])
         self.assertNotIn("id", lab.state()["memory"])
         lab.begin()
         self.assertTrue(lab.state()["checks"]["begun"])
-        self.assertEqual(lab.state()["title"]["status"], "managed")
+        self.assertNotIn("owned", lab.state()["title"])
         self.assertFalse(lab.invoke())
         self.call("memory_context", dict(self.bound, project=PROJECT, shared=False), {"memories": []})
         self.assertIn("pantry_workspaces once", lab.submit("Fix the search bug"))
@@ -121,7 +121,7 @@ class Workspaces(unittest.TestCase):
         self.denied("memory_projects", self.bound)
 
     def test_no_discovery_for_local_opt_out_or_ambiguous_origin(self):
-        for prompt in ("Hello", "핸드오프가 뭐야?", "Fix the bug. No memory."):
+        for prompt in ("로컬에서만", "저장하지 마", "Fix the bug. No memory."):
             self.assertNotIn("pantry_workspaces", self.lab.submit(prompt))
         write_json(self.lab.policy, {"version": 2, "repositories": {}, "account_workspaces": False})
         self.assertNotIn("pantry_workspaces", self.lab.submit("Fix the bug"))

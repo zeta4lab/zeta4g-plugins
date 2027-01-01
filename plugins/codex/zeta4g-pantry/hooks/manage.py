@@ -13,6 +13,7 @@ import autosave
 import delegation
 import enrollment
 import guard
+import work
 import memory
 import registrations
 import recall
@@ -26,10 +27,10 @@ def binding(policy):
     ctx = Binding(Path.cwd(), policy)
     if not ctx.enabled:
         raise SystemExit("No matching checkout. Check the exact root and worktree_of setting.")
-    if ctx.auto and urlsplit(ctx.url).path == "/oauth/mcp":
-        raise SystemExit("OAuth uses Codex manual sessions; disable automatic_sessions for this binding.")
+    if ctx.auto:
+        raise SystemExit("Codex uses manual MCP sessions. Review pending work before disabling automatic_sessions.")
     try:
-        server, _ = memory.connection(ctx)
+        memory.connection(ctx)
     except memory.ERRORS:
         raise SystemExit("Check my-zeta4g in config.toml, the endpoint, bridge and project grants.")
     if ctx.codex:
@@ -37,10 +38,6 @@ def binding(policy):
             trusted_executable(ctx.codex, ctx.root, "codex")
         except memory.ERRORS:
             raise SystemExit(titles.REFUSED + " Or disable automatic titles.")
-    if ctx.auto:
-        for op in memory.automatic_tools(ctx.mode):
-            if not memory.approved(server, op):
-                raise SystemExit(f"Automatic mode needs an explicit approval for {op}.")
     return ctx
 
 
@@ -172,11 +169,12 @@ def hook_status(result, manifest):
     if result.get("errors"):
         return dict(hook_trust="unavailable")
     declared = json.loads(manifest.read_text())["hooks"]
-    events = {name[0].lower() + name[1:] for name in declared}
+    events = {name[0].lower() + name[1:]: len(groups) for name, groups in declared.items()}
     hooks = [h for h in result["hooks"] if h["source"] == "plugin"
              and h["key"].startswith("zeta4g-pantry@")]
     # One event can hold more than one command, such as the secret guard beside the memory check.
-    if len(hooks) != sum(map(len, declared.values())) or {h["eventName"] for h in hooks} != events:
+    if (len(hooks) != sum(events.values()) or len({h["key"] for h in hooks}) != len(hooks)
+            or any(sum(h["eventName"] == event for h in hooks) != n for event, n in events.items())):
         return dict(hook_trust="missing-or-duplicate")
     if any(Path(h["sourcePath"]) != manifest for h in hooks):
         return dict(hook_trust="different-installation")
@@ -237,6 +235,7 @@ def doctor(args):
                   "cross_client_recall": recall.status(ctx),
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
                   "live_mcp": "not_checked",
+                  "work_delivery": work.diagnostics(),
                   "secret_guard": guard.status(Path(__file__).with_name("hooks.json"))}
         if ctx.requires_mode:
             report["required_server_mode"] = ctx.memory_scope
@@ -251,6 +250,7 @@ def doctor(args):
     print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")
+    print(f"Work delivery {work.diagnostics()}")
     print(f"Secret guard: {guard.status(Path(__file__).with_name('hooks.json'))}")
     if duplicate:
         print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")

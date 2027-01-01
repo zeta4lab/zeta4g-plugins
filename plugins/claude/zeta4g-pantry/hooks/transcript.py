@@ -44,18 +44,21 @@ def messages(item, head):
                 continue
             # A sibling can share the prompt. Only the final response and its
             # descendants establish that the response survived the rewind.
-            chain = {uid}
             if selected and (current or compact or row.get("isCompactSummary")):
                 raise Summary
             if row["type"] in ("user", "assistant"):
                 if row["message"]["role"] != row["type"]:
                     raise Summary
+                chain = {uid}
                 selected.append(row)
                 if row["type"] == "assistant" and row["message"].get("stop_reason") == "end_turn":
                     done = True
                     if key == tip:
                         return selected
-            elif row["type"] not in ("attachment", "system", "progress"):
+            elif row["type"] in ("attachment", "system", "progress"):
+                # Metadata can be either a parent or a sibling of the tool result.
+                chain.add(uid)
+            else:
                 raise Summary
     raise Pending
 

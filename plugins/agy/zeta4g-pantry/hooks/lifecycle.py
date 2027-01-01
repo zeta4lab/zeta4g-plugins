@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import subprocess
 
 from state import Context, device_policy, digest, forget_turn, git_info, lock, pending, worktree_stamp
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp, title_stamp
@@ -24,7 +25,6 @@ LIMIT = 4 * 1024 * 1024
 CONTEXT_LIMIT = 8000
 ACTIONS = ("PreInvocation", "PreToolUse", "PostToolUse", "Stop")
 COMMAND = str(Path(__file__).resolve().with_name("checkpoint.py"))
-OFFLINE = "Zeta4G unavailable or unverified. Keep the handoff local. Report the limitation."
 BEGIN = ("Session context only. In this registered checkout, follow the zeta4g-handoff skill once "
          f"per request and send begin or pivot. {START_HINT} Write title in the user's prompt language. "
          "Checkpoint helper " + shlex.quote(COMMAND))
@@ -121,10 +121,51 @@ def bounded(prefix, summary):
 def clear_turn(ctx, d):
     memory.require_readback(d)
     d.pop("selected_close", None)
+    d.pop("no_save", None)
     d.update(active=False, checks={})
     for key in ("review_stamp", "inflight", "notices"):
         d.pop(key, None)
     d["memory"].pop("written", None)
+
+
+def host_pid():
+    """Only the invoking host counts, never a short-lived hook shell."""
+    pid = os.getppid()
+    for _ in range(4):
+        if pid <= 1:
+            break
+        if Path("/proc/self/stat").exists():
+            # Only the parent name and PID, never command arguments.
+            stats = Path(f"/proc/{pid}/stat").read_text()
+            command, fields = stats.split("(", 1)[1].rsplit(")", 1)
+            parent = fields.split()[1]
+        else:
+            parent, command = subprocess.check_output(
+                ["/bin/ps", "-p", str(pid), "-o", "ppid=,comm="], text=True,
+                stderr=subprocess.DEVNULL, timeout=0.05).strip().split(None, 1)
+        name = Path(command).name
+        if name == "agy":
+            return pid
+        if name not in ("sh", "bash", "dash", "zsh"):
+            break
+        pid = int(parent)
+
+
+def previous_sessions(ctx):
+    """Stop means idle. Only a later invocation and a vanished host prove an end."""
+    if not work.DATABASE.exists() or not work.allowed(ctx):
+        return
+    key = work.target(ctx)
+    with work.queue() as db:
+        for (marker,) in db.execute("SELECT marker FROM heads WHERE target=? AND start_key!=?",
+                                    (key, work.session(ctx))):
+            row = json.loads(marker)
+            pid = row.get("host_pid")
+            if row.get("end") and type(pid) is int and pid > 1:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    work.finish_session(db, row["turn"], key)
 
 
 def invocation(ctx, d, ev, recent=None):
@@ -156,7 +197,7 @@ def invocation(ctx, d, ev, recent=None):
     ctx.cleanup()
     ready = memory.connection_ready(ctx, d)
     if not ready:
-        details = memory.CONNECTION_CHANGED
+        details = work.attempt(work.notice, ctx, d, memory.CONNECTION_CHANGED)
     d.update(active=True, outcome="pending", local=exclusions.local(prompt), idle=False)
     if exclusions.protected(prompt):
         d["title"] = {"status": "protected", "explicit": True}
@@ -164,6 +205,10 @@ def invocation(ctx, d, ev, recent=None):
         titles.initial(ctx, d, ctx.project, ev)
     if d["local"]:
         details = "Local checkpoints only. Do not use MCP."
+    ctx.host_pid = work.attempt(host_pid)
+    if not exclusions.declined(prompt):
+        work.attempt(previous_sessions, ctx)
+    d["no_save"] = exclusions.declined(prompt)
     request = work.marker(turn, prompt, ev.get("transcriptPath"), step)
     extra = work.attempt(work.begin, ctx, d, request, prompt, recent)
     summary = dict(previous, label=ctx.label, git=d["baseline"], unfinished=pending(ctx))
@@ -279,7 +324,7 @@ def checkpoint(ctx, d, data, result_text=""):
                       title=d.get("title", {}).get("status", "unset"),
                       outcome=d.get("outcome"),
                       registration="account" if ctx.repository_binding else "worktree" if ctx.inherited else "checkout",
-                      personal_autosave=autosave.status(ctx),
+                      personal_autosave=autosave.status(ctx), work_delivery=work.diagnostics(),
                       unfinished=pending(ctx))
         status.update(closures.status(ctx, d))
         status["cross_client_recall"] = recall.status(ctx)
@@ -349,7 +394,7 @@ def after(ctx, d, ev, call):
         response = {"isError": True} if ev.get("error") else ev.get("result")
         issue = memory.observe(ctx, d, op, args, response)
         if not issue and d["memory"].get("health") == "unverified":
-            issue = OFFLINE
+            issue = "MCP result unverified. Discard this result and check access."
         if issue:
             notify(d, issue)
         if op == "memory_projects":
