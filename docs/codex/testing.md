@@ -27,7 +27,7 @@ or external model request. The native session uses a loopback HTTP fixture.
 
 | Check | What it exercises |
 | --- | --- |
-| Package | Marketplace identity, version, licenses, four skill manifests, nine hook commands and the exact included files |
+| Package | Marketplace identity, version, licenses, four skill manifests, ten hook commands and the exact included files |
 | Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
 | Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
 | Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |

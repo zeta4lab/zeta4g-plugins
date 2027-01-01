@@ -35,7 +35,7 @@ flowchart LR
     End -->|Approved save and readback| Memory
 ```
 
-Nine [Codex hooks](lifecycle.md) connect these steps. Automatic titles and
+Ten [hook commands](lifecycle.md) handle nine Codex events. Automatic titles and
 automatic session management are opt-in. With `titles --auto`, the default
 `replace` mode can replace existing titles and later edits by you or Codex.
 Add `--preserve` to protect both or `--replace` to switch back. A question
@@ -88,8 +88,11 @@ already registered device. Review the proposed change before applying it.
 The global skill keeps existing device checks and delegates the workflow
 to one active `zeta4g-pantry:handoff`. It adds no hooks.
 
-For most compatible releases, update only the plugin. Review changed hooks
-in `/hooks` and reopen Codex. The global file stays in place. The
+For most compatible releases, update only the plugin. Version `0.6.2` adds a
+`PreToolUse` guard for Bash commands that name the `z4g` login file.
+After updating, Codex asks you to trust the hooks again. Review them in
+`/hooks` before reopening Codex. The guard cannot block calls until you
+trust it. The global file stays in place. The
 [doctor skill](lifecycle.md#global-delegation) checks the link and
 flags duplicate enabled plugins. Each device keeps its own permissions,
 credentials and checkpoint data.
@@ -121,7 +124,8 @@ to force a clean installation.
    your project, label, device alias and approved memory scope. It defaults to read access and
    manual sessions. Approve the exact root before applying. Linked Git
    worktrees [follow this registration](connections.md#bind-a-checkout).
-4. **Inspect the nine commands in `/hooks`** and trust only those you accept.
+4. **Inspect the ten commands in `/hooks`** and trust only those you accept.
+   Check both `PreToolUse` entries, one for MCP and one for Bash.
    Restart Codex in the registered root. Check `/mcp` and ask for a live
    project check. Verify the configured scope before using a record.
 

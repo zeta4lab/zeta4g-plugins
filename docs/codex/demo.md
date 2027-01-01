@@ -20,9 +20,9 @@ does not trust hooks or make a model request.
 
 ```text
 Installed zeta4g-pantry@zeta4g 0.6.2
-Discovered setup, doctor, status and handoff with 9 hooks awaiting review
+Discovered setup, doctor, status and handoff with 10 hooks awaiting review
 Checked the installed helpers in an isolated checkout
-One global entry follows the updated handoff with nine unique plugin hooks
+One global entry follows the updated handoff with ten unique plugin hooks
 Removed the plugin and marketplace from the test profile
 ```
 
@@ -91,7 +91,7 @@ Subsequent runs only refresh the managed sections of an unmodified linked
 skill when a newer release changes them. Reopen Codex and run
 `doctor --json` in a registered checkout. Look for `"global_skill": "linked"`
 and `"duplicate_plugins": false`. Confirm one enabled global skill, one
-Pantry plugin and nine reviewed plugin hooks in Codex.
+Pantry plugin and ten reviewed plugin hooks in Codex.
 
 전역 연결은 기기별로 한 번만 설정합니다. 계정 자동 인식에 이전 전역 경로 검사기를
 쓰는 기기는 [검사기 갱신 절차](../account-repositories.ko.md#기존-설정과-해제)를 확인하세요.
@@ -112,7 +112,9 @@ created a new skill, restore removes just that entry. The backup stays private.
 For a GitHub marketplace refresh the snapshot and install the reviewed version.
 For a local marketplace, switch the checkout to the reviewed version first and
 use just the second command. If pinned to a Git ref, update that pin to the
-intended release first. Review changed hooks and reopen Codex after updating.
+intended release first. After updating, review `/hooks` and reopen Codex.
+The new Bash guard in 0.6.2 cannot block access to the `z4g` login file
+until you trust it.
 
 ```sh
 codex plugin marketplace upgrade zeta4g
