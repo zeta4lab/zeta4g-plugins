@@ -94,6 +94,20 @@ recall data already sent. See [privacy and retention](../PRIVACY.md).
   from another session keeps its original link. Never write a second summary
   to compensate for a missing work report.
 
+## Continuing in a new conversation
+
+On a topic change the model can send `handoff=true` with an outcome and
+next steps or open questions in the same local report for the latest turn.
+This requires a verified personal registration and a current write grant.
+The sender rechecks access and policy, sends the turn first and uses the
+existing session close. Stop alone, compaction and resume do not request a
+handoff. You choose whether to start a new conversation after one suggestion.
+
+After the registration and policy check, the hook points to the existing
+project `memory_brief` once. When `sessions[0].handoff` is true, review
+`outcome`, `next_steps` and `open_questions`. Previews can be truncated.
+Keep the new session's own key. Work continues locally if access fails.
+
 ## Check delivery
 
 Run `python3 -I -B "$PANTRY/hooks/manage.py" doctor --json`. Local

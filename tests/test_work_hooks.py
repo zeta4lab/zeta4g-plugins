@@ -8,6 +8,7 @@ import os
 import sqlite3
 import sys
 from threading import Barrier
+from types import SimpleNamespace
 import uuid
 import subprocess
 import time
@@ -415,6 +416,58 @@ sys.addaudithook(started)
             self.release.touch()
         wait_for(lambda: not rows(lab))
         self.assertEqual(self.calls().count("turn"), 1)
+
+    def test_handoff_only_after_bound_policy_and_explicit_report(self):
+        for agent in CLIENTS:
+            with self.subTest(agent=agent):
+                e = Events(self, agent)
+                e.lab.env["PATH"] = "/usr/bin:/bin"
+                e.prompt("Change topics")
+                notice = e.projects()
+                self.assertNotIn("sessions[0]", notice)
+                self.assertNotIn("handoff=true", notice)
+                turn = rows(e.lab)[0]["turn"]
+                e.report(turn, dict(handoff=True, outcome="Done", next_steps="Check"), ok=False)
+                e.stop()
+                self.assertNotIn("session_end", rows(e.lab)[0])
+
+        for client in prepare(self):
+            lab = client.lab
+            lab.env["PATH"] = "/usr/bin:/bin"
+            before = client.resolve()
+            self.assertNotIn("sessions[0]", before)
+            grant = dict(approval(client), repository_binding=BINDING)
+            lab.checkpoint("begin", title="Repair search", goal="Check", plan="Run tests")
+            first = client.call("brief", {}, grant)
+            self.assertIn("sessions[0]", first)
+            self.assertIn("handoff=true", first)
+            self.assertIn("memory_brief", first)
+            self.assertNotIn("sessions[0]", client.call("brief", {}, grant))
+            item = rows(lab)[-1]
+            event = SimpleNamespace(case=self, lab=lab, agent=item["agent"])
+            for bad in (dict(handoff=True), dict(handoff=True, outcome="Done"),
+                        dict(handoff=1, outcome="Done", next_steps="Check")):
+                Events.report(event, item["turn"], bad, ok=False)
+            fields = dict(outcome="Passed", open_questions="Follow up?")
+            Events.report(event, item["turn"], fields)
+            self.assertNotIn("session_end", rows(lab)[-1])
+            signal = dict(fields, handoff=True)
+            self.assertIn("new conversation", Events.report(event, item["turn"], signal))
+            self.assertNotIn("new conversation", Events.report(event, item["turn"], signal))
+            ready = rows(lab)[-1]
+            self.assertTrue(ready["session_end"])
+            self.assertNotIn("end", ready)
+            self.assertNotEqual(lab.state()["status"], "ended")
+            stop(lab)
+            self.assertEqual(rows(lab)[-1]["end"]["kind"], "stop")
+            client.resolve("Resume here")
+            self.assertNotIn("sessions[0]", client.call("brief", {}, grant))
+            current = rows(lab)[-1]
+            self.assertNotEqual(current["turn"], item["turn"])
+            self.assertEqual(current["start_key"], item["start_key"])
+            Events.report(event, item["turn"], signal, ok=False)
+            self.assertNotIn("session_end", current)
+            self.assertNotIn("new conversation", Events.report(event, current["turn"], signal))
 
     def test_declared_end_and_late_report_use_the_original_turn(self):
         x, _ = self.fixture("ok")

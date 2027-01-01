@@ -117,9 +117,13 @@ def packets(item, record, values, *, review=False, close=False):
             report.validate(fields)
         except (TypeError, ValueError):
             raise Reject("invalid") from None
+    explicit = fields.pop("handoff", False)
     handoff = None
     if close and item.get("session_end") and not item.get("closed"):
         closing = {k: fields[k] for k in report.SESSION if k in fields}
+        if explicit:
+            check(common.get("repository_binding"))
+            closing["turn"] = item["turn"]
         closing.setdefault("outcome", "Session ended.")
         handoff = body(dict(common, **closing))
     if item.get("close_only"):

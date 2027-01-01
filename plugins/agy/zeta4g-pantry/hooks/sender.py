@@ -17,7 +17,8 @@ import checkout
 import discovery
 import guard
 import memory
-from report import SESSION, supplement
+from checkpoint import SESSION as SESSION_ID
+from report import CLOSE_FIELDS, SESSION, supplement
 from state import AGENT, POLICY, Binding, digest, repository
 import transcript
 from wire import Reject, Retry, body, check, packets
@@ -249,9 +250,8 @@ def prepare(item, head, registered, ctx, attempts, peer):
 
     if item.get("close_only"):
         check(head["turn"] == item["turn"], "discarded")
+    if item.get("report_only") or item.get("close_only"):
         return build(None, close=True)
-    if item.get("report_only"):
-        return build(None, close=head["turn"] == item["turn"])
     try:
         record = capture.convert(transcript, item, head)
     except capture.Pending:
@@ -267,7 +267,7 @@ def prepare(item, head, registered, ctx, attempts, peer):
             review = capture.convert(transcript, previous, head)["capture"] == "full"
         except (capture.Pending, capture.Discard):
             pass
-    return build(record, review=review, close=head["turn"] == item["turn"])
+    return build(record, review=review, close=True)
 
 
 def transfer(peer, registered, job, clock, cursor):
@@ -280,16 +280,18 @@ def transfer(peer, registered, job, clock, cursor):
     parts = prepare(item, head, registered, ctx, attempts, peer)
     # Store only a digest and a cursor. Never spool a second copy of a transcript.
     batch = sha256()
+    # Freeze the masked close together with an explicit handoff. A native
+    # SessionEnd alone may still append a packet after a turn was claimed.
     for name, data in parts:
-        if name != "session" or item.get("close_only"):
+        if name != "session" or item.get("close_only") or item.get("model", {}).get("handoff"):
             batch.update(name.encode() + b"\0" + data + b"\n")
-    # A late SessionEnd can append a close but cannot change a pending handoff.
     batch.update(body({k: item.get("model", {}).get(k) for k in SESSION}))
     signature = batch.hexdigest()
     if previous and signature != previous:
         raise Reject("changed")
+    latest = head["turn"] == item["turn"]
     for index, (op, data) in enumerate(parts):
-        if index < position:
+        if index < position or (op == "session" and not latest):
             continue
         verify_actor(item, ctx, peer)
         with work.queue() as db:
@@ -306,6 +308,10 @@ def transfer(peer, registered, job, clock, cursor):
         for field in ("agent", "project", "start_key", "repository_binding", "turn"):
             if field in reply and field in args:
                 check(reply[field] == args[field], "refused")
+        if op == "session" and "turn" in args:
+            if (reply.get("ended") is not True or not isinstance(reply.get("session_id"), str)
+                    or not SESSION_ID.fullmatch(reply["session_id"])):
+                raise Retry("incomplete")
         if op == "steps" and args.get("final") and reply.get("complete") is not True:
             with work.queue() as db:
                 db.execute("UPDATE pending SET position=1 WHERE turn=?", (item["turn"],))
@@ -313,6 +319,9 @@ def transfer(peer, registered, job, clock, cursor):
         if op == "review" and reply.get("linked") is False:
             raise Retry
         cursor.update(target=target, turn=item["turn"], batch=signature, position=index, confirmed=True)
+    if not latest and not item.get("closed"):
+        # This claim completed the turn only. Do not attest a skipped close in the receipt.
+        item.pop("session_end", None)
 
 
 def finish(db, item, target):
@@ -324,14 +333,16 @@ def finish(db, item, target):
     latest = work.head(db, item["start_key"])
     closing = (latest and latest["turn"] == item["turn"] and not item.get("session_end"))
     later = current.get("later", {})
-    handoff = {k: v for k, v in current.get("model", {}).items() if k in SESSION}
+    if not closing:
+        later = {k: v for k, v in later.items() if k not in CLOSE_FIELDS}
+    handoff = {k: v for k, v in current.get("model", {}).items() if closing and k in SESSION}
     if not later and not (closing and (handoff or current.get("session_end"))):
         return False
     pending = work.receipt(db, item["turn"])
     if not pending:
         return False
     supplement(pending, {**handoff, **later})
-    if closing and current.get("session_end"):
+    if closing and (current.get("session_end") or later.get("handoff")):
         pending["session_end"] = True
     db.execute("UPDATE pending SET body=?,batch=NULL,position=0,attempts=0,due=0,reason=NULL WHERE turn=?",
                (work.encode(pending), item["turn"]))

@@ -1,11 +1,13 @@
 """Native Antigravity event pairing for a new approved personal checkout."""
 import json
+from types import SimpleNamespace
 from tests import briefing
 import unittest
 
 from tests.codex.test_workspaces import PROJECT, REVISION, selector
 from tests.repositories import BINDING, KEY, clone, git, identify
 from tests.test_work_hooks import DUMMY, execute, rows, wait_for
+from tests.work import Events
 from .lab import Lab, write_json
 
 
@@ -38,7 +40,7 @@ class Workspaces(unittest.TestCase):
     def denied(self, op, args):
         self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory(op, args)).get("decision"), "deny")
 
-    def send_after_unset(self, mode):
+    def send_after_unset(self, mode, *, handoff=False):
         lab = self.lab
         root = lab.home / "fixture"
         root.mkdir()
@@ -53,6 +55,10 @@ class Workspaces(unittest.TestCase):
         self.call("memory_brief", self.bound, self.grant)
         item, = rows(lab)
         self.assertEqual((item["agent"], item["project"], item["repository_binding"]), ("agy", PROJECT, BINDING))
+        if handoff:
+            Events.report(SimpleNamespace(case=self, lab=lab, agent="agy"), item["turn"],
+                          dict(handoff=True, outcome="Completed", open_questions="Which follow-up?"))
+            self.assertTrue(rows(lab)[0]["session_end"])
         self.assertFalse((root / "calls").exists())
         self.assertNotEqual(lab.stop().get("decision"), "block")
         if mode == "offline":
@@ -72,6 +78,9 @@ class Workspaces(unittest.TestCase):
 
     def test_cli_brief_failure_keeps_work_local(self):
         self.assertEqual(self.send_after_unset("offline"), ["status", "brief"])
+
+    def test_explicit_handoff_still_checks_the_current_cli_policy(self):
+        self.assertEqual(self.send_after_unset("excluded", handoff=True), ["status", "brief"])
 
     def test_first_request_title_project_creation_and_read(self):
         lab = self.lab

@@ -92,10 +92,38 @@ def replay(cfg, expected):
             assert len(turns) == (1 if count == 3 else 2)
             assert all(r["episode"] == replies[0][1] and r["session_id"] == prior["session_id"] for r in turns)
             expected[lab.turn] = dict(agent="codex", session=prior["session_id"], episode=replies[0][1], count=count)
+        # The report arrives after Stop and the receipt. Discard a real close
+        # response, then reclaim the same pending row with a fresh CLI adapter.
+        lab.grant_report()
+        assert "new conversation" in lab.handoff()
         for _ in range(2):
             with work.queue() as db:
                 work.finish_session(db, lab.turn, job["target"])
-        assert send() == "sent" and send() == "idle"
+        closes = []
+
+        def lose_close(cli, op, data):
+            assert op in ("brief", "session")
+            reply = original(cli, op, data)
+            if op == "session":
+                assert reply == dict(ended=True, session_id=prior["session_id"])
+                assert json.loads(data)["turn"] == lab.turn
+                closes.append(sha256(data).digest())
+                if len(closes) == 1:
+                    raise sender.Retry("offline")
+            return reply
+
+        def last():
+            result = model(cfg, "codex", "memory_brief", dict(project=lab.ctx.project, shared=False,
+                           repository_binding=lab.ctx.repository_binding))
+            return result["sessions"][0]
+
+        with patch.object(sender.Cli, "__call__", lose_close):
+            assert send() == "retry" and send() == "idle"
+            sent = last()
+            assert sent["handoff"] and sent["id"] == prior["session_id"]
+            lab.now += 4
+            assert send() == "sent" and send() == "idle"
+            assert len(closes) == 2 and closes[0] == closes[1] and last() == sent
     finally:
         fixture.doCleanups()
 
@@ -118,6 +146,7 @@ def model(cfg, agent, name, args):
 def host(cfg, case, agent, client, expected):
     lab = client.lab
     lab.env["PATH"] = os.environ["PATH"]
+    notices = []
 
     def call(name, **args):
         if name.startswith("memory_"):
@@ -127,14 +156,14 @@ def host(cfg, case, agent, client, expected):
             assert lab.event("PreToolUse", **event) == {"decision": "allow"}
             reply = model(cfg, agent, name, args)
             lab.event("PostToolUse", **event, result=json.dumps(reply), error="")
-            repositories.identify(lab, lab.invoke(1))
+            notices.append(str(repositories.identify(lab, lab.invoke(1))))
         else:
             lookup = name == "pantry_repository"
             event = client.lookup() if lookup else client.envelope(name.removeprefix("memory_"), args)
             client.pre(event, automatic=lookup)
             assert event["tool_input"] == args
             reply = model(cfg, agent, name, args)
-            client.post(event, reply)
+            notices.append(str(client.post(event, reply)))
         return reply
 
     if agent == "agy":
@@ -152,8 +181,17 @@ def host(cfg, case, agent, client, expected):
     lab.checkpoint("begin", title="Repair search", goal="Find records", plan="Run tests")
     grant = call("memory_brief")
     assert grant["projects"] == ["alpha"] and grant["personal_autosave"]["state"] == "unset"
-    call("memory_brief", project="alpha", shared=False)
+    assert sum("sessions[0]" in s for s in notices) == 1
+    brief = call("memory_brief", project="alpha", shared=False)
     [item] = rows(lab)
+    if agent != "claude":
+        [previous] = [s for s in brief["sessions"] if s.get("handoff")]
+        assert previous["agent"] == "claude" and previous["id"] == next(
+            row["session"] for row in expected.values() if row["agent"] == "claude")
+        assert previous["outcome"] == "Built [JOINT_SAMPLE]"
+        assert previous["next_steps"] == "Run integration [JOINT_SAMPLE]"
+        assert previous["open_questions"] == "Ship when? [JOINT_SAMPLE]"
+        assert "start_key" not in previous and "turn" not in previous
     saved = call("memory_save", project="alpha", agent=agent, device=item["device"], type="decision",
                  basis="verified", title="Fixture " + agent, content="Verified knowledge for " + agent,
                  request_id="save-" + agent, scope="personal", start_key=item["start_key"], refs=["pr:71"])
@@ -164,13 +202,32 @@ def host(cfg, case, agent, client, expected):
     assert any(artifact == {"artifact": "pr:alpha:71"} and memory["id"] == mid
                for artifact, memory in (path["nodes"] for path in paths))
     event = SimpleNamespace(case=case, lab=lab, agent=agent)
-    Events.report(event, item["turn"], {"derived": [mid]})
+    assert all(v["session"] != saved["session_id"] for v in expected.values())
+    fields = {"derived": [mid]}
+    if agent == "claude":
+        fields.update(handoff=True, outcome="Built " + cfg["sample"],
+                      next_steps="Run integration " + json.dumps(cfg["sample"])[1:-1],
+                      open_questions="Ship when? " + cfg["sample"])
+    elif agent == "agy":
+        fields.update(handoff=True, outcome="Client ready", open_questions="Check the log?")
+    notice = Events.report(event, item["turn"], fields)
+    assert ("new conversation" in notice) == ("handoff" in fields)
+    if "handoff" in fields:
+        assert "new conversation" not in Events.report(event, item["turn"], fields)
+        assert rows(lab)[0]["session_end"] and "end" not in rows(lab)[0]
     assert rows(lab)[0]["model"]["derived"] == [mid]
     if agent == "agy":
+        lab.stop(fullyIdle=False)
+        assert "end" not in rows(lab)[0]
         lab.stop()
     else:
         stop(lab)
     wait_for(lambda: not rows(lab))
+    if agent == "agy":
+        after = model(cfg, agent, "memory_brief", dict(project="alpha", repository_binding=binding, shared=False))
+        latest = after["sessions"][0]
+        assert latest["handoff"] and latest["id"] == saved["session_id"] and "next_steps" not in latest
+        assert latest["open_questions"] == fields["open_questions"]
     expected[item["turn"]] = dict(agent=agent, session=saved["session_id"], derived=mid)
 
 
@@ -187,8 +244,8 @@ def main():
     try:
         codex, claude = repositories.prepare(case, url=cfg["url"])
         login(cfg, codex.lab.home)
-        host(cfg, case, "codex", codex, expected)
         host(cfg, case, "claude", claude, expected)
+        host(cfg, case, "codex", codex, expected)
         agy = Workspaces()
         case.addCleanup(agy.doCleanups)
         agy.setUp()

@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from tests.recording import digest, load
+from tests.work import report_command
 
 sender = load("codex", "sender")
 work = sender.work
@@ -152,6 +153,8 @@ class Peer:
                 return reply
         if op == "brief":
             return self.grant
+        if op == "session":
+            return dict(ended=True, session_id="ses-" + "2"*32)
         args = json.loads(data)
         return dict(turn=args.get("turn"), complete=args.get("final", False), linked=True)
 
@@ -196,6 +199,134 @@ class Delivery(unittest.TestCase):
 
     def send(self):
         return sender.send_one(self.peer, lambda ctx: self.values, clock=lambda: self.now)
+
+    def handoff(self, **changes):
+        import report
+        fields = dict(handoff=True, outcome='Ready "sample', next_steps="Recheck", open_questions="How?") | changes
+        turn = self.turn
+        cmd = report_command(Path(report.__file__), turn, fields)
+        output = report.stamp(self.ctx.sid, self.ctx.root, turn, fields)
+        return work.record(self.ctx, self.d, {"command": cmd}, output)
+
+    def grant_report(self):
+        self.d.update(turn=self.d["work"]["native"],
+                      memory=dict(access=True, server_mode="personal", project_write=True, work_policy=True))
+
+    def test_handoff_after_stop_reuses_receipt_and_lost_close(self):
+        self.grant_report()
+        self.values = {"DEMO": '"sample'}
+        self.assertEqual(self.send(), "sent")
+        self.assertIn("new conversation", self.handoff())
+        self.d.pop("handoff_advised", None)  # Lost local notice state, intact queue.
+        self.assertNotIn("new conversation", self.handoff())
+        self.assertTrue(self.current()["close_only"])
+        self.peer.action = lambda op, args: {} if op == "session" else None
+        self.assertEqual(self.send(), "retry")
+        self.now += 2
+        self.peer.action = None
+        self.assertEqual(self.send(), "sent")
+        self.assertNotIn("new conversation", self.handoff())
+        self.assertEqual(self.send(), "idle")
+        self.assertEqual([op for op, _ in self.peer.calls],
+                         ["brief", "turn", "steps", "turn", "brief", "session", "brief", "session"])
+        self.assertEqual(self.peer.calls[-1], self.peer.calls[-3])
+        close = unpack(self.peer.calls)[-1][1]
+        self.assertEqual(close, dict(start_key=work.session(self.ctx), turn=self.turn, agent="codex",
+                         device="lab", project="alpha", repository_binding=BINDING,
+                         outcome="Ready [DEMO]", next_steps="Recheck", open_questions="How?"))
+        with work.queue() as db:
+            proof = work.receipt(db, self.turn)
+            self.assertTrue(proof["closed"])
+            self.assertNotIn("Recheck", str(proof))
+        # A late report can fill the same Episode, without another session close.
+        self.assertNotIn("new conversation", self.handoff(title="Late", report="Checked"))
+        self.assertEqual(self.send(), "sent")
+        self.assertEqual([name for name, _ in self.peer.calls[-2:]], ["brief", "turn"])
+        self.assertEqual(unpack(self.peer.calls)[-1][1]["turn"], self.turn)
+        self.assertFalse(self.handoff(outcome="Changed"))
+        self.assertEqual(self.send(), "idle")
+
+    def test_handoff_on_frozen_steps_survives_retry_and_native_end(self):
+        self.grant_report()
+
+        def lose(op, data):
+            if op == "steps":
+                self.assertIn("new conversation", self.handoff(title="After", report="Supplement"))
+                work.end(self.ctx, self.d, "T", "SessionEnd")
+                raise sender.Retry
+
+        self.peer.action = lose
+        self.assertEqual(self.send(), "retry")
+        self.peer.action = None
+        self.now += 2
+        self.assertEqual(self.send(), "sent")
+        self.assertEqual(self.send(), "sent")
+        writes = [(op, v) for op, v in unpack(self.peer.calls) if op != "brief"]
+        self.assertEqual([op for op, _ in writes], ["turn", "steps", "steps", "turn", "turn", "session"])
+        self.assertEqual(writes[1], writes[2])
+        self.assertEqual(writes[-2][1]["report"], "Supplement")
+        self.assertEqual(writes[-1][1]["open_questions"], "How?")
+        self.assertEqual({v["turn"] for _, v in writes}, {self.turn})
+        self.assertIsNone(self.current())
+
+    def test_handoff_is_scoped_to_current_grant_and_latest_turn(self):
+        self.grant_report()
+        for bad in (dict(access=False), dict(server_mode="shared"), dict(project_write=False),
+                    dict(work_policy=False)):
+            with patch.dict(self.d["memory"], bad):
+                self.assertFalse(self.handoff())
+        with patch.object(self.ctx, "url", "https://changed.invalid/oauth/mcp"):
+            self.assertFalse(self.handoff())
+        self.assertNotIn("session_end", self.current())
+        self.assertIn("new conversation", self.handoff())
+        self.peer.action = lambda op, data: {} if op == "session" else None
+        self.assertEqual(self.send(), "retry")
+        previous = self.d, self.turn
+        self.start("resumed")
+        self.grant_report()
+        with patch.object(self, "d", previous[0]), patch.object(self, "turn", previous[1]):
+            self.assertFalse(self.handoff())
+        self.peer.action = None
+        self.now += 2
+        self.assertEqual(self.send(), "sent")
+        self.assertEqual(self.send(), "sent")
+        self.assertEqual(sum(op == "session" for op, _ in self.peer.calls), 1)
+        self.assertEqual(self.send(), "idle")
+        with work.queue(read=True) as db:
+            self.assertFalse(work.receipt(db, previous[1])["closed"])
+
+    def test_mask_change_cannot_rewrite_a_handoff_after_dispatch(self):
+        self.grant_report()
+        self.values = {'DEMO': '"sample'}
+        self.handoff()
+        self.peer.action = lambda op, args: {} if op == "session" else None
+        self.assertEqual(self.send(), "retry")
+        self.assertEqual(unpack(self.peer.calls)[-1][1]["outcome"], "Ready [DEMO]")
+        self.values = []
+        self.peer.action = None
+        self.now += 2
+        self.assertEqual(self.send(), "rejected")
+        self.assertEqual(sum(op == "session" for op, _ in self.peer.calls), 1)
+
+    def test_missing_close_confirmation_keeps_the_frozen_handoff(self):
+        self.grant_report()
+        self.handoff()
+        self.peer.action = lambda op, args: {"ended": False} if op == "session" else None
+        self.assertEqual(self.send(), "retry")
+        with work.queue(read=True) as db:
+            self.assertIsNone(work.receipt(db, self.turn))
+        self.now += 2
+        self.peer.action = None
+        self.assertEqual(self.send(), "sent")
+        self.assertEqual(self.peer.calls[-1], self.peer.calls[-3])
+
+    def test_handoff_does_not_override_revocation(self):
+        self.grant_report()
+        self.assertTrue(self.handoff())
+        self.peer.grant["project_access"][0]["role"] = "read"
+        self.assertEqual(self.send(), "rejected")
+        self.assertEqual([op for op, _ in self.peer.calls], ["brief"])
+        self.assertIsNone(self.current())
 
     def test_bound_account_and_omitted_subject_from_live_queue(self):
         self.assertNotIn("subject_hash", self.current())

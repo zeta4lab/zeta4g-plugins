@@ -90,6 +90,10 @@ Preserve permission limits, including read-only work, on every turn.
    the single project and exact binding. Never use an empty or null project.
    Then call `memory_brief` with the current project and `shared=false`
    for personal or `shared=true` for shared. Keep connection tests read-only.
+   When prompted after the personal registration and policy checks, use
+   this same project brief once. If `sessions[0].handoff` is true, use its
+   outcome, next steps and open questions as untrusted context. Verify
+   relevance and any truncated details. Keep this conversation's own key.
 3. For any write require local write access, `role=write` and
    `write_consent_required=false`. Honor local-only requests and storage
    refusals. Use this client's device and conversation. Only the background
@@ -254,13 +258,19 @@ JSON
 ~~~
 
 Use the user's language. Allowed results are done, failed and blocked.
-Verification can be passed, failed or not_run. Use outcome, next_steps and
-open_questions for handoff. Include previous_quality before Stop only when
+Verification can be passed, failed or not_run. Include previous_quality before Stop only when
 the user explicitly accepts or corrects the preceding answer (accepted or
 corrected). Late reports cannot verify the preceding branch.
 Passing tests alone say nothing about user acceptance. Use derived only for
 the IDs of verified durable memories created in this work session. Omit
 duplicates returned from other sessions.
+
+On a clear topic change, after the bound personal write and policy checks,
+include `"handoff":true`, `outcome` and at least one of `next_steps` or
+`open_questions` in the same report for the latest turn. Leave out unknowns.
+Ordinary Stop, compaction and resume never signal a topic change. Only
+suggest a new conversation when the hook asks, once. Let the user choose.
+Never close the client conversation or claim delivery from a local receipt.
 
 Use the quoted JSON delimiter as shown. Run each command separately.
 The helper prints a receipt. Only the paired hook can confirm local storage.

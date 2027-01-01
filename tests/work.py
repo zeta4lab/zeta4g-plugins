@@ -123,6 +123,7 @@ class Events:
             response = lab.event("PostToolUse", tool_name="Bash", tool_input=dict(command=command),
                                  tool_response=result.stdout)
         self.case.assertEqual("Local report recorded" in str(response), ok)
+        return str(response)
 
     def start(self):
         self.prompt("A synthetic question?")
