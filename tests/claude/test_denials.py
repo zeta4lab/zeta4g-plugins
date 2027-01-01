@@ -36,7 +36,7 @@ class ClaudeDenials(Deadline, Denials, unittest.TestCase):
         event = self.envelope(tool, args)
         verdict = decision(self.lab.event("PreToolUse", **event))
         self.assertNotEqual(verdict, "deny", tool)
-        if tool == "memory_update":
+        if tool == "memory_revise":
             self.assertIsNone(verdict)  # The host still asks the user.
         return self.lab.event("PostToolUse", **event, tool_response=reply(value))
 
@@ -72,17 +72,17 @@ class ClaudeDenials(Deadline, Denials, unittest.TestCase):
         self.lab.setup("local")
 
     def test_source_subagent_registration_and_repeated_call(self):
-        self.expect("not registered for memory", "memory_projects", {})
+        self.expect("not registered for memory", "memory_brief", {})
         self.prepare()
-        self.expect("approved user-level", "memory_projects", {}, mcp_server=dict(name=SERVER, source="project"))
-        self.expect("Only the main conversation", "memory_projects", {}, agent_id="worker")
-        self.expect("did not record this prompt", "memory_projects", {}, prompt_id="")
-        self.expect("run doctor", "memory_projects", {}, session_id=str(uuid.uuid4()))
-        event = self.envelope("memory_projects", {})
+        self.expect("approved user-level", "memory_brief", {}, mcp_server=dict(name=SERVER, source="project"))
+        self.expect("Only the main conversation", "memory_brief", {}, agent_id="worker")
+        self.expect("did not record this prompt", "memory_brief", {}, prompt_id="")
+        self.expect("run doctor", "memory_brief", {}, session_id=str(uuid.uuid4()))
+        event = self.envelope("memory_brief", {})
         self.lab.event("PreToolUse", **event)
-        self.assertIn("already sent", self.reason("memory_projects", {}, tool_use_id=event["tool_use_id"]))
+        self.assertIn("already sent", self.reason("memory_brief", {}, tool_use_id=event["tool_use_id"]))
         write_json(self.lab.policy, {"version": 2})
-        self.expect("private policy", "memory_projects", {})
+        self.expect("private policy", "memory_brief", {})
 
     def test_shared_reason_module(self):
         for name in ("away.py", "denial.py", "discovery.py", "revision.py"):

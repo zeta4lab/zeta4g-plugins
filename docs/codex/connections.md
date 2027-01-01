@@ -163,7 +163,7 @@ Request only `memory:read` for read-only use. Finish consent in the browser
 as the account owner, and keep callback URLs out of chats and logs. The MCP
 server advertises its OAuth issuer. Pantry does not copy, store or refresh
 Codex OAuth tokens, and never runs its direct HTTP client for this route.
-OAuth uses manual sessions. Codex handles approvals and authentication.
+Manual knowledge saves use no session ID. Codex handles approvals and authentication.
 The preview checks the local mapping. When memory use is permitted,
 verify the [mode and project](#manual-memory-scopes) before sending context
 or search requests. A write binding still requires effective write rights
@@ -203,7 +203,7 @@ such as `scope=personal` only authorizes a checkout. The checkout's
 `mode=read` or `mode=write` limits access. Its `memory_scope` determines
 the required account mode, query flags and record audience.
 
-| `--memory-scope` | Required `memory_projects.mode` | Context and search | Exact PR query | Approved save |
+| `--memory-scope` | Required `memory_brief.mode` | Context and search | Exact PR query | Approved save |
 | --- | --- | --- | --- | --- |
 | `personal` | `personal` | `shared=false` | `shared_only=false` | `scope=personal` |
 | `shared` | `shared` | `shared=true` | `shared_only=true` | `scope=shared` |
@@ -240,7 +240,7 @@ folder profiles look up the repository alone first. To create a project they
 must also match an account rule. Only the paired hook can request
 `pantry_connect` with the two exact selectors.
 The response must be paired with the original tool call. The project is
-usable only after a matching `memory_projects` grant. Include the hook's
+usable only after a matching `memory_brief` grant. Include the hook's
 `repository_binding` on every memory request in this flow. An older server,
 a denied creation or an unavailable GitHub check leaves the checkout
 local. Do not retry with an empty binding. Existing manual checkouts keep
@@ -248,36 +248,38 @@ their own registration and normal argument list.
 
 Select `personal` for clients of the same authenticated owner. Keep the
 current project fixed even if the server lists other projects. Check
-`memory_projects` first each working turn. Stop unless the response
+`memory_brief` without `project` first each working turn. Stop unless the response
 confirms the required mode and the current project. Version 2 requires
 one matching `project_access` row with role `read` or `write`. Pantry never
 creates a missing project through a first save. A failed check clears
 current grants and preview candidates. Keep outstanding receipts local
 and review the approved connection. Never retry on another account or scope.
 
-After confirmation, use `memory_context` and `memory_search` with the
+After confirmation, use `memory_brief` and `memory_search` with the
 current project and the explicit flag in the table. Omit agent, session
 and history filters for cross-device recall. Previews may lack a scope.
-Use `memory_get` with an observed project and ID pair or the current
-project's pending save ID. Check the exact ID, project, active status
+Use `memory_get` with the original project and up to ten known `ids`.
+Check `items` in request order. Use only the returned ID for pending writes. Check the exact ID, project, active status
 and configured scope before using any content.
 
 For direct writes require local access, `role=write` and
 `write_consent_required=false`. Review the exact project, audience and
 sanitized content. Keep `automatic_sessions=false` and the original
 OAuth login for version 2. During a [work turn](../personal-autosave.md),
-the sender owns the session. Use the supplied `start_key` and `device`
-with a fresh request ID and `scope=personal` for durable `memory_save`.
-Omit `session_id`. Separate manual writes use their authorized session.
+the sender owns the session. Use the supplied `start_key`, `agent` and
+`device` with a fresh `request_id`, an explicit `basis` and `scope=personal`
+for durable `memory_save`. Save separately approved manual or shared knowledge
+without a work key or session ID.
 
 Verify the stored ID, active scope, project, agent, device, type, title,
-content and outgoing `IN_SESSION` link via `memory_get`. Report the
-verified ID to the local helper only for its own turn. A duplicate in an
-earlier session keeps the original link.
+content and basis with `memory_get`. Check the original outgoing `IN_SESSION`
+link for a work save and its absence for independent knowledge. Include the
+original personal `refs` and confirm all `matched_refs`. Report a verified ID
+only for its own work turn. A duplicate retains its original link.
 
 To correct a personal record from a verified checkout, read it
-with `memory_get`, approve the exact change and send `memory_update` with a fresh
-request ID. The server creates a new active record and marks the old one as
+with `memory_get`, approve the exact change and send `memory_revise` with
+`action=edit` and a fresh `request_id`. The server creates a new active record and marks the old one as
 replaced. Verify the new ID, kept fields, session link and link to the old ID
 before another write. Shared records cannot be revised. Account-linked updates
 require the current repository binding and approval for each change. Autosave
@@ -285,8 +287,9 @@ never sends an update. See [manual memory operations](../memory.md).
 
 The host asks before each update. Run the installed `hooks/manage.py` with
 `updates --auto` once in a checkout to stop the question in every client that uses
-the same server there under a local registration. Codex and Claude Code then
-also skip it for ordinary `memory_get` calls. History reads still ask.
+the same server there under a local registration. Codex and Claude Code
+can also approve `memory_get` for that edit's single returned ID. Other
+reads, including history and batches, keep the host's usual approval rules.
 A new server or project needs a new choice, and so does an approval from before
 beta.17. It also covers linked worktrees that follow the checkout, and
 nothing else outside it. `updates --ask` restores the question. New manual saves still ask.
@@ -305,8 +308,7 @@ A personal account's write role never grants sharing.
 
 Version 2 requires an explicit scope per root. Review older registrations
 before migrating them. Use `automatic_sessions=false` for manual MCP tools.
-The lifecycle hooks do not start a bridge, recall records or close manual
-sessions. Work records use a separate [delivery path](../personal-autosave.md).
+Lifecycle hooks leave manual recall and saves to the agent. Work records use a separate [delivery path](../personal-autosave.md).
 
 Pause concurrent memory work, reconcile outstanding saves in the original
 scope and back up the private policy outside the checkout. Review every
@@ -318,7 +320,7 @@ confirm all roots are manual before setting `version` to 2 and adding
 Run `doctor --json` in each checkout. Check `memory_scope`, `requested_access`
 and, for networked version 2 roots, `required_server_mode`. Review the hooks
 and refresh the conversation. The same binding preserves the local work,
-title and open session ID. A policy change resets cached grants and proof.
+title and existing record links. A policy change resets cached grants and proof.
 A pending save or unconsumed receipt blocks a scope change. Restore the
 original binding to reconcile it. Never transfer approvals or requests
 between audiences. Existing records retain their original visibility.
@@ -326,8 +328,8 @@ between audiences. Existing records retain their original visibility.
 ## Verify the connection
 
 Restart Codex in the registered root. Check the server in `/mcp`, request
-`memory_projects`, and verify your project is present. Confirm access with
-`memory_context` using `shared=false`. This excludes cross-project recall.
+`memory_brief` without `project` and verify your project is present. Confirm
+access with `memory_brief` using that project and `shared=false`. This excludes cross-project recall.
 Check the scope and status with `memory_get` before treating a same-project
 result as personal. If unavailable, check permissions,
 the project mapping and the database before retrying. Do not change identities

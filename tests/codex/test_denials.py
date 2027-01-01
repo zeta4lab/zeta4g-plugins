@@ -3,6 +3,7 @@ import json
 import unittest
 import uuid
 
+from tests import briefing
 from tests.repositories import BINDING, KEY, git, prepare
 from tests.denials import RETRY, Deadline, Denials, decision, reply, stalled
 from .lab import Lab, PLUGIN, TOOLS
@@ -84,22 +85,22 @@ class CodexDenials(Deadline, Denials, unittest.TestCase):
 
     def test_subagent_registration_and_policy(self):
         self.prepare()
-        self.expect("Only the main conversation", "memory_projects", {}, agent_id="worker")
+        self.expect("Only the main conversation", "memory_brief", {}, agent_id="worker")
         other = self.lab.home / "other"
         self.lab.git_init(other)
-        self.expect("not registered for memory", "memory_projects", {}, cwd=other)
+        self.expect("not registered for memory", "memory_brief", {}, cwd=other)
         self.lab.policy.write_text('{"version": 2}')
-        self.expect("private policy", "memory_projects", {})
+        self.expect("private policy", "memory_brief", {})
 
 
     def test_shared_records_cannot_be_revised(self):
         self.prepare()
         self.policy(memory_scope="shared")
         self.new_prompt()
-        self.call("memory_projects", {}, dict(mode="shared", projects=["alpha"], project_access=[
+        self.call("memory_brief", {}, dict(mode="shared", projects=["alpha"], project_access=[
             dict(project="alpha", role="write", write_consent_required=False)]))
-        self.call("memory_context", dict(project="alpha", shared=True), dict(memories=[]))
-        self.expect("updates only personal records", "memory_update", self.update())
+        self.call("memory_brief", dict(project="alpha", shared=True), briefing())
+        self.expect("updates only personal records", "memory_revise", self.update())
 
 
 class AccountDenials(unittest.TestCase):
@@ -118,10 +119,10 @@ class AccountDenials(unittest.TestCase):
                 client.lab.event("SessionStart", source="startup")
                 client.submit()
                 self.expect(client, "account lookup is incomplete", client.lookup(tool_input=dict(repository="0" * 64)))
-                self.expect(client, "account lookup is incomplete", client.envelope("projects", {}))
+                self.expect(client, "account lookup is incomplete", client.envelope("brief", {}))
                 client.resolve("Fix another memory bug")
                 for binding in ({"repository_binding": "0" * 64}, {}):
-                    event = dict(client.envelope("projects", {}), tool_input=binding)
+                    event = dict(client.envelope("brief", {}), tool_input=binding)
                     self.expect(client, "Include the current repository_binding", event)
 
     def test_advice_without_edits_opens_the_account_lookup(self):
@@ -147,31 +148,32 @@ class AccountDenials(unittest.TestCase):
         for client in prepare(self):
             with self.subTest(client=client.identity["agent"]):
                 client.work()
-                args = dict(client.identity, project="alpha", id="mem-" + "a" * 32, request_id="revise-one",
+                args = dict(client.identity, project="alpha", id="mem-" + "a" * 32, request_id="revise-one", action="edit",
                             title="Changed")
-                self.expect(client, "Read the current record first", client.envelope("update", args))
-                get = dict(project="alpha", id=args["id"])
-                client.call("context", dict(project="alpha", shared=False), dict(memories=[get]))
-                original = dict(get, scope="personal", status="active", type="procedure", importance=3,
-                                title="Previous", content="Use one index")
-                client.call("get", get, dict(memory=original, links=[]))
+                self.expect(client, "Read the current record first", client.envelope("revise", args))
+                row = dict(project="alpha", id=args["id"])
+                get = dict(project="alpha", ids=[row["id"]])
+                client.call("brief", dict(project="alpha", shared=False), briefing([row]))
+                original = dict(row, scope="personal", status="active", type="procedure", importance=3,
+                                basis="verified", title="Previous", content="Use one index")
+                client.call("get", get, dict(items=[dict(memory=original, links=[])]))
                 self.expect(client, "Include the current repository_binding",
-                            dict(client.envelope("update", args), tool_input=args))
-                client.denied("update", dict(args, repository_binding="0" * 64))
-                client.denied("stats", dict(project="alpha", repository_binding="1" * 64))
-                client.call("stats", dict(project="alpha"), dict(project="alpha", memories=1, active=1,
-                            sessions=0, active_by_type={"procedure": 1}), automatic=False)
-                client.denied("link", dict(get, refs=["pr:9"], repository_binding="0" * 64))
-                client.call("link", dict(get, refs=["pr:9"]), dict(id=get["id"]), automatic=False)
+                            dict(client.envelope("revise", args), tool_input=args))
+                client.denied("revise", dict(args, repository_binding="0" * 64))
+                client.denied("brief", dict(project="alpha", shared=False, repository_binding="1" * 64))
+                link = dict(row, relation="REFERENCES", target=dict(artifact="pr:9"))
+                client.denied("link", dict(link, repository_binding="0" * 64))
+                client.call("link", link, dict(id=row["id"]), automatic=False)
                 reference = dict(relation="REFERENCES", direction="out", target="pr:alpha:9")
-                client.call("get", get, dict(memory=original, links=[reference]), automatic=False)
+                client.call("get", dict(get, refs=["pr:9"]), dict(items=[dict(
+                    memory=original, links=[reference], matched_refs=["pr:alpha:9"])]), automatic=False)
                 self.assertNotIn("pending_save", client.lab.state())
                 new = "mem-" + "d" * 32
-                client.call("update", args, dict(id=new), automatic=False)
+                client.call("revise", args, dict(id=new), automatic=False)
                 self.assertEqual(client.lab.state()["pending_save"]["id"], new)
-                reply = dict(memory=dict(original | client.identity, id=new, title="Changed"),
+                reply = dict(memory=dict(original | client.identity, id=new, title="Changed", basis="inferred"),
                              links=[reference, dict(relation="SUPERSEDES", direction="out", target=args["id"])])
-                client.call("get", dict(get, id=new), reply, automatic=False)
+                client.call("get", dict(get, ids=[new]), dict(items=[reply]), automatic=False)
                 self.assertEqual(client.lab.state()["memory"]["verified"], new)
                 self.assertNotIn("pending_save", client.lab.state())
 
@@ -180,7 +182,7 @@ class AccountDenials(unittest.TestCase):
             with self.subTest(client=client.identity["agent"]):
                 client.resolve()
                 git(client.lab, "remote", "set-url", "origin", "git@github.com:other/fruit.git")
-                self.expect(client, "Could not reverify the account-linked checkout", client.envelope("projects", {}))
+                self.expect(client, "Could not reverify the account-linked checkout", client.envelope("brief", {}))
                 git(client.lab, "remote", "set-url", "origin", "git@github.com:example/fruit.git")
 
     def test_retired_summary_fields_cannot_authorize_a_write(self):

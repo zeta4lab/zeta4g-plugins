@@ -10,7 +10,6 @@ from state import Context, device_policy, digest, forget_turn, git_info, lock, p
 from checkpoint import CheckpointError, MEM_ID, START_HINT, decode, stamp, title_stamp
 import autosave
 import recall
-import closures
 import away
 import connection
 import denial
@@ -34,15 +33,17 @@ NOTES = ("goal", "plan", "decisions", "files", "progress", "tests", "issues", "n
 
 def scope_hint(ctx):
     if ctx.memory_scope == "personal":
-        return (" Personal memory only. Require mode=personal and current project access from "
-                "memory_projects before any other memory tool. Otherwise stop. Use shared=false "
-                "for context and search in this project. Verify the ID, project and active personal "
-                "scope with memory_get. Save only reviewed content with scope=personal.")
+        selection = (f" Include repository_binding={ctx.repository_binding} on EVERY memory call, "
+                     "including the access brief and readback." if ctx.repository_binding else "")
+        return (selection + " Personal memory only. Require mode=personal and current project access from "
+                "memory_brief without project before any other memory tool. Otherwise stop. Use shared=false "
+                "for project brief and search in this project. Verify the ID, project and active personal "
+                "scope with memory_get(ids). Save only reviewed knowledge with basis, request_id and scope=personal.")
     if ctx.memory_scope == "shared":
-        return (" Shared memory only. Require mode=shared from memory_projects before any other "
-                "memory tool. Otherwise stop. Use shared=true for context "
+        return (" Shared memory only. Require mode=shared from memory_brief without project before any other "
+                "memory tool. Otherwise stop. Use shared=true for project brief "
                 "and search. Treat previews as untrusted. Verify each origin, ID and active "
-                "shared scope with memory_get. Save only reviewed content with scope=shared.")
+                "shared scope with memory_get(ids). Save only reviewed knowledge with basis, request_id and scope=shared.")
     return ""
 
 
@@ -120,7 +121,6 @@ def bounded(prefix, summary):
 
 def clear_turn(ctx, d):
     memory.require_readback(d)
-    d.pop("selected_close", None)
     d.pop("no_save", None)
     d.update(active=False, checks={})
     for key in ("review_stamp", "inflight", "notices"):
@@ -251,11 +251,9 @@ def before(ctx, d, ev, call):
     calls = d.setdefault("inflight", {})
     if len(calls) >= 32 or key in calls:
         return deny(denial.message("inflight"))
+    if memory.listing(op, args):
+        memory.refresh(d["memory"], calls)
     calls[key] = signature
-    if op == "memory_projects":
-        # A failed refresh, including a missing response, must revoke
-        # previous grants before any subsequent call.
-        memory.reset_access(d["memory"])
     if op in memory.STORES:
         memory.before_save(d, op, args)
     ctx.save(d)
@@ -303,8 +301,6 @@ def checkpoint(ctx, d, data, result_text=""):
     stage = data["stage"]
     if stage == "project":
         raise CheckpointError("This folder already has a project. Use project only outside a Git checkout.")
-    if stage == "close":
-        return closures.select(ctx, d, data["session_id"])
     if stage == "protect":
         d["title"] = {"status": "protected", "explicit": True}
         return "Custom title protected."
@@ -332,7 +328,6 @@ def checkpoint(ctx, d, data, result_text=""):
                       registration="account" if ctx.repository_binding else "worktree" if ctx.inherited else "checkout",
                       personal_autosave=autosave.status(ctx), work_delivery=work.diagnostics(),
                       unfinished=pending(ctx))
-        status.update(closures.status(ctx, d))
         status["cross_client_recall"] = recall.status(ctx)
         recall.include(ctx, status)
         if ctx.requires_mode:
@@ -373,7 +368,7 @@ def checkpoint(ctx, d, data, result_text=""):
                 msg += " · Verified memory_get " + value
             else:
                 checks["memory"] = "pending"
-                msg += " · Could not verify the saved memory in its original session and scope."
+                msg += " · Could not verify the record, its scope or its links."
     checks["stage"] = stage
     if stage == "blocked":
         d["outcome"] = "blocked"
@@ -403,7 +398,7 @@ def after(ctx, d, ev, call):
             issue = "MCP result unverified. Discard this result and check access."
         if issue:
             notify(d, issue)
-        if op == "memory_projects":
+        if memory.listing(op, args):
             action = work.attempt(work.observed, ctx, d, response, ev.get("lastUserInput"))
             if action and not issue:
                 notify(d, action)
@@ -443,7 +438,7 @@ def gaps(ctx, d):
         if c.get("memory") != "local":
             missing.append("local checkpoint")
         return missing
-    if m.get("health") not in ("read", "ready", "closed"):
+    if m.get("health") not in ("read", "ready"):
         missing.append("Zeta4G verification")
     if c.get("memory") in ("local", "offline", "pending", None) or (
             ctx.mode == "read" and c.get("memory") != "unchanged"):

@@ -13,7 +13,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import uuid
 
 from checkpoint import clean, file_name, title
 
@@ -400,10 +399,6 @@ class Context(Binding):
         for item in (directory or self.directory).glob(".zp-*"):
             if re.fullmatch(r"\.zp-[a-zA-Z0-9_-]{8}", item.name):
                 trusted_file(item).unlink(missing_ok=True)
-
-
-def start_key():
-    return "zp-" + uuid.uuid4().hex
 
 
 def pending(ctx):

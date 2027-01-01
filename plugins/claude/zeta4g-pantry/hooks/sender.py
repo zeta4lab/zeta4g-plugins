@@ -50,7 +50,7 @@ class Cli:
         peer = cls(executable, dict(env, Z4_MEMORY_URL=url))
         if peer.path.resolve().is_relative_to(ctx.root):
             raise Retry("cli_missing")
-        for op in (["work"], ["secret", "list"], ["secret", "exec"]):
+        for op in (["brief"], ["work"], ["secret", "list"], ["secret", "exec"]):
             if peer.run([*op, "--help"]).returncode:
                 raise Retry("unsupported")
         status = peer.run(["status"])
@@ -60,7 +60,7 @@ class Cli:
             raise Retry("signed_out") from None
         if status.returncode or not isinstance(state, dict):
             raise Retry("signed_out")
-        # An expired OAuth access token is refreshed by the bound projects call.
+        # An expired OAuth access token is refreshed by the bound brief call.
         if (state.get("connected") is not True
                 and not (state.get("connected") is False and state.get("refresh_available") is True)):
             raise Retry("signed_out")
@@ -78,7 +78,7 @@ class Cli:
             raise Retry("offline") from None
 
     def protected(self, ctx, item, record, **options):
-        """Secret lookups only after bound projects. An empty list differs from a failed lookup."""
+        """Secret lookups only after a bound brief. An empty list differs from a failed lookup."""
         base = ["--project", ctx.project, "secret"]
         result = self.run([*base, "list"])
         if result.returncode:
@@ -116,10 +116,12 @@ class Cli:
         return parts
 
     def __call__(self, op, data):
-        args = ["projects", "--stdin"] if op == "projects" else ["work", op]
+        args = ["brief", "--stdin"] if op == "brief" else ["work", op]
         run = self.run(args, data)
-        if op == "projects" and run.returncode:
-            # projects uses exit 1 for both connection errors and HTTP denials.
+        if op == "brief" and run.returncode:
+            # brief uses exit 1 for both connection errors and HTTP denials.
+            if b"memory v2" in run.stderr:
+                raise Retry("unsupported")
             if re.search(rb"\b403\b", run.stderr):
                 raise Reject("binding")
             raise Retry("signed_out" if re.search(rb"\b401\b", run.stderr) else "offline")
@@ -187,7 +189,7 @@ def authorize(item, target, peer):
         peer = Cli.current(ctx)
     verify_actor(item, ctx, peer)
     args = dict(repository_binding=ctx.repository_binding) if ctx.repository_binding else {}
-    reply = peer("projects", body(args))
+    reply = peer("brief", body(args))
     if not work.policy(ctx, reply, agent="cli"):
         raise Reject("policy")
     return ctx, peer

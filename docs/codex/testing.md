@@ -32,7 +32,7 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Package | Marketplace identity, version, licenses, four skill manifests, ten hook commands and the exact included files |
 | Setup and doctor | No-write preview, private permissions, exact checkout grants, malformed connections and redacted local checks |
 | Global delegation | Fresh and legacy entries, preserved device checks, rollback, unsafe paths, duplicate plugins and simultaneous delivery across resume and upgrade |
-| Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, manual closures, context limits and changes after review |
+| Lifecycle and recovery | Checkout and subject isolation, interrupted saves, confirmed readback, independent knowledge, context limits and changes after review |
 | Checkpoints | Rejected helper commands replayed through PostToolUse, redacted hints, unchanged state, protected titles and handoff examples |
 | Denial reasons | One fixed message per cause on each host, the original reports, unchanged private state and no echo of rejected text |
 | Account repository | Trusted roots, owner IDs, Git history, worktree links, exclusions, connection drift, single-use results and an offline global path gate |
@@ -42,11 +42,11 @@ or external model request. The native session uses a loopback HTTP fixture.
 | Native session | Disposable App Server, local scripted model, two scoped reads and a local work report without a native write |
 | Stdio fixture | A synthetic MCP subprocess, scoped manual grants and readback, local startup and shutdown without starting a bridge |
 | Personal mode | Two devices in one project, independent sessions, bidirectional lookup, wrong owner or device, read-only access, consent, interrupted saves, beta.4 migration and mixed local policies |
-| Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and session proof |
+| Shared-only mode | Explicit manual opt-in, account mode changes and missing modes, read-only and consent gates, origin and ID pairs, mixed scopes, stale grants, lost replies and readback without a session |
 | Goal contract | Outcome-to-task coverage, same-revision evidence, blockers, exact PR links, and installed helper refusing an unverified goal |
 | Installation | Actual Codex install and discovery, one global setup, reinstall, changed handoff at a new version with an unchanged global entry, and plugin removal |
 | Title ownership | Actual App Server threads, later edits, opt-in protection, switching modes and explicit renames |
-| Simulated round trip | Actual App Server calls to a synthetic peer, a single turn across compaction, no extra writes and separate manual sessions |
+| Simulated round trip | Actual App Server calls to a synthetic peer, a single turn across compaction, no extra writes and independent saves |
 | Public CLI (manual) | Secret lookup and masking with a synthetic HTTPS peer, encoded batch sizes, refusals and retryable errors |
 
 The [CI workflow](../../.github/workflows/ci.yml) runs the automated checks on Linux
@@ -70,9 +70,9 @@ python3 -B -m tests.codex.integration
 The fixture starts a temporary Base, registers its agent-memory ontology,
 initializes the constraints and runs the real memory bridge. The suite
 passes tool calls through a temporary Codex App Server, then replays their
-inputs and responses through the plugin. It checks session reuse, idempotent
+inputs and responses through the plugin. It checks independent knowledge, idempotent
 saves, interruption before readback, scoped search in a fresh thread, the
-original session link, read-only access and connection failures. No model
+absence of an unsolicited session link, read-only access and connection failures. No model
 call or external memory service is needed. A separate case adds an independent
 incident ontology.
 

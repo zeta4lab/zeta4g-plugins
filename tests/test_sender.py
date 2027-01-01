@@ -128,7 +128,7 @@ class Wire(unittest.TestCase):
 
 
 def grant(agent="cli", project="alpha", binding=BINDING):
-    result = dict(mode="personal", projects=[project],
+    result = dict(mode="personal", personal_references=True, projects=[project],
                   project_access=[dict(project=project, role="write", autosave=False, write_consent_required=False)],
                   personal_autosave=dict(version=1, agent=agent, state="unset", revision=None))
     if binding:
@@ -150,7 +150,7 @@ class Peer:
             reply = self.action(op, json.loads(data))
             if reply is not None:
                 return reply
-        if op == "projects":
+        if op == "brief":
             return self.grant
         args = json.loads(data)
         return dict(turn=args.get("turn"), complete=args.get("final", False), linked=True)
@@ -201,10 +201,10 @@ class Delivery(unittest.TestCase):
         self.assertNotIn("subject_hash", self.current())
         self.assertEqual(self.send(), "sent")
         self.assertIsNone(self.current())
-        self.assertEqual([op for op, body in self.peer.calls], ["projects","turn","steps","turn"])
+        self.assertEqual([op for op, body in self.peer.calls], ["brief","turn","steps","turn"])
         for op, data in unpack(self.peer.calls):
             self.assertEqual(data["repository_binding"], BINDING)
-            if op != "projects":
+            if op != "brief":
                 self.assertEqual(data["turn"], self.turn)
                 self.assertEqual(data["start_key"], work.session(self.ctx))
         self.assertEqual(self.send(), "idle")
@@ -262,11 +262,11 @@ class Delivery(unittest.TestCase):
                 self.assertEqual(self.send(), "idle")
                 self.assertIsNone(self.current())
         self.mock.assert_not_called()
-        self.assertEqual(set(op for op,_ in self.peer.calls), {"projects"})
+        self.assertEqual(set(op for op,_ in self.peer.calls), {"brief"})
 
     def test_revoke_during_read_and_during_multi_part_send(self):
         def revoke(op, args):
-            if op == "projects":
+            if op == "brief":
                 work.revoke(self.ctx)
         self.peer.action = revoke
         self.assertEqual(self.send(), "rejected")
@@ -278,7 +278,7 @@ class Delivery(unittest.TestCase):
                 work.withdraw(self.ctx, self.d, "next")
         self.peer.action = cancel
         self.assertEqual(self.send(), "rejected")
-        self.assertEqual([k for k,_ in self.peer.calls],["projects","projects","turn","steps"])
+        self.assertEqual([k for k,_ in self.peer.calls],["brief","brief","turn","steps"])
 
     def test_lost_reply_reuses_unchanged_part_after_a_fresh_policy_check(self):
         self.mock.return_value = record(257)
@@ -287,18 +287,18 @@ class Delivery(unittest.TestCase):
                 raise sender.Retry
         self.peer.action = lose
         self.assertEqual(self.send(), "retry")
-        self.assertEqual([k for k,_ in self.peer.calls], ["projects","turn","steps","steps"])
+        self.assertEqual([k for k,_ in self.peer.calls], ["brief","turn","steps","steps"])
         self.assertEqual(self.send(), "idle")
         self.now += 2
         self.peer.action = None
         self.assertEqual(self.send(), "sent")
         self.assertEqual(self.peer.calls[3], self.peer.calls[5])
-        self.assertEqual([k for k,_ in self.peer.calls[4:]], ["projects","steps","turn"])
+        self.assertEqual([k for k,_ in self.peer.calls[4:]], ["brief","steps","turn"])
 
     def test_locked_cursor_before_and_after_confirmed_packets(self):
-        for stage in ("projects", "first", "last"):
+        for stage in ("brief", "first", "last"):
             with self.subTest(stage=stage), closing(sqlite3.connect(work.DATABASE)) as busy:
-                if stage != "projects":
+                if stage != "brief":
                     self.start(stage)
                 self.peer.calls.clear()
 
@@ -315,7 +315,7 @@ class Delivery(unittest.TestCase):
                 self.assertEqual(self.send(), "sent")
                 self.now += 60
                 self.assertEqual(self.send(), "idle")
-                packets = [p for p in self.peer.calls if p[0] != "projects"]
+                packets = [p for p in self.peer.calls if p[0] != "brief"]
                 self.assertEqual([op for op, _ in packets], ["turn", "steps", "turn"])
                 self.assertEqual(len(set(packets)), len(packets))
 
@@ -338,7 +338,7 @@ class Delivery(unittest.TestCase):
                 self.assertEqual(self.send(), "retry")
                 self.assertEqual(self.send(), "sent")
                 self.assertEqual(self.send(), "idle")
-                self.assertEqual([op for op, _ in self.peer.calls], ["projects", "turn", "projects", "steps", "turn"])
+                self.assertEqual([op for op, _ in self.peer.calls], ["brief", "turn", "brief", "steps", "turn"])
 
     def test_changed_plan_after_uncertain_write_is_never_resent(self):
         def lost(op, args):
@@ -350,12 +350,12 @@ class Delivery(unittest.TestCase):
         self.mock.return_value = record(1, "different")
         self.peer.action = None
         self.assertEqual(self.send(), "rejected")
-        self.assertEqual([op for op,data in self.peer.calls],["projects","turn","projects"])
+        self.assertEqual([op for op,data in self.peer.calls],["brief","turn","brief"])
 
     def test_missing_or_incomplete_ack_never_marks_full(self):
         self.peer.action = lambda op,args: {"complete":False} if op == "steps" else None
         self.assertEqual(self.send(), "retry")
-        self.assertEqual([op for op,data in self.peer.calls],["projects","turn","steps"])
+        self.assertEqual([op for op,data in self.peer.calls],["brief","turn","steps"])
         self.peer.action = None
         self.now += 2
         self.assertEqual(self.send(), "sent")
@@ -453,7 +453,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual(self.send(), "sent")
         self.assertEqual(self.send(), "sent")
         self.assertIsNone(self.current())
-        writes = [(op, data) for op, data in unpack(self.peer.calls) if op != "projects"]
+        writes = [(op, data) for op, data in unpack(self.peer.calls) if op != "brief"]
         self.assertEqual([op for op, _ in writes], ["turn", "steps", "turn", "turn"])
         self.assertEqual(writes[-1][1]["report"], "One result")
         self.assertEqual({data["turn"] for _, data in writes}, {self.turn})
@@ -471,7 +471,7 @@ class Delivery(unittest.TestCase):
         self.assertEqual(self.send(), "sent")
         self.assertEqual(self.send(), "sent")
         self.assertIsNone(self.current())
-        writes = [(op, data) for op, data in unpack(self.peer.calls) if op != "projects"]
+        writes = [(op, data) for op, data in unpack(self.peer.calls) if op != "brief"]
         self.assertEqual([op for op, _ in writes], ["turn", "steps", "turn", "turn", "session"])
         self.assertEqual(writes[-2][1]["title"], "Late")
         self.assertEqual({data.get("turn") for _, data in writes[:-1]}, {self.turn})
@@ -501,7 +501,7 @@ class Delivery(unittest.TestCase):
         self.ctx.url = None
         self.peer.grant = grant(binding=None)
         self.peer.connection = work.connection(self.ctx)
-        for stage in ("projects", "turn"):
+        for stage in ("brief", "turn"):
             with self.subTest(stage=stage):
                 self.peer.calls.clear()
                 self.peer.subject_hash = SUBJECT
@@ -512,7 +512,7 @@ class Delivery(unittest.TestCase):
                 self.peer.action = rotate
                 self.assertEqual(self.send(), "rejected")
                 self.assertEqual(self.peer.calls[-1][0], stage)
-                if stage == "projects":
+                if stage == "brief":
                     self.mock.assert_not_called()
 
     def test_bad_receipt_and_explicit_negative_ack_cannot_complete(self):
@@ -524,13 +524,13 @@ class Delivery(unittest.TestCase):
                     self.start("t"+str(idx))
                 self.peer.action = lambda op,d: bad if op == "turn" else None
                 self.assertEqual(self.send(), "rejected")
-                self.assertEqual([op for op,_ in self.peer.calls], ["projects","turn"])
+                self.assertEqual([op for op,_ in self.peer.calls], ["brief","turn"])
                 self.assertEqual(work.diagnostics()["totals"], {"refused":idx + 1})
 
     def test_invalid_packet_is_not_a_registration_error(self):
         self.mock.return_value["steps"][0]["content"] = "invalid\0"
         self.assertEqual(self.send(), "rejected")
-        self.assertEqual([op for op, _ in self.peer.calls], ["projects"])
+        self.assertEqual([op for op, _ in self.peer.calls], ["brief"])
         self.assertEqual(work.diagnostics()["totals"], {"invalid":1})
 
     def test_review_only_after_current_branch_verification_and_retry_if_unlinked(self):
@@ -592,7 +592,7 @@ class Delivery(unittest.TestCase):
         self.mock.reset_mock()
         self.peer.calls.clear()
         self.assertEqual(self.send(), "sent")
-        self.assertEqual([name for name,_ in self.peer.calls], ["projects","session"])
+        self.assertEqual([name for name,_ in self.peer.calls], ["brief","session"])
         self.mock.assert_not_called()
         self.assertEqual(unpack(self.peer.calls)[-1][1]["outcome"], "done")
         self.assertIsNone(self.current())

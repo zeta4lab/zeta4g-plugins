@@ -5,6 +5,8 @@ import json
 from threading import Barrier
 import unittest
 
+from tests import briefing
+
 from tests.autosave import REPORT, approval, share_checkout
 from tests.work import rows
 from tests.claude import session as claude
@@ -57,14 +59,14 @@ class PairedSession(unittest.TestCase):
                                     agent=self.identity["agent"], mode="personal")
                     if args.get("repository_binding") != BINDING:
                         raise AssertionError("Missing repository selection")
-                    if name != "memory_projects" and args.get("project") != project:
+                    if "project" in args and args["project"] != project:
                         raise AssertionError("Wrong project")
-                if name == "memory_projects":
+                if name == "memory_brief" and "project" not in args:
                     grant = dict(approval(self), projects=[project], **args)
                     grant["project_access"][0]["project"] = project
                     return grant
-                if name == "memory_context":
-                    return {"memories": []}
+                if name == "memory_brief" and args["project"] == project and args["shared"] is False:
+                    return briefing(project=project)
                 raise AssertionError("Unexpected account operation")
 
         left_peer, right_peer = Account(c, barrier), Account(c, barrier)
@@ -97,7 +99,7 @@ class PairedSession(unittest.TestCase):
                 right, transport = second.result()
         self.assertEqual(transport, "oauth")
         self.assertFalse(barrier.broken)
-        expected = dict(memory_projects=2, memory_context=2)
+        expected = dict(memory_brief=4)
         if registered:
             expected["pantry_repository"] = 2
             self.assertNotIn("owned", right["title"])
@@ -157,7 +159,7 @@ class PairedSession(unittest.TestCase):
 
         self.assertEqual(transport, "oauth")
         self.assertFalse(barrier.broken)
-        self.assertEqual(Counter(log.read_text().splitlines()), dict(memory_projects=2, memory_context=2))
+        self.assertEqual(Counter(log.read_text().splitlines()), dict(memory_brief=4))
         self.assertEqual(approvals, 0)
         self.assertTrue(xm.completed and personal.completed)
         items = rows(x)

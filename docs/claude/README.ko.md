@@ -11,7 +11,8 @@
 
 [다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [작업 기록과 저장 제외](../personal-autosave.ko.md)
 
-**작업 기록 안내는 개발본 기준입니다.** 공개된 0.6.2는 요약을 저장합니다.
+**이 개발본은 [기억 도구 v2](../memory.ko.md)와 작업 기록을 사용합니다.**
+서버와 `z4g`, Pantry를 함께 전환하세요. 공개된 0.6.2는 요약을 저장합니다.
 
 ## 설치하기
 
@@ -118,7 +119,11 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 작업 경로 등록 시 `--memory-scope personal` 또는 별도로 승인된
 `--memory-scope shared`를 선택하세요. 기본 권한은 읽기이며 쓰기는
 `--mode write`로 별도 설정합니다. 계정 모드와 프로젝트 권한이 맞을 때만
-조회합니다. 수동 저장은 프로젝트, 범위와 내용을 건별로 승인합니다.
+조회합니다. `project` 없이 `memory_brief`를 호출한 뒤 프로젝트를 지정해 확인합니다.
+수동 저장은 프로젝트, 범위와 내용을 건별로 승인합니다. `ids=[id]`로 `memory_get`을
+호출해 내용과 근거, 원래 세션 연결 여부를 확인합니다. 작업 키가 없는 수동·공유
+지식은 세션 없이 저장합니다.
+
 개인 쓰기 경로에서는 요청 원문, 응답, 도구 입력과 결과, 작업 보고가 기본
 [기록 대상](../personal-autosave.ko.md)입니다. 전송기가 세션을 관리하며
 계정의 저장소 연결과 작업 기록·비밀 권한이 있는 별도 `z4g` 로그인이 필요합니다.
@@ -132,7 +137,7 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 
 ## 개인 기록 수정
 
-고칠 내용을 요청하면 Pantry가 기록을 읽고 `memory_update`를 보낸 뒤 새 ID를
+고칠 내용을 요청하면 Pantry가 기록을 읽고 `action=edit`로 `memory_revise`를 보낸 뒤 새 ID를
 확인합니다. 바뀌기 전 기록은 서버에 남습니다. 매번 묻지 않게 하려면 저장소에서
 `manage.py updates --auto`를 한 번 실행하세요. 연결된 작업 트리에도 적용됩니다.
 그 밖의 곳에서 작업하거나 서버가 바뀌면 다시 묻습니다. 개인 기록만 수정할 수 있습니다.

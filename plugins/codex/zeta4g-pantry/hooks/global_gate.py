@@ -144,12 +144,6 @@ def observe(report, base, bucket, sid, binding=None, turn=None):
     if key := state.get("work", {}).get("start_key"):
         require(re.fullmatch("zs-[0-9a-f]{32}", key))
         report["start_key"] = key
-    elif mem.get("id"):
-        require(re.fullmatch("ses-[0-9a-f]{32}", mem["id"]))
-        report["session_id"] = mem["id"]
-    elif report["mode"] == "write" and not binding and mem.get("request"):
-        require(re.fullmatch("zp-[0-9a-f]{32}", mem["request"]))
-        report["start_request_id"] = mem["request"]
     return report
 
 

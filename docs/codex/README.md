@@ -23,7 +23,8 @@ the manual instructions below for local, read-only, shared or individual grants.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
 
-**Work records describe this development checkout.** Published 0.6.2 saves summaries.
+**This checkout uses [memory v2](../memory.md) and work records.** Switch
+the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
 
 ## How a handoff works
 
@@ -51,13 +52,14 @@ clarifies the goal, constraints and completion checks once in the current model.
 It reuses that work when global `pantry` is also active. Asking only for a
 better prompt returns a draft without executing the task inside it.
 
-For manual sessions, [choose a scope per checkout](connections.md#manual-memory-scopes).
+For direct memory calls, [choose a scope per checkout](connections.md#manual-memory-scopes).
 One person can use the same project on multiple devices with
 `--memory-scope personal`. Give each device its own alias and session.
 Use `shared` only for a separately approved audience, or `local` to keep
 checkpoints without MCP. Version 2 requires a matching server mode and
-current project access before recall or storage. Version 1 retains its
-existing behavior. An upgrade leaves existing records and permissions intact.
+current project access before recall or storage. On each request use
+`memory_brief` without `project`, then with the project and explicit scope
+flag. Use the v2 server, CLI and plugin together. An upgrade leaves existing records and permissions intact.
 
 ## Install the GitHub preview
 
@@ -120,8 +122,7 @@ to force a clean installation.
    [connection guide](connections.md). Reserve this name for Pantry.
    Select a memory-only service with the minimum project grants you need.
 3. **Open the intended checkout in Codex.** Ask the setup skill to preview
-   your project, label, device alias and approved memory scope. It defaults to read access and
-   manual sessions. Approve the exact root before applying. Linked Git
+   your project, label, device alias and approved memory scope. It defaults to read access. Approve the exact root before applying. Linked Git
    worktrees [follow this registration](connections.md#bind-a-checkout).
 4. **Inspect the ten commands in `/hooks`** and trust only those you accept.
    Check both `PreToolUse` entries, one for MCP and one for Bash.
@@ -142,13 +143,14 @@ save” or “local only” for one request. To stop collection here use
 and project exclusions. Sending requires a verified repository binding
 and a separate `z4g` OAuth login with records and secret access. Check
 `doctor --json` for delivery counts. Verify direct memory writes against
-the approved scope, content, project, agent and original session.
+the approved scope, content, basis, project, agent and any session link.
+Manual and shared knowledge without a work key stays independent.
 
 Use [goal-to-handoff](../../plugins/codex/zeta4g-pantry/skills/handoff/GOAL-CONTRACT.md)
 to plan from a broad outcome, check revision-bound evidence, and preserve why
-a choice was made. Exact PR evidence reads require the server's
-`memory_by_pr` tool (verified with Zeta4G Base 1.1.0); existing personal
-handoffs still use the standard project-memory connection.
+a choice was made. For exact PR evidence use `memory_trace` from the PR in
+the current project. Verify incoming `REFERENCES` and read the matching
+records with `memory_get` and `ids`.
 
 ## Memory model and distribution
 

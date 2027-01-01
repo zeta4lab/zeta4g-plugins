@@ -60,15 +60,14 @@ this checkout and delete its previews, use the installed helper.
 python3 -I -B "$HELPER" recall --disable --apply
 ```
 
-## Review a previous session
+## Resume earlier work
 
-Ask status in the original client. `ended` means the host reported an end.
-`stale` means a version 2 session has been inactive for at least seven days.
-An idle session may still be needed. Active tasks and pending saves are
-excluded. Only request closure for a specific ID you have finished with.
-The helper rechecks the selection and fixed summary in the current turn.
-A change to the original state invalidates the idle selection. A mismatched
-receipt leaves the original open locally. Check access and status again.
+Resume the original conversation in its own client. Check status and any
+pending knowledge writes before saving. Resolve older unverified writes
+under the original contract before the switch. Leave existing records,
+links and queued turns intact. The CLI sender handles work session endings,
+including late events. Save approved manual and shared knowledge independently
+without opening or closing a remote session.
 
 ## Codex version 1 policies
 

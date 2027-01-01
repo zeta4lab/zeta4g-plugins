@@ -29,8 +29,8 @@ Trust the directories containing Codex, Claude Code, `agy`, Node.js, Git, Python
 `z4g` and the MCP bridge. Keep them outside project control. Leave
 `automatic_sessions` off. Use the host's usual MCP permissions. For manual
 saves review the project, audience and sanitized content before each write.
-Version 2 uses native sessions. For personal and shared checkouts,
-verify the account mode and project grant every turn. Use separate
+Work sessions belong to the CLI sender. For personal and shared checkouts,
+verify the account mode and project grant with `memory_brief` every turn. Use separate
 accounts for separate owners. A device alias and a local path approval
 cannot grant access to another project. Only shared mode permits reads
 from another authorized project, using an exact candidate from a scoped
@@ -100,11 +100,11 @@ summaries. Check that the same personal account is in use before enabling it.
 Two OAuth logins to the same endpoint cannot be distinguished offline. See
 [local handoff](docs/registrations.md#pick-up-work-in-another-client) for
 the matching rules and removal command. Session access stays with each client.
-The age of a session alone never authorizes closure.
+Only the background sender closes an eligible work session.
 
 ## Personal record updates
 
-`memory_update` passes the same checks as a save and works only on a personal
+`memory_revise` with `action=edit` passes the same checks as a save and works only on a personal
 record read in this turn. `manage.py updates --auto` skips the host's question
 for one checkout and its linked worktrees, never a check. It covers only the
 project and server registered at that time, and never other work outside the checkout. A different
@@ -118,7 +118,10 @@ visible to project readers. Never change scope to work around an old server. Lin
 active records in the current project and scope. A missing link response blocks
 further writes pending readback. Both history previews and totals are read-only.
 For a pending personal save with references, use the exact original list in
-`memory_get`. Verify the ID, original outgoing session and all `matched_refs`.
+`memory_get` with `ids=[returned_id]`. Verify the ID, the original session link
+if present and all of `items[0].matched_refs`. Manual and shared knowledge
+without a work key stays independent. Never replay an unconfirmed older
+write through a renamed operation or supply a missing basis.
 Ordinary link previews are bounded. See [reference checks](docs/memory.md).
 
 ## Work records
@@ -136,8 +139,9 @@ The detached sender needs the owner's separate `zeta4g-cli` OAuth connection.
 Limit its `records` permission to the intended agents and restrict `secrets`
 to the needed projects. Keep these permissions away from model connections.
 Before reading a transcript the sender checks the original local registration,
-endpoint and project. It asks the server to verify the exact account
-repository binding and write policy. A matching URL and project name alone
+endpoint and project. It uses `z4g memory brief --stdin` to check the account
+repository binding and write policy before any masking or work command.
+This check also applies when the host (including agy) reports `unset`. A matching URL and project name alone
 cannot identify a user. Delivery waits when identity cannot be proven.
 
 The sender uses `z4g memory secret list` and `secret exec` to give the

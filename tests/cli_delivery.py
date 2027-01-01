@@ -31,7 +31,7 @@ class Endpoint(BaseHTTPRequestHandler):
             name, args = params["name"], params["arguments"]
             self.server.calls.append((name, length, args))
             code = self.server.code
-            if name == "memory_projects":
+            if name == "memory_brief":
                 obj = self.server.access
             elif name == "memory_secret_list":
                 assert args == dict(project="alpha")
@@ -51,7 +51,10 @@ class Endpoint(BaseHTTPRequestHandler):
             else:
                 assert name == "memory_work_session"
                 obj = dict(session_id="ses-"+"2"*32, ended="outcome" in args)
-            result = dict(content=[dict(type="text", text=json.dumps(obj))], structuredContent=obj)
+            result = dict(content=[dict(type="text", text=json.dumps(obj))])
+            if name == "memory_brief":
+                assert args == dict(repository_binding=BINDING)
+                result["structuredContent"] = obj
             if self.server.invalid:
                 result = dict(isError=True, content=[dict(type="text", text="invalid argument")])
         payload = json.dumps(dict(jsonrpc="2.0", id=req.get("id"), result=result)).encode() if "id" in req else b""
@@ -82,7 +85,7 @@ def setup(service, cert):
 
 def verify(executable, service, cert):
     client = sender.Cli(executable, setup(service, cert))
-    assert client("projects",work.encode(dict(repository_binding=BINDING)).encode()) == grant()
+    assert client("brief",work.encode(dict(repository_binding=BINDING)).encode()) == grant()
     turn = dict(item(), model=dict(previous_quality="corrected", outcome="done", next_steps="none"),
                 session_end=True, previous={"turn":"zt-"+"2"*32})
     trace = record(257)
@@ -92,7 +95,7 @@ def verify(executable, service, cert):
         trace["steps"][i]["content"] = '🙂한\n"\\\x01'*6100
     ctx = SimpleNamespace(project=turn["project"])
     packets = client.protected(ctx, turn, trace, review=True, close=True)
-    assert [n for n, _, _ in service.calls] == ["memory_projects", "memory_secret_list", "memory_secret_get"]
+    assert [n for n, _, _ in service.calls] == ["memory_brief", "memory_secret_list", "memory_secret_get"]
     assert json.loads(packets[0][1])["prompt"] == "Check [TEST_ITEM]"
     assert json.loads(packets[1][1])["steps"][0]["content"].endswith("[TES")
     for op, data in packets:

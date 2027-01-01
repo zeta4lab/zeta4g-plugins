@@ -133,3 +133,10 @@ def same_subject(ctx, record):
         return True
     subject = record.get("subject")
     return isinstance(subject, str) and digest(subject) == ctx.connection["subject_hash"]
+
+
+def repository_connection(root, automatic=False, *, creating=False):
+    current = configured(root, "", "write")
+    if current["transport"] != "oauth":
+        raise PermissionError
+    return current

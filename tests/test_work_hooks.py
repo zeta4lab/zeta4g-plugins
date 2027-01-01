@@ -1,4 +1,5 @@
 """Launch the packaged hooks in disposable homes. The test CLI never opens a socket."""
+from tests import briefing
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import fcntl
@@ -26,7 +27,7 @@ args = sys.argv[2:]
 assert sys.argv[1] == "memory" and "Z4_MEMORY_TOKEN" not in os.environ
 url = os.environ["Z4_MEMORY_URL"]
 if "--help" in args:
-    sys.exit(int(mode=="unsupported"))
+    sys.exit(int(mode=="unsupported" and args==["brief","--help"]))
 
 def log(name):
     with (root/"calls").open("a") as f:
@@ -39,9 +40,9 @@ if args==["status"]:
                           write=mode!="read_only", client_id="zeta4g-cli",
                           resource=url if mode!="other" else "https://else.invalid/oauth/mcp")))
     sys.exit()
-if args==["projects","--stdin"]:
+if args==["brief","--stdin"]:
     assert json.load(sys.stdin)=={"repository_binding":"d"*64}
-    log("projects")
+    log("brief")
     if mode=="checking":
         for _ in range(120):
             if (root/"release").exists():
@@ -49,6 +50,9 @@ if args==["projects","--stdin"]:
             time.sleep(.05)
         else:
             sys.exit(1)
+    if mode=="old_server":
+        print("memory v2 required", file=sys.stderr)
+        sys.exit(1)
     if mode=="denied":
         print("HTTP 403", file=sys.stderr)
         sys.exit(1)
@@ -58,6 +62,8 @@ if args==["projects","--stdin"]:
     grant=dict(mode="personal",projects=["alpha"],repository_binding="d"*64,
         project_access=[dict(project="alpha",role="write",write_consent_required=False,autosave=False)],
         personal_autosave=dict(version=1,state="unset",revision=None,agent="cli"))
+    if mode in ("off","excluded"):
+        grant["personal_autosave"].update(state="disabled" if mode=="off" else "enabled",revision="a"*64)
     print(json.dumps(grant))
 elif args==["--project","alpha","secret","list"]:
     log("mask")
@@ -129,6 +135,29 @@ class Hooks(unittest.TestCase):
             client.lab.env["PATH"] = f"{root}:/usr/bin:/bin"
         return x, c
 
+    def test_late_allow_cannot_restore_a_revoked_brief(self):
+        for agent in CLIENTS:
+            with self.subTest(agent=agent):
+                e = Events(self, agent)
+                e.prompt("Synthetic grant refresh")
+                lab = e.lab
+                grant = dict(mode="personal", projects=["alpha"], personal_references=True,
+                             personal_autosave=dict(version=1, state="unset", revision=None, agent=agent),
+                             project_access=[dict(project="alpha", role="write",
+                                                  write_consent_required=False, autosave=False)])
+                if agent == "agy":
+                    request = lab.memory("memory_brief", {})
+                    reply = dict(result=json.dumps(grant), error="")
+                else:
+                    request = dict(tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
+                                   tool_use_id=str(uuid.uuid4()), mcp_server=dict(name="my-zeta4g", source="user"))
+                    reply = dict(tool_response=dict(structuredContent=grant))
+                self.assertEqual(lab.event("PreToolUse", **request), {"decision": "allow"} if agent == "agy" else {})
+                e.projects(role="read")
+                lab.event("PostToolUse", **request, **reply)
+                self.assertFalse(lab.state()["memory"].get("project_write"))
+                self.assertFalse(rows(lab))
+
     def test_one_sender_across_two_profiles_does_not_hold_stop(self):
         x, c = self.fixture("stall")
         x.work()
@@ -158,7 +187,7 @@ class Hooks(unittest.TestCase):
         barrier = Barrier(2, timeout=5)
 
         def complete(client):
-            ev = client.envelope("projects", {})
+            ev = client.envelope("brief", {})
             client.pre(ev, automatic=False)
             barrier.wait()
             client.post(ev, dict(approval(client), repository_binding=BINDING))
@@ -191,13 +220,13 @@ class Hooks(unittest.TestCase):
         with closing(sqlite3.connect(path)) as busy, ThreadPoolExecutor(2) as pool:
             # Both paired replies arrive before a single table can be created.
             busy.execute("BEGIN EXCLUSIVE")
-            requests = [pool.submit(c.call, "projects", {}, dict(approval(c), repository_binding=BINDING))
+            requests = [pool.submit(c.call, "brief", {}, dict(approval(c), repository_binding=BINDING))
                         for c in clients]
             for request in requests:
                 self.assertNotIn("Local work report", request.result(timeout=3))
             for client in clients:
-                client.call("context", dict(project="alpha", shared=False), dict(memories=[]))
-                client.denied("projects", {"repository_binding": "4"*64})
+                client.call("brief", dict(project="alpha", shared=False), briefing())
+                client.denied("brief", {"repository_binding": "4"*64})
             self.assertFalse(busy.execute("SELECT 1 FROM sqlite_master").fetchall())
             busy.rollback()
             requests = [pool.submit(stop, c.lab) for c in clients]
@@ -248,7 +277,7 @@ class Hooks(unittest.TestCase):
         path.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(path)) as busy:
             busy.execute("BEGIN EXCLUSIVE")
-            x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
+            x.call("brief", {}, dict(approval(x), repository_binding=BINDING))
             stop(lab)
             lab.event("SessionEnd")
         original = lab.sid
@@ -256,11 +285,11 @@ class Hooks(unittest.TestCase):
         x.resolve()
         self.assertFalse(self.calls())
         self.assertFalse(execute(lab, "SELECT 1 FROM sqlite_master WHERE name='policy'"))
-        x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
+        x.call("brief", {}, dict(approval(x), repository_binding=BINDING))
         wait_for(lambda: execute(lab, "SELECT count(*) FROM receipts") == [(1,)])
         (sid, closed), = execute(lab, "SELECT json_extract(body,'$.session'),json_extract(body,'$.closed') FROM receipts")
         self.assertEqual((sid, closed), (original, 1))
-        self.assertEqual(self.calls(), ["status", "projects", "mask", "turn", "session"])
+        self.assertEqual(self.calls(), ["status", "brief", "mask", "turn", "session"])
         current, = rows(lab)
         self.assertEqual(current["session"], lab.sid)
         self.assertNotIn("end", current)
@@ -290,16 +319,16 @@ sys.addaudithook(started)
         self.set_mode("normal")
         clock.write_text(str(now+1))
         stop(lab)
-        self.assertEqual(self.calls(), ["status", "projects"])
+        self.assertEqual(self.calls(), ["status", "brief"])
         clock.write_text(str(now+3))
         self.assertEqual(self.metrics(lab)["waiting"], {"offline": 1})
         self.assertEqual((lab.home / "starts").read_text().splitlines(), [str(now)])
-        self.assertEqual(self.calls(), ["status", "projects"])
+        self.assertEqual(self.calls(), ["status", "brief"])
         x.work()
         wait_for(lambda: self.metrics(lab)["totals"] == {"sent": 1})
         clock.write_text(str(now+63))
-        x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
-        self.assertEqual(self.calls(), ["status", "projects", "status", "projects", "mask", "turn"])
+        x.call("brief", {}, dict(approval(x), repository_binding=BINDING))
+        self.assertEqual(self.calls(), ["status", "brief", "status", "brief", "mask", "turn"])
         self.assertEqual(len(rows(lab)), 1)
         self.assertNotIn("end", rows(lab)[0])
 
@@ -321,7 +350,7 @@ sys.addaudithook(started)
         lab=x.lab
         x.work()
         for mode, reason in (("unsupported","unsupported"),("signed_out","signed_out"),("other","identity"),
-                             ("read_only","permission"),("offline","offline"),("no_mask","masking"),
+                             ("read_only","permission"),("old_server","unsupported"),("offline","offline"),("no_mask","masking"),
                              ("retry","offline")):
             with self.subTest(mode=mode):
                 self.set_mode(mode)
@@ -330,7 +359,7 @@ sys.addaudithook(started)
                 wait_for(lambda: execute(lab,"SELECT reason FROM pending")==[(reason,)])
                 self.assertEqual(self.metrics(lab)["waiting"],{reason:1})
                 if mode in ("unsupported","signed_out","other","read_only"):
-                    self.assertNotIn("projects",self.calls())
+                    self.assertNotIn("brief",self.calls())
                 if mode!="retry":
                     self.assertNotIn("turn",self.calls())
         self.set_mode("refresh")
@@ -347,7 +376,7 @@ sys.addaudithook(started)
         x.work()
         stop(x.lab)
         wait_for(lambda: not rows(x.lab))
-        self.assertEqual(self.calls(),["status","projects"])
+        self.assertEqual(self.calls(),["status","brief"])
         self.assertEqual(self.metrics(x.lab),{"waiting":{},"totals":{"binding":1}})
 
     def test_session_end_while_checking_projects_needs_no_later_event(self):
@@ -356,7 +385,7 @@ sys.addaudithook(started)
         lab = client.lab
         stop(lab)
         try:
-            wait_for(lambda: "projects" in self.calls())
+            wait_for(lambda: "brief" in self.calls())
             lab.event("SessionEnd")
         finally:
             self.release.touch()
@@ -416,7 +445,7 @@ sys.addaudithook(started)
         turn = rows(lab)[0]["turn"]
         stop(lab)
         try:
-            wait_for(lambda: "projects" in self.calls())
+            wait_for(lambda: "brief" in self.calls())
             self.report(lab, turn)
         finally:
             self.release.touch()
@@ -434,7 +463,7 @@ sys.addaudithook(started)
                 notice = x.resolve(text)
                 self.assertNotIn(text, str(lab.state()))
                 self.assertFalse(rows(lab))
-                hint = x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
+                hint = x.call("brief", {}, dict(approval(x), repository_binding=BINDING))
                 turn = rows(lab)[0]["turn"]
                 self.assertIn("report.py", notice + hint)
                 self.assertIn(turn + " <<'JSON'", notice + hint)
@@ -506,6 +535,6 @@ sys.addaudithook(started)
                 self.assertEqual(old["end"]["kind"], "SessionEnd")
                 self.assertNotIn("end", new)
                 self.assertNotEqual(lab.state()["status"], "ended")
-                x.call("context", dict(project="alpha", shared=False), dict(memories=[]))
+                x.call("brief", dict(project="alpha", shared=False), briefing())
                 stop(lab)
                 self.assertEqual(rows(lab)[-1]["end"]["kind"], "stop")

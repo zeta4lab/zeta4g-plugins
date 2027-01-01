@@ -58,7 +58,7 @@ def setup(args):
 
     proposed = proposal()
     print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | "
-          f"manual sessions | automatic titles {args.auto_title}")
+          f"independent knowledge | automatic titles {args.auto_title}")
     if entry.get("connection", {}).get("transport") == "oauth":
         print("Reuse Claude Code OAuth. Only the checkout policy will be written.")
     if not args.apply:

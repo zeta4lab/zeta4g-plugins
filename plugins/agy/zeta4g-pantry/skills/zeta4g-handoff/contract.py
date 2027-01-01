@@ -212,37 +212,34 @@ def validate_chain(raw):
     need(observed["repository"] == repo and type(observed["number"]) is int
          and observed["number"] == number and observed["head"] == head,
          "PR repository, number or observed head differs from the requested PR")
-    lookup = chain["lookup"]
-    need(isinstance(lookup, dict), "wrong PR anchor")
-    anchor = lookup.get("artifact_id")
-    need(isinstance(anchor, str), "wrong PR anchor")
-    prefix = ""
-    if anchor.startswith("pr:@personal/"):
-        match = re.fullmatch(rf"pr:(@personal/[a-z0-9_-]+/[0-9a-f]{{64}}/){re.escape(project)}:{number}", anchor)
-        need(match is not None, "wrong PR anchor")
-        prefix = match.group(1)
-    else:
-        need(anchor == f"pr:{project}:{number}", "wrong PR anchor")
-    target, source_commit = f"pr:{prefix}{project}:{number}", f"commit:{prefix}{project}:{head}"
-    need(lookup.get("has_more") is False, "incomplete result window; fetch details or narrow scope")
-    listed = set()
-    for m in items(lookup.get("memories"), "PR memories"):
-        need(isinstance(m, dict) and m.get("project") == project and m.get("status") == "active",
-             "PR result has wrong project or inactive memory")
+    target, source_commit = f"pr:{project}:{number}", f"commit:{project}:{head}"
+    lookup = record(chain["lookup"], "paths has_more", "PR trace")
+    need(lookup["has_more"] is False, "incomplete result window; narrow the scope")
+    listed = {}
+    for entry in items(lookup["paths"], "PR paths", minimum=3, maximum=50):
+        path = record(entry, "nodes relations directions", "PR path")
+        origin, m = items(path["nodes"], "PR path nodes", minimum=2, maximum=2)
+        need(origin == {"artifact": target} and path["directions"] == ["in"]
+             and path["relations"] == ["REFERENCES"], "wrong PR anchor or direction")
+        need(isinstance(m, dict) and m.get("project") == project and m.get("status") == "active"
+             and m.get("scope") in ("personal", "shared"), "wrong project, scope or inactive memory")
         mid = identifier(m.get("id"), "memory id", MEM)
         need(mid not in listed, "duplicate PR memory")
-        listed.add(mid)
+        listed[mid] = m["scope"]
+    need(len(set(listed.values())) == 1, "mixed PR scopes")
     roles = record(chain["records"], " ".join(ROLES), "evidence roles")
     ids = {}
     for role in ROLES:
-        row = roles[role]
+        result = record(roles[role], "items", "memory_get")
+        row, = items(result["items"], "single readback", minimum=1, maximum=1)
         need(isinstance(row, dict) and isinstance(row.get("memory"), dict), "missing full memory readback")
         memory = row["memory"]
         need(memory.get("project") == project and memory.get("status") == "active"
-             and memory.get("scope") in {"personal", "project", "shared"},
+             and memory.get("scope") in ("personal", "shared"),
              "readback is not an accessible active record in this project")
         mid = identifier(memory.get("id"), "readback id", MEM)
-        need(mid in listed and mid not in ids.values(), "readback missing from PR lookup or reused as another role")
+        need(listed.get(mid) == memory["scope"] and mid not in ids.values(),
+             "readback missing from PR trace or reused as another role")
         wording(memory.get("title"), "record title")
         wording(memory.get("content"), "record content")
         ids[role] = mid
@@ -255,7 +252,7 @@ def validate_chain(raw):
              "record is not linked to the observed PR head")
     for left, right in zip(ROLES, ROLES[1:]):
         need(any(isinstance(m, dict) and m.get("relation") == "RELATED_TO" and m.get("direction") == "out"
-                 and m.get("target") == ids[right] for m in roles[left]["links"]),
+                 and m.get("target") == ids[right] for m in roles[left]["items"][0]["links"]),
              f"missing {left} to {right} graph edge")
     return {"artifact_id": target, "repository": repo, "head_revision": head, "readback_count": len(ids), "record_ids": ids,
             "causality_inferred": False}

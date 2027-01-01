@@ -79,7 +79,7 @@ def setup(args):
 
     proposed = proposal()
     print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | "
-          f"manual sessions | automatic titles {args.auto_title}")
+          f"independent knowledge | automatic titles {args.auto_title}")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing this checkout.")
         return

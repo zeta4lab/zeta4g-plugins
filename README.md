@@ -51,6 +51,12 @@ treats every request in a registered repository as development work,
 including questions and short replies. It respects the requested scope.
 Asking for a review or a prompt draft gives no permission to edit or run it.
 
+Switch the MCP server, `z4g` and all three clients' Pantry packages together.
+This checkout uses [memory v2](docs/memory.md). Resolve unconfirmed knowledge
+writes under their original contract first. Preserve the work queue. The sender
+checks the current account and binding with `z4g memory brief --stdin`.
+If the CLI or server is older, keep working locally and check delivery.
+
 On eligible personal write projects, Pantry records the original request,
 the main agent's messages, tool inputs and results, and any task report by
 default. These records can become training material in your own Zeta4G

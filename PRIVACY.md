@@ -136,6 +136,11 @@ checkout path, project name and a digest of the server connection locally until
   commit and relative names of changed files, up to 16 references. It does
   not open the files to build those references. Tool output itself can
   include absolute paths, file contents, personal information and secrets.
+- A host policy of `unset` permits local queueing on eligible personal projects.
+  The sender still checks current access and account policy using a separate
+  CLI login and the original repository binding. An explicit refusal, an
+  exclusion or an unverified identity prevents delivery. Work and export
+  permissions belong only on the CLI connection.
 - The sender masks literal values registered in the selected project and
   their JSON spellings before splitting the data. Other text can pass
   through unchanged. Masking applies to delivery. It cannot remove a value

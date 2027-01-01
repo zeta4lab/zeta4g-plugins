@@ -13,12 +13,13 @@ from threading import Lock, Thread
 
 from tests import copy_tree
 from tests.autosave import FINISH, REPORT
+from tests import briefing
 from tests.work import report_command, rows
 from .lab import Lab, PACKAGE, SERVER, write_json
 
 CONTEXT = dict(project="alpha", shared=False)
 SAVE = dict(project="alpha", agent="agy", device="workstation", request_id="fixture-only", scope="personal",
-            type="decision", title="Search",
+            type="decision", basis="verified", title="Search",
             content="See release-notes-graph-algorithms-step-five for details")
 
 
@@ -92,7 +93,7 @@ def connect(lab):
     write_json(policy, dict(subject="fixture", agent="agy", role="write", projects=["alpha"]))
     write_json(lab.config / "mcp_config.json", {"mcpServers": {SERVER: dict(
         command=str(peer), args=["--server-url", "https://127.0.0.1:9044", "--memory-policy", str(policy)],
-        tools=dict(memory_context=dict(eager=True)))}})
+        tools=dict(memory_brief=dict(eager=True)))}})
     write_json(lab.home / ".gemini/antigravity-cli/settings.json",
                dict(modelProvider="gemini", enableTelemetry=False))
 
@@ -130,18 +131,18 @@ def round_trip(lab, service):
     before = set(lab.store.glob("*/*/state.json"))
     seen = converse(lab, service, "Fix the search index", [
         helper(lab, "begin", title="Repair search", goal="Find records", plan="Run tests"),
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), save,
+        lazy("memory_brief", {}), lazy("memory_brief", CONTEXT), save,
         lambda payload: save(payload, "another-request"), save,
         lambda payload: helper(lab, "finish", memory=saved_id(payload), **finish),
-        lambda payload: lazy("memory_get", dict(project="alpha", id=saved_id(payload))),
+        lambda payload: lazy("memory_get", dict(project="alpha", ids=[saved_id(payload)])),
         lambda payload: helper(lab, "finish", memory=saved_id(payload), **finish)])
     mid = saved_id(seen[-1])
     expect(seen[1], "Checkpoint received · begin")
     expect(seen[5], "already sent under another request_id")
-    expect(seen[7], "Could not verify the saved memory")
+    expect(seen[7], "Could not verify the record, its scope or its links")
     expect(seen[-1], "Verified memory_get " + mid)
     names = [line.split()[0] for line in calls(lab)]
-    if names != ["memory_projects", "memory_context", "memory_save", "memory_save", "memory_get"]:
+    if names != ["memory_brief", "memory_brief", "memory_save", "memory_save", "memory_get"]:
         raise AssertionError(("Unexpected memory calls", names))
     records = json.loads((lab.home / "records.json").read_text())
     if list(records) != [mid] or records[mid] != save(seen[3])[1]["Arguments"]:
@@ -160,8 +161,8 @@ def revise(lab, service):
     records = lab.home / "records.json"
     old, = json.loads(records.read_text())
     context = lab.home / "context.json"
-    write_json(context, dict(memories=[dict(id=old, project="alpha", status="active")]))
-    change = dict(project="alpha", agent="agy", device="workstation", id=old, request_id="revise-one",
+    write_json(context, briefing([dict(id=old, project="alpha", status="active")]))
+    change = dict(project="alpha", agent="agy", device="workstation", id=old, action="edit", request_id="revise-one",
                   content="Keep the revised index")
 
     def new_id(payload):
@@ -169,13 +170,13 @@ def revise(lab, service):
         return found
 
     seen = converse(lab, service, "Fix the search index note", [
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), lazy("memory_update", change),
-        lazy("memory_get", dict(project="alpha", id=old)), lazy("memory_update", change),
-        lambda payload: lazy("memory_get", dict(project="alpha", id=new_id(payload)))])
+        lazy("memory_brief", {}), lazy("memory_brief", CONTEXT), lazy("memory_revise", change),
+        lazy("memory_get", dict(project="alpha", ids=[old])), lazy("memory_revise", change),
+        lambda payload: lazy("memory_get", dict(project="alpha", ids=[new_id(payload)]))])
     expect(seen[3], "Read the current record first")
     mid = new_id(seen[-1])
     names = [line.split()[0] for line in calls(lab)]
-    if names != ["memory_projects", "memory_context", "memory_get", "memory_update", "memory_get"]:
+    if names != ["memory_brief", "memory_brief", "memory_get", "memory_revise", "memory_get"]:
         raise AssertionError(("Unexpected memory calls", names))
     stored = json.loads(records.read_text())
     if set(stored) != {old, mid} or stored[mid]["content"] != change["content"]:
@@ -191,13 +192,13 @@ def stop_without_report(lab, service):
     before = set(lab.store.glob("*/*/state.json"))
     seen = converse(lab, service, "Fix the parser tests", [
         helper(lab, "begin", title="Repair parser", goal="Check stop", plan="Run tests"),
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT)])
+        lazy("memory_brief", {}), lazy("memory_brief", CONTEXT)])
     path, = set(lab.store.glob("*/*/state.json")) - before
     state = json.loads(path.read_text())
     item, = [r for r in rows(lab) if r["session"] == path.parent.name]
     if len(seen) != 4 or state["active"] or "end" not in item or "model" in item or item.get("session_end"):
         raise AssertionError("Expected one non-blocking stop and no model report")
-    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+    if [line.split()[0] for line in calls(lab)] != ["memory_brief", "memory_brief"]:
         raise AssertionError("Unexpected memory call on stop")
     print("Antigravity recorded a stop without prompting for a missing report")
     return item["turn"]
@@ -241,7 +242,7 @@ def managed_titles(lab, service):
             helper(lab, "begin", title="Repair search", goal="Manage title", plan="Check live API"),
             helper(lab, "pivot", title="Review resume", goal="Pivot title", plan="Update owned title"),
             helper(lab, "rename", title="Final handoff"),
-            lazy("memory_projects", {}), lazy("memory_context", CONTEXT),
+            lazy("memory_brief", {}), lazy("memory_brief", CONTEXT),
             helper(lab, "finish", memory="unchanged", why="Title verification only", **finish)])
     finally:
         lab.manage("titles", "--off", "--apply")
@@ -254,7 +255,7 @@ def managed_titles(lab, service):
     expected_owned = hashlib.sha256(b"[Example] Final handoff").hexdigest()
     if state["outcome"] != "complete" or state.get("title") != {"status": "managed", "owned": expected_owned}:
         raise AssertionError(("Unexpected managed title state", state.get("outcome"), state.get("title")))
-    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+    if [line.split()[0] for line in calls(lab)] != ["memory_brief", "memory_brief"]:
         raise AssertionError("Unexpected memory calls during managed titles check")
     print("Antigravity managed, refined, pivoted and renamed the live conversation title via ConversationService")
 
@@ -269,10 +270,10 @@ def local_report(lab, service):
 
     seen = converse(lab, service, "Check retries", [
         helper(lab, "begin", title="Retry checks", goal="Review retries", plan="Run synthetic tests"),
-        lazy("memory_projects", {}), lazy("memory_context", CONTEXT), report,
+        lazy("memory_brief", {}), lazy("memory_brief", CONTEXT), report,
         helper(lab, "finish", **FINISH)])
     expect(seen[4], "Local report recorded")
-    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+    if [line.split()[0] for line in calls(lab)] != ["memory_brief", "memory_brief"]:
         raise AssertionError("Local report triggered extra memory calls")
     path, = set(lab.store.glob("*/*/state.json")) - before
     item, = [r for r in rows(lab) if r["session"] == path.parent.name]
@@ -323,8 +324,8 @@ def workspace_project(lab, service):
                                        rules=[selector()], excluded=[])),
         ("pantry_repository", pair, missing),
         ("pantry_connect", pair, dict(missing, project=PROJECT, binding=BINDING)),
-        ("memory_projects", bound, grant),
-        ("memory_context", dict(bound, project=PROJECT, shared=False), dict(memories=[])),
+        ("memory_brief", bound, grant),
+        ("memory_brief", dict(bound, project=PROJECT, shared=False), briefing(project=PROJECT)),
     ]
 
     class Peer:
@@ -379,24 +380,24 @@ def verify_hooks(lab, service):
     if not last.get("session_end"):
         raise AssertionError("A later host did not close the previous idle session")
     secret_guard(lab, service)
-    eager = f"mcp_{SERVER}_memory_context", dict(CONTEXT, toolSummary="Read context")
+    eager = f"mcp_{SERVER}_memory_brief", dict(CONTEXT, toolSummary="Read context")
     seen = converse(lab, service, "Fix the search tests",
-                    [lazy("memory_save", SAVE), lazy("memory_projects", {}), eager, durable])
+                    [lazy("memory_save", SAVE), lazy("memory_brief", {}), eager, durable])
     expect(seen[0], "follow the zeta4g-handoff skill once")
-    expect(seen[1], "Call memory_projects with no arguments")
+    expect(seen[1], "Call memory_brief without project")
     expect(seen[-1], "The content check rejected content")
-    if [line.split()[0] for line in calls(lab)] != ["memory_projects", "memory_context"]:
+    if [line.split()[0] for line in calls(lab)] != ["memory_brief", "memory_brief"]:
         raise AssertionError("A denied call reached the memory peer")
     print("Antigravity showed both denial reasons and delivered only the permitted calls")
     seen = converse(lab, service, "Continue the search tests",
-                    [eager, lazy("memory_projects", {}), lazy("memory_save", SAVE)], "-c")
-    expect(seen[1], "Call memory_projects with no arguments")
-    expect(seen[-1], "Call memory_context for this project")
-    if [line.split()[0] for line in calls(lab)] != ["memory_projects"]:
+                    [eager, lazy("memory_brief", {}), lazy("memory_save", SAVE)], "-c")
+    expect(seen[1], "Call memory_brief without project")
+    expect(seen[-1], "Call memory_brief for this project")
+    if [line.split()[0] for line in calls(lab)] != ["memory_brief"]:
         raise AssertionError("A grant survived a new prompt")
     print("A resumed conversation required new project and context checks")
     (lab.plugin / "hooks/memory.py").write_text("broken(")
-    seen = converse(lab, service, "Check the search tests", [lazy("memory_projects", {})])
+    seen = converse(lab, service, "Check the search tests", [lazy("memory_brief", {})])
     expect(seen[-1], "The Pantry hook could not run")
     if calls(lab):
         raise AssertionError("A broken hook permitted a memory call")

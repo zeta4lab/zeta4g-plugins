@@ -96,7 +96,7 @@ class CheckpointTests(unittest.TestCase):
         lab.policy.chmod(0o644)
         self.assertIn("Invalid hook input, policy or state",
                       lab.event("PostToolUse", **args)["systemMessage"])
-        blocked = lab.event("PreToolUse", tool_name=TOOLS + "memory_projects", tool_input={})
+        blocked = lab.event("PreToolUse", tool_name=TOOLS + "memory_brief", tool_input={})
         self.assertEqual(blocked["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_invalid_state_still_prevents_checkpoint_processing(self):

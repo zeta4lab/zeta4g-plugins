@@ -100,7 +100,7 @@ class OAuth(unittest.TestCase):
             lab.prompt = str(uuid.uuid4())
             lab.submit()
             result = lab.event("PreToolUse", tool_use_id="toolu_" + uuid.uuid4().hex,
-                               tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+                               tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
                                mcp_server=dict(name=SERVER, source="user"))
             self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(notices, [True, False, False, False, False])

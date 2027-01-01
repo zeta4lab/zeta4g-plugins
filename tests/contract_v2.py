@@ -1,4 +1,4 @@
-"""Opt-in contract. Use python3 -B -m tests.contract_v2 --current or --v2."""
+"""Memory v2 regression, including the frozen 0.7 sender cursor."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -12,8 +12,6 @@ from tests import test_knowledge as knowledge
 from tests import test_sender as delivery
 from tests.work import CLIENTS, Events, rows
 
-V2 = "--v2" in sys.argv
-LISTING = "brief" if V2 else "projects"
 sender, work = delivery.sender, delivery.work
 
 
@@ -57,7 +55,7 @@ class Queue(unittest.TestCase):
     def run_cli(self, args, data=b""):
         self.calls.append((args, data))
         code = 0
-        if args in (["projects", "--stdin"], ["brief", "--stdin"]):
+        if args == ["brief", "--stdin"]:
             self.assertEqual(json.loads(data), {"repository_binding": self.item["repository_binding"]})
             result = self.access
         elif args == ["--project", self.item["project"], "secret", "list"]:
@@ -109,7 +107,7 @@ class Queue(unittest.TestCase):
                 work.finish_session(db, self.job["turn"], self.job["target"])
         self.assertEqual(self.send(), "sent")
         self.assertEqual(self.send(), "idle")
-        check = [[LISTING, "--stdin"], ["--project", "alpha", "secret", "list"]]
+        check = [["brief", "--stdin"], ["--project", "alpha", "secret", "list"]]
         self.assertEqual([a for a, _ in self.calls], check + [["work", "steps"]] + check +
                          [["work", "steps"], ["work", "turn"]] + check + [["work", "session"]])
 
@@ -117,7 +115,7 @@ class Queue(unittest.TestCase):
         self.access["repository_binding"] = "a"*64
         self.assertEqual(self.send(), "rejected")
         self.lab.mock.assert_not_called()
-        self.assertEqual([a for a, _ in self.calls], [[LISTING, "--stdin"]])
+        self.assertEqual([a for a, _ in self.calls], [["brief", "--stdin"]])
         self.assertIsNone(self.lab.current())
 
     def test_deferred_ack_advances_only_the_confirmed_packet(self):
@@ -172,11 +170,24 @@ class Native(unittest.TestCase):
         for op in ("work_turn", "work_export", "secret_get", "link", "supersede"):
             self.assertFalse(matches("PermissionRequest", op))
         self.assertTrue(matches("PermissionRequest", "get"))
-        self.assertEqual(matches("PermissionRequest", "update"), not V2)
-        self.assertEqual(matches("PermissionRequest", "revise"), V2)
-        if V2:
-            for op in ("session_start", "session_end", "projects", "context"):
-                self.assertFalse(matches("PermissionRequest", op))
+        self.assertFalse(matches("PermissionRequest", "update"))
+        self.assertTrue(matches("PermissionRequest", "revise"))
+        self.assertTrue(matches("PermissionRequest", "brief"))
+        for op in ("session_start", "session_end", "projects", "context"):
+            self.assertFalse(matches("PermissionRequest", op))
+
+    def test_mismatched_or_ambiguous_dual_result_never_grants_access(self):
+        memory = sender.memory
+        grant = delivery.grant(binding=None)
+        text = [{"type": "text", "text": json.dumps(grant)}]
+        valid = dict(structuredContent=grant, content=text)
+        for result in (valid, json.dumps(valid), text, grant, json.dumps(grant)):
+            self.assertEqual(memory.result(result), grant)
+        for result in (dict(valid, isError=True), dict(valid, content=text * 2),
+                       dict(valid, content="unverified"), dict(valid, structuredContent=dict(grant, mode="shared"))):
+            for value in (result, json.dumps(result)):
+                with self.assertRaises(memory.RPCError):
+                    memory.result(value)
 
     def test_model_never_uploads_or_exports(self):
         for agent in CLIENTS:
@@ -194,47 +205,37 @@ class Native(unittest.TestCase):
                 e = Events(self, agent)
                 e.prompt("Synthetic contract")
                 policy = delivery.grant(agent=agent, binding=None)
-                self.call(e, LISTING, {}, policy)
-                self.call(e, "projects" if V2 else "brief", {}, deny=True)
+                self.call(e, "brief", {}, policy)
+                self.call(e, "projects", {}, deny=True)
                 [item] = rows(e.lab)
                 project = dict(project="alpha")
                 own = dict(project, shared=False)
-                context = "brief" if V2 else "context"
+                context = "brief"
                 self.call(e, context, dict(own, project="other"), deny=True)
                 self.call(e, context, dict(own, shared=True), deny=True)
                 stats = dict(project, memories=0, active=0, active_by_type={}, sessions=0)
                 self.call(e, context, own, dict(memories=[], sessions=[], artifacts=[], stats=stats))
                 self.call(e, "search", dict(own, query="fixture"), {"memories": []})
-                if V2:
-                    for tool in ("context", "stats", "by_pr", "session_start", "session_end", "update"):
-                        self.call(e, tool, project, deny=True)
-                    trace = dict(project, depth=1, relations=["REFERENCES"], shared_only=False)
-                    trace["from"] = dict(artifact="pr:71")
-                    self.call(e, "trace", trace, dict(paths=[], has_more=False))
-                    self.call(e, "review", own, dict(items=[]))
-                else:
-                    self.call(e, "stats", project, stats)
-                    self.call(e, "by_pr", dict(project, pr_number=71, shared_only=False),
-                              dict(artifact_id="pr:alpha:71", memories=[], has_more=False))
+                for tool in ("context", "stats", "by_pr", "session_start", "session_end", "update"):
+                    self.call(e, tool, project, deny=True)
+                trace = dict(project, depth=1, relations=["REFERENCES"], shared_only=False)
+                trace["from"] = dict(artifact="pr:71")
+                self.call(e, "trace", trace, dict(paths=[], has_more=False))
+                self.call(e, "review", own, dict(items=[]))
 
                 sid, mid = knowledge.SID, knowledge.MID
                 body = dict(project, agent=agent, device=item["device"], scope="personal", type="decision",
                             title="Knowledge", content="Verified by the fixture")
                 save = dict(body, request_id="chosen", start_key=item["start_key"])
-                if V2:
-                    self.call(e, "save", save, deny=True)
-                    body["basis"] = save["basis"] = "verified"
-                else:
-                    self.call(e, "save", dict(save, basis="verified"), deny=True)
+                self.call(e, "save", save, deny=True)
+                body["basis"] = save["basis"] = "verified"
                 self.call(e, "save", save, dict(session_id=sid, id=mid, duplicate=False, similar=[]))
-                query = dict(project, ids=[mid]) if V2 else dict(project, id=mid)
-                other = dict(project, id=mid) if V2 else dict(project, ids=[mid])
-                self.call(e, "get", other, deny=True)
-                if V2:
-                    self.call(e, "get", dict(project, ids=[mid, "mem-"+"3"*32]), deny=True)
+                query = dict(project, ids=[mid])
+                self.call(e, "get", dict(project, id=mid), deny=True)
+                self.call(e, "get", dict(project, ids=[mid, "mem-"+"3"*32]), deny=True)
                 entry = dict(memory=dict(body, id=mid, status="active"),
                              links=[dict(relation="IN_SESSION", direction="out", target=sid)])
-                self.call(e, "get", query, {"items": [entry]} if V2 else entry)
+                self.call(e, "get", query, {"items": [entry]})
                 self.assertEqual(e.lab.state()["memory"]["verified"], mid)
                 e.report(item["turn"], {"derived": [mid]})
                 self.assertEqual(rows(e.lab)[0]["model"], {"derived": [mid]})
@@ -245,32 +246,31 @@ class Native(unittest.TestCase):
         project = item["project"]
         target = dict(artifact="pr:71")
         link = dict(project=project, id=mid)
-        if V2:
-            self.call(events, "link", dict(link, relation="DERIVED_FROM", target=target), deny=True)
-            link.update(relation="REFERENCES", target=target)
-        else:
-            link.update(refs=["pr:71"])
+        self.call(events, "link", dict(link, relation="DERIVED_FROM", target=target), deny=True)
+        link.update(relation="REFERENCES", target=target)
         self.call(events, "link", link, dict(id=mid))
         self.assertIn("pending_save", events.lab.state())
         entry["links"].append(dict(direction="out", relation="REFERENCES", target=f"pr:{project}:71"))
-        self.call(events, "get", query, {"items": [entry]} if V2 else entry)
+        self.call(events, "get", query, {"items": [entry]})
+        self.assertIn("pending_save", events.lab.state())
+        self.call(events, "get", dict(query, refs=["pr:71"]),
+                  {"items": [dict(entry, matched_refs=[f"pr:{project}:71"])]})
         self.assertNotIn("pending_save", events.lab.state())
         new = "mem-"+"4"*32
         edit = dict(project=project, agent=events.agent, device=item["device"], id=mid,
                     request_id="revision", title="Corrected")
-        if V2:
-            self.call(events, "revise", dict(edit, action="replace"), deny=True)
-            edit.update(action="edit")
-        self.call(events, "revise" if V2 else "update", edit, dict(id=new))
+        self.call(events, "revise", dict(edit, action="replace"), deny=True)
+        edit.update(action="edit")
+        self.call(events, "revise", edit, dict(id=new))
         self.assertIn("pending_save", events.lab.state())
-        revised = dict(memory=dict(entry["memory"], id=new, title="Corrected"),
+        revised = dict(memory=dict(entry["memory"], id=new, title="Corrected", basis="inferred"),
                        links=entry["links"] + [dict(direction="out", relation="SUPERSEDES", target=mid)])
-        read = dict(project=project, ids=[new]) if V2 else dict(project=project, id=new)
-        self.call(events, "get", read, {"items": [revised]} if V2 else revised)
+        read = dict(project=project, ids=[new])
+        self.call(events, "get", read, {"items": [revised]})
         self.assertNotIn("pending_save", events.lab.state())
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["--current"], ["--v2"]):
-        raise SystemExit("Choose --current or --v2")
+    if sys.argv[1:] not in ([], ["--v2"]):
+        raise SystemExit("Run the memory v2 contract")
     unittest.main(argv=sys.argv[:1], verbosity=2)

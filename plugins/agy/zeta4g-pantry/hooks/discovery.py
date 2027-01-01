@@ -18,7 +18,7 @@ import workspaces
 def configured(ctx, *, creating=False):
     require(titles.installed() and AGY.resolve() == AGY and not AGY.is_relative_to(ctx.repo))
     check_installation_files(AGY / "plugins/zeta4g-pantry")
-    names = {workspaces.TOOL, workspaces.LOOKUP, "memory_projects", "memory_context", "memory_search", "memory_get"}
+    names = {workspaces.TOOL, workspaces.LOOKUP, "memory_brief", "memory_search", "memory_get"}
     if creating:
         names.add(workspaces.CONNECT)
     pin = connection.configured(ctx.repo, "", "write", ctx.cwd, required=names)

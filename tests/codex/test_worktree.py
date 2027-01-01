@@ -2,8 +2,9 @@
 import json
 import subprocess
 import unittest
+import uuid
 
-from .lab import Lab, TOOLS
+from .lab import Lab, TOOLS, grant
 
 
 class WorktreeTests(unittest.TestCase):
@@ -26,14 +27,20 @@ class WorktreeTests(unittest.TestCase):
         entries[str(self.tree)] = dict(entries[str(self.lab.repo)], **settings)
         self.lab.policy.write_text(json.dumps(self.policy))
 
+    def access(self, cwd, **kwargs):
+        self.lab.event("UserPromptSubmit", cwd=cwd, prompt="Read the project", **kwargs)
+        self.lab.paired("memory_brief", {}, grant("read"), cwd=cwd, **kwargs)
+
     def pre(self, cwd, **kwargs):
-        return self.lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_context",
-                              tool_input={"project": "alpha", "shared": False}, **kwargs)
+        return self.lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_brief",
+                              tool_use_id=str(uuid.uuid4()), tool_input={"project": "alpha", "shared": False}, **kwargs)
 
     def test_explicit_binding_wins_and_no_parent_state(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")
         lab.begin()
+        self.assertIn("hookSpecificOutput", self.pre(self.tree))
+        self.access(self.tree)
         self.assertEqual(self.pre(self.tree), {})
         self.bind()
         self.assertIn("hookSpecificOutput", self.pre(self.tree))
@@ -43,6 +50,7 @@ class WorktreeTests(unittest.TestCase):
         output = lab.event("SessionStart", source="startup", cwd=self.tree)
         self.assertIn("hookSpecificOutput", output)
         self.assertNotIn("Repair recall", json.dumps(output))
+        self.access(self.tree)
         self.assertEqual(self.pre(self.tree), {})
         nested = self.tree / "sub"
         nested.mkdir()
@@ -55,7 +63,7 @@ class WorktreeTests(unittest.TestCase):
         self.assertIn("project alpha", self.lab.manage("doctor", cwd=self.tree))
         for name in ("account_repositories", "paused_account_repositories"):
             self.lab.policy.write_text(json.dumps(dict(self.policy, **{name: dict(exclude=[str(self.tree)])})))
-            output = self.lab.event("PreToolUse", cwd=self.tree, tool_name=TOOLS + "memory_projects", tool_input={})
+            output = self.lab.event("PreToolUse", cwd=self.tree, tool_name=TOOLS + "memory_brief", tool_input={})
             self.assertEqual(output["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_copied_or_symlinked_gitfile_never_authorizes(self):
@@ -83,6 +91,7 @@ class WorktreeTests(unittest.TestCase):
         entries = json.loads(lab.policy.read_text())["repositories"]
         self.assertEqual(entries[str(self.tree)]["worktree_of"], str(lab.repo))
         self.assertIn("project alpha", lab.manage("doctor", cwd=self.tree))
+        self.access(self.tree)
         self.assertEqual(self.pre(self.tree), {})
 
     def test_worktree_and_subdirectory_succeed_when_hook_runs_in_main_checkout(self):
@@ -91,7 +100,9 @@ class WorktreeTests(unittest.TestCase):
         nested.mkdir(parents=True)
         # Hook process runs in main checkout while session cwd is the linked worktree or a subdirectory.
         self.assertIn("hookSpecificOutput", lab.event("SessionStart", source="startup", cwd=self.tree, process_cwd=lab.repo))
+        self.access(self.tree, process_cwd=lab.repo)
         self.assertEqual(self.pre(self.tree, process_cwd=lab.repo), {})
+        self.access(nested, process_cwd=lab.repo)
         self.assertEqual(self.pre(nested, process_cwd=lab.repo), {})
         # Security checks still reject files, symlinks, relative paths, and excluded worktrees.
         regular = lab.repo / "plain.txt"
@@ -102,5 +113,5 @@ class WorktreeTests(unittest.TestCase):
             self.assertEqual(self.pre(bad, process_cwd=lab.repo)["hookSpecificOutput"]["permissionDecision"], "deny", bad)
         lab.policy.write_text(json.dumps(dict(self.policy, account_repositories=dict(exclude=[str(self.tree)]))))
         denied = lab.event("PreToolUse", cwd=self.tree, process_cwd=lab.repo,
-                           tool_name=TOOLS + "memory_projects", tool_input={})
+                           tool_name=TOOLS + "memory_brief", tool_input={})
         self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")

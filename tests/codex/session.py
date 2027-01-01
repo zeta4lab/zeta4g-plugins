@@ -35,9 +35,8 @@ def install(lab, endpoint=None):
     lab.env["TMPDIR"] = str(lab.home)
     config = lab.config.read_text().split("[mcp_servers.my-zeta4g.tools.", 1)[0]
     config += 'default_tools_approval_mode = "prompt"\n'
-    # Only the two read tools of this isolated synthetic peer have a standing grant.
-    for tool in ("memory_projects", "memory_context"):
-        config += f'[mcp_servers.my-zeta4g.tools.{tool}]\napproval_mode = "approve"\n'
+    # Only the read-only brief of this isolated synthetic peer has a standing grant.
+    config += '[mcp_servers.my-zeta4g.tools.memory_brief]\napproval_mode = "approve"\n'
     config += f'[projects.{json.dumps(str(lab.repo))}]\ntrust_level = "trusted"\n'
     lab.config.write_text(config)
 
@@ -182,7 +181,7 @@ def verify(lab, server):
         raise AssertionError(("Unexpected native hook delivery", events))
     calls = [json.loads(line) for line in (lab.home / "requests").read_text().splitlines()]
     item, = rows(lab)
-    if (not server.completed or [name for name, _ in calls] != ["memory_projects", "memory_context"]
+    if (not server.completed or [name for name, _ in calls] != ["memory_brief", "memory_brief"]
             or approvals or receipt["outcome"] != "complete" or item.get("model") != REPORT
             or not item.get("end") or receipt["checks"]["memory"] != "unchanged" or "pending_save" in receipt):
         raise AssertionError(("Unexpected local report or tool call", approvals, receipt["outcome"]))

@@ -39,8 +39,8 @@ exec /usr/bin/python3 "$@"
         return seen, elapsed, peer
 
     for mode in ("normal", "exit", "delay"):
-        seen, elapsed, peer = drive(mode, [lazy("memory_projects", {})], "M")
-        assert peer == (["memory_projects"] if mode == "normal" else [])
+        seen, elapsed, peer = drive(mode, [lazy("memory_brief", {})], "M")
+        assert peer == (["memory_brief"] if mode == "normal" else [])
         assert ("Pantry hook could not run" in seen[-1]) == (mode != "normal")
         if mode == "delay":
             assert elapsed >= 7.9

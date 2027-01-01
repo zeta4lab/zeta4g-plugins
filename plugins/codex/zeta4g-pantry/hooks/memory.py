@@ -1,53 +1,35 @@
-"""Pinned Zeta4G MCP connection. Only native, user-reviewed calls save content."""
+"""Paired memory v2 calls and readback proofs. Each host checks its own connection."""
 
-import http.client
 import json
 import re
-import subprocess
-from pathlib import Path
-import tomllib
-from urllib.parse import urlsplit
 
-from state import (AGENT, CODEX, digest, read_json,
-                   start_key, subject_hash, trusted_executable, trusted_file)
+import connection
+from state import AGENT, digest
 import artifacts
-import closures
-from closures import PUBLIC_SUMMARY
 import denial
 import revision
 from checkpoint import MEM_ID, SESSION, clean
-from transport import RPCError
 
-SERVER = "my-zeta4g"
-TOKEN = "Z4_MEMORY_TOKEN"
-FILTERS = {"project", "limit", "budget", "shared", "agent", "type", "topic", "session_id"}
+
+class RPCError(ValueError):
+    """The tool response did not contain one verifiable result."""
+
+
+SERVER = connection.SERVER
+CONNECTION_CHANGED = ("Cannot verify the approved my-zeta4g configuration. Keep checkpoints local. "
+                      "Run doctor before using memory. Leave sign-in settings in place.")
+ERRORS = (KeyError, ValueError, TypeError, AttributeError, IndexError, OSError, RecursionError)
+FILTERS = {"project", "limit", "budget", "shared", "agent", "types", "topic"}
 READ_ARGS = {
-    "memory_projects": set(),
-    "memory_context": FILTERS,
-    "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "refs", "history"},
-    "memory_stats": {"project"},
-    "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
-}
-WRITE = {
-    "memory_session_start",
-    "memory_save",
-    "memory_session_end",
-    revision.TOOL,
-    artifacts.LINK,
+    "memory_brief": FILTERS | {"task"},
+    "memory_search": FILTERS | {"query", "entity", "as_of", "include_history"},
+    "memory_get": {"project", "ids", "refs", "history"},
+    "memory_trace": {"project", "from", "depth", "relations", "shared_only", "limit", "budget"},
+    "memory_review": {"project", "kinds", "limit", "budget", "shared"},
 }
 STORES = {"memory_save", revision.TOOL, artifacts.LINK}
-ERRORS = (
-    KeyError,
-    ValueError,
-    TypeError,
-    AttributeError,
-    IndexError,
-    OSError,
-    subprocess.SubprocessError,
-    RPCError,
-    http.client.HTTPException,
-)
+BASES = {"verified", "user_stated", "inferred", "imported"}
+REVIEWS = {"duplicate", "conflict", "unverified", "stale_task"}
 TYPES = {
     "decision",
     "discovery",
@@ -60,85 +42,42 @@ TYPES = {
 }
 
 
+def listing(tool, args):
+    return tool == "memory_brief" and isinstance(args, dict) and "project" not in args
+
+
 def result(value):
-    if (
-        not isinstance(value, dict)
-        or value.get("isError")
-        or value.get("is_error")
-        or value.get("error")
-    ):
+    """Some hosts pass the MCP envelope, others just its structured or text part."""
+    if isinstance(value, str):
+        value = json.loads(value)
+    if isinstance(value, dict):
+        if value.get("isError") or value.get("is_error") or value.get("error"):
+            raise RPCError
+        structured = value.get("structuredContent", value.get("structured_content"))
+        if "content" in value:
+            if not isinstance(value["content"], list):
+                raise RPCError
+            text = result(value["content"])
+            if structured is not None and revision.seal(text) != revision.seal(structured):
+                raise RPCError
+            value = text
+        elif structured is not None:
+            value = structured
+    if isinstance(value, list):
+        if len(value) != 1 or value[0].get("type") != "text":
+            raise RPCError
+        value = value[0]["text"]
+    if isinstance(value, str):
+        value = json.loads(value)
+    if not isinstance(value, dict) or value.get("error") or value.get("isError") or value.get("is_error"):
         raise RPCError
-    data = value.get("structuredContent") or value.get("structured_content")
-    if not data:
-        data = json.loads(value["content"][0]["text"])
-    if not isinstance(data, dict) or data.get("error"):
-        raise RPCError
-    return data
-
-
-def configured_server():
-    cfg = tomllib.loads(trusted_file(CODEX / "config.toml", private=False).read_text())
-    if SERVER.replace("-", "_") in cfg["mcp_servers"]:
-        raise PermissionError
-    return cfg["mcp_servers"][SERVER]
-
-
-def connection(ctx):
-    """Require the same transport and destination as the user's named connection."""
-    server = configured_server()
-    url = urlsplit(ctx.url)
-    if (not url.hostname or url.port == 0 or url.username is not None or url.password is not None
-            or url.query or url.fragment or any(c.isspace() for c in ctx.url)
-            or server.get("enabled", True) is not True):
-        raise PermissionError
-    if url.scheme != "https" and not (
-        url.scheme == "http" and url.hostname == "127.0.0.1" and url.port
-    ):
-        raise PermissionError
-    if ctx.bridge:
-        if (url.hostname != "127.0.0.1" or url.path or not url.port or "url" in server
-                or server.get("command") != ctx.bridge or server.get("env_vars")):
-            raise PermissionError
-        trusted_executable(ctx.bridge, ctx.root, "zeta4g-mcp")
-        policy = read_json(Path(ctx.policy))
-        if (subject_hash(policy) != ctx.subject_hash
-                or not isinstance(policy["projects"], list) or ctx.project not in policy["projects"]
-                or policy.get("agent", AGENT) != AGENT
-                or policy["role"] not in ("read", "write")
-                or (ctx.mode == "write" and policy["role"] != "write")):
-            raise PermissionError
-        args = ["--server-url", ctx.url, "--memory-policy", ctx.policy]
-        if url.scheme == "http":
-            args += ["--profile", "local-test", "--no-auth"]
-        if server.get("args") != args:
-            raise PermissionError
-        allowed_env = {"ZETA4G_TRANSPORT_TRUST_DOMAIN", "ZETA4G_TRANSPORT_CLUSTER_ID",
-                       "ZETA4G_MCP_UPSTREAM_ROOTS_REF", "ZETA4G_MCP_UPSTREAM_CRLS_REF",
-                       "ZETA4G_MCP_WORKLOAD_ROOTS_REF", "ZETA4G_MCP_WORKLOAD_CRLS_REF",
-                       "ZETA4G_MCP_WORKLOAD_CERT_REF", "ZETA4G_MCP_WORKLOAD_KEY_REF"}
-        if set(server.get("env", {})) - allowed_env:
-            raise PermissionError
-    else:
-        if server.get("url") != ctx.url or any(
-            key in server for key in ("http_headers", "env_http_headers", "command")
-        ):
-            raise PermissionError
-        if url.path == "/oauth/mcp":
-            # Native Codex owns OAuth discovery, consent and refresh. Hooks never
-            # read its credentials or use the direct HTTP client for this route.
-            if (url.scheme != "https" or ctx.auto or any(
-                key in server for key in ("bearer_token_env_var", "oauth_client_secret")
-            )):
-                raise PermissionError
-        elif url.path != "/mcp" or server.get("bearer_token_env_var") != TOKEN:
-            raise PermissionError
-    return server, url
+    return value
 
 
 def save_fingerprint(args):
     # Retain no prose. Replays are safe only under the original request_id.
     payload = {
-        k: args.get(k) for k in ("type", "title", "content", "session_id", "scope", "project")
+        k: args.get(k) for k in ("type", "title", "content", "basis", "scope", "project")
     }
     return digest(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
@@ -147,7 +86,6 @@ def receipt(args):
     # The server compares the complete input for idempotency. Only fields
     # returned by memory_get are suitable for verifying a stored record.
     return {
-        "session_id": args.get("session_id"),
         "key": digest(args["request_id"]),
         "input": digest(json.dumps(args, ensure_ascii=False, sort_keys=True)),
         "fingerprint": save_fingerprint(args),
@@ -169,9 +107,10 @@ def before_save(d, tool, args):
                 attempt.update(start_key=args["start_key"], turn=d["work"]["turn"])
             if "topic" in args and (head := mem["topic_check"].get("head")):
                 attempt["heads"] = [head]
+        attempt["contract"] = 2
         mem.pop("topic_check", None)
         previous = mem.get("last_save", {})
-        if previous.get("input") == attempt["input"]:
+        if previous.get("contract") == 2 and previous.get("input") == attempt["input"]:
             attempt["id"] = previous["id"]
         d["pending_save"] = attempt
     mem.pop("verified", None)
@@ -182,35 +121,55 @@ def before_save(d, tool, args):
 def require_readback(d):
     """Retain the last unconsumed receipt across a turn or session boundary."""
     mem = d["memory"]
-    if mem.get("written") and mem.get("last_save"):
+    if mem.get("written") and mem["written"] == mem.get("last_save", {}).get("id"):
         d.setdefault("pending_save", dict(mem["last_save"]))
     mem.pop("verified", None)
     d["checks"].pop("memory", None)
 
 
 def read_refusal(tool, args, shared=False):
-    """Return a fixed reason key, or None for valid read arguments."""
+    """Allow a bounded subset of the server schema. The host supplies the binding separately."""
     if set(args) - READ_ARGS[tool]:
         return "arguments"
-    if tool == "memory_by_pr":
-        number = args.get("pr_number")
-        if type(number) is not int or not 1 <= number <= (1 << 53) - 1:
-            return "arguments"
+    if tool == "memory_trace":
         if args.get("shared_only") is not shared:
             return "scope"
-    if tool == "memory_get" and not MEM_ID.fullmatch(args.get("id", "")):
-        return "arguments"
-    if "session_id" in args and not SESSION.fullmatch(args["session_id"]):
-        return "arguments"
-    if "type" in args and args["type"] not in TYPES:
-        return "arguments"
-    if "include_history" in args and type(args["include_history"]) is not bool:
+        source = args.get("from")
+        if (type(args.get("depth")) is not int or args["depth"] != 1
+                or args.get("relations") != ["REFERENCES"] or not isinstance(source, dict)
+                or set(source) != {"artifact"} or not isinstance(source["artifact"], str)
+                or not re.fullmatch(r"pr:[1-9][0-9]{0,15}", source["artifact"])
+                or int(source["artifact"][3:]) >= 1 << 53):
+            return "arguments"
+    elif tool == "memory_get":
+        ids = args.get("ids")
+        if (not isinstance(ids, list) or not 1 <= len(ids) <= 10
+                or not all(isinstance(mid, str) and MEM_ID.fullmatch(mid) for mid in ids)):
+            return "arguments"
+    elif args.get("shared") is not shared:
+        return "scope"
+    for name, choices in (("types", TYPES), ("kinds", REVIEWS)):
+        if name in args:
+            values = args[name]
+            if (not isinstance(values, list) or not 1 <= len(values) <= len(choices)
+                    or not all(isinstance(v, str) and v in choices for v in values)
+                    or len(set(values)) != len(values)):
+                return "arguments"
+    if args.get("include_history", False) is not False:
         return "arguments"
     for name, low, high in (("limit", 1, 50), ("budget", 256, 65536), ("history", 1, 20)):
         if name in args and (type(args[name]) is not int or not low <= args[name] <= high):
             return "arguments"
-    fields = [("query", 256)] if tool == "memory_search" else []
-    for name, limit in fields + [(name, 128) for name in ("agent", "topic") if name in args]:
+    if "as_of" in args:
+        from datetime import datetime
+        try:
+            if datetime.fromisoformat(args["as_of"]).tzinfo is None:
+                return "arguments"
+        except (ValueError, TypeError):
+            return "arguments"
+    fields = [("query", 512)] if tool == "memory_search" else []
+    for name, limit in fields + [(k, n) for k, n in (("task", 512), ("agent", 128), ("topic", 128),
+                                                     ("entity", 128)) if k in args]:
         try:
             clean(args.get(name), limit)
         except (ValueError, TypeError) as exc:
@@ -220,23 +179,29 @@ def read_refusal(tool, args, shared=False):
 
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
-    for key in ("access", "oauth_write", "project_write", "origins", "candidates", "revisable", "topic_check",
-                "personal_references", "server_mode"):
+    for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check",
+                "personal_references", "server_mode", "work_policy"):
         mem.pop(key, None)
     mem["health"] = "manual"
+
+
+def refresh(mem, calls):
+    """Late replies to the previous grant must not undo a newer refusal."""
+    calls.clear()
+    reset_access(mem)
 
 
 def mode_warning(ctx, mem):
     """Report a fixed diagnostic without echoing untrusted server fields."""
     mode = mem.get("server_mode")
-    if not ctx.requires_mode or mode is None or mode == ctx.memory_scope:
+    if mode is None or mode == ctx.memory_scope:
         return None
     if mode == "personal":
-        reason = "memory_projects reported mode=personal. Project write access cannot enable sharing."
+        reason = "memory_brief reported mode=personal. Project write access cannot enable sharing."
     elif mode == "shared":
-        reason = "memory_projects reported mode=shared. This checkout requires a personal account."
+        reason = "memory_brief reported mode=shared. This checkout requires a personal account."
     else:
-        reason = "memory_projects did not confirm the connection mode."
+        reason = "memory_brief did not confirm the connection mode."
     return (reason + f" This policy requires mode={ctx.memory_scope}. Keep the checkpoint local. "
             "Stop memory calls and review the approved connection. Do not switch scope.")
 
@@ -245,15 +210,14 @@ def candidate_key(project, mid):
     return digest(json.dumps([project, mid]))
 
 
-def remember_candidates(ctx, mem, obj):
+def remember_candidates(ctx, mem, rows):
     # Shared search is inclusive. Same-project results can have other scopes,
     # and some previews omit scope. Use the preview only to authorize a get.
-    rows = obj["memories"]
     if not isinstance(rows, list):
         raise RPCError
     candidates = mem.get("candidates", [])
     origins = set(mem["origins"])
-    for row in rows[:50]:
+    for row in rows[:100]:
         if not isinstance(row, dict):
             continue
         project, mid = row.get("project"), row.get("id")
@@ -276,33 +240,25 @@ def scoped_refusal(ctx, d, tool, args):
         return "projects"
     if reason := read_refusal(tool, args, shared=shared):
         return reason
-    if tool == "memory_get":
-        project, mid = args.get("project"), args["id"]
-        if "history" in args and not artifacts.history_allowed(ctx, d, args):
-            return "arguments"
-        if (not isinstance(project, str) or (not shared and project != ctx.project)
-                or digest(project) not in mem.get("origins", [])
-                or (ctx.bridge and project not in read_json(Path(ctx.policy))["projects"])):
-            return "project"
-        pending = d.get("pending_save", {})
+    if tool != "memory_get":
+        return None if args.get("project") == ctx.project else "project"
+    project, ids = args.get("project"), args["ids"]
+    pending = d.get("pending_save", {})
+    if pending and len(ids) != 1:
+        return "pending"
+    if "history" in args and not artifacts.history_allowed(ctx, d, args):
+        return "arguments"
+    if (not isinstance(project, str) or (not shared and project != ctx.project)
+            or digest(project) not in mem.get("origins", [])
+            or not connection.origins(ctx, {project})):
+        return "project"
+    for mid in ids:
         if (project == ctx.project and (pending.get("id") == mid or pending.get("link") == digest(mid)
                                         or revision.original(mem, mid))
                 or candidate_key(project, mid) in mem.get("candidates", [])):
-            return None
+            continue
         return "candidate"
-    if args.get("project") != ctx.project:
-        return "project"
-    if tool == "memory_stats":
-        if shared:
-            return "tool"
-        return None if mem.get("health") in ("read", "ready") else "context"
-    if tool == "memory_by_pr":
-        return None  # read_refusal requires the matching explicit shared_only flag.
-    if tool not in ("memory_context", "memory_search"):
-        return "tool"
-    if args.get("shared") is not shared:
-        return "scope"
-    return "arguments" if "session_id" in args or args.get("include_history", False) is not False else None
+    return None
 
 
 def access_refusal(mem):
@@ -311,23 +267,25 @@ def access_refusal(mem):
         return "projects"
     health = mem.get("health")
     if health not in ("read", "ready"):
-        return {"manual": "context", "closed": "closed", "unverified": "unverified"}.get(health, "projects")
+        return {"manual": "context", "unverified": "unverified"}.get(health, "projects")
     return None if mem.get("project_write") is True else "role"
 
 
 def connection_ready(ctx, d):
-    """A change after registration also invalidates any previous grant in this turn."""
+    """A change after registration also invalidates any previous grant in this prompt."""
     if ctx.memory_scope == "local":
         return True
     try:
-        _, url = connection(ctx)
-        return url
+        if connection.matches(ctx):
+            return True
     except ERRORS:
-        reset_access(d["memory"])
-        d["memory"]["health"] = "unverified"
-        require_readback(d)
-        d.pop("save_calls", None)
-        return None
+        pass
+    reset_access(d["memory"])
+    d["memory"]["health"] = "unverified"
+    require_readback(d)
+    d.pop("inflight", None)
+    d.pop("save_calls", None)
+    return False
 
 
 def refusal(ctx, d, tool, args):
@@ -336,69 +294,34 @@ def refusal(ctx, d, tool, args):
         return "local"
     if not isinstance(args, dict):
         return "arguments"
-    if tool not in READ_ARGS and tool not in WRITE:
+    if tool not in READ_ARGS and tool not in STORES:
         return "tool"
-    url = connection_ready(ctx, d)
-    if not url:
+    if not connection_ready(ctx, d):
         return "connection"
-    if tool == "memory_projects":
+    if listing(tool, args):
         return "arguments" if args else None
     if tool == "memory_get" and "refs" in args and not artifacts.reference_read_allowed(ctx, d, args):
         return "arguments"
     mem = d["memory"]
-    # Older clients cached project access without verifying the account mode.
-    if ctx.requires_mode:
-        if mem.get("server_mode") != ctx.memory_scope:
-            return "mode" if mem.get("server_mode") else "projects"
-        if tool in READ_ARGS:
-            return scoped_refusal(ctx, d, tool, args)
+    if mem.get("server_mode") != ctx.memory_scope:
+        return "mode" if mem.get("server_mode") else "projects"
+    if tool in READ_ARGS:
+        return scoped_refusal(ctx, d, tool, args)
     if args.get("project") != ctx.project:
         return "project"
-    if args.get("shared", False) is not False:
-        return "scope"
-    if tool in READ_ARGS:
-        return read_refusal(tool, args)
     if ctx.mode != "write" or d.get("no_save"):
         return "readonly"
-    work_key = d.get("work", {}).get("start_key")
-    if work_key and tool in ("memory_session_start", "memory_session_end"):
-        return "session"
-    if tool == artifacts.LINK:
-        return access_refusal(mem) or artifacts.link_refusal(ctx, d, args)
-    if d.get("pending_save") and (d["pending_save"].get("link")
-                                  or ctx.requires_mode and tool not in STORES):
+    if reason := access_refusal(mem):
+        return reason
+    pending = d.get("pending_save", {})
+    if pending and (pending.get("contract") != 2 or pending.get("link")):
         return "pending"
-    if args.get("agent") != AGENT or args.get("device", ctx.device) != ctx.device:
-        return "identity"
-    if ctx.requires_mode:
-        if reason := access_refusal(mem):
-            return reason
-    elif url.path == "/oauth/mcp" and mem.get("oauth_write") is not True and tool != "memory_session_end":
-        return "role" if mem.get("access") else "projects"
-    if tool == "memory_session_end":
-        fields = {"project", "agent", "session_id", "summary"}
-        selected = d.get("selected_close")
-        if selected and not ctx.auto:
-            return None if set(args) == fields and closures.matches(ctx, d, args) else "close"
-        if not mem.get("id") or args.get("session_id") != mem.get("id"):
-            return "session"
-        if args.get("summary") not in PUBLIC_SUMMARY.values():
-            return "close"
-        return "arguments" if set(args) - fields else None
-    if ctx.requires_mode and args.get("device") != ctx.device:
+    if tool == artifacts.LINK:
+        return artifacts.link_refusal(ctx, d, args)
+    if args.get("agent") != AGENT or args.get("device") != ctx.device:
         return "identity"
     if not re.fullmatch("[a-zA-Z0-9._-]{1,120}", args.get("request_id", "")):
         return "request"
-    if tool == "memory_session_start":
-        if mem.get("id"):
-            return "started"
-        if not mem.get("access"):
-            return "projects"
-        if mem.get("health") != "read":
-            return access_refusal(mem) or "context"
-        if args.get("request_id") != mem.get("request", "zp-" + ctx.sid):
-            return "start"
-        return "arguments" if set(args) - {"project", "agent", "request_id", "device"} else None
     if tool == revision.TOOL:
         # Discovery already required the current binding on the native request.
         if not ctx.requires_mode or ctx.memory_scope != "personal":
@@ -412,30 +335,25 @@ def refusal(ctx, d, tool, args):
         if reason := artifacts.save_refusal(ctx, d, args):
             return reason
         if (set(args) - {"agent", "device", "request_id", "type", "project", "scope", "topic", "refs",
-                         "session_id", "start_key", "title", "content", "importance"}
+                         "basis", "start_key", "title", "content", "importance"}
                 or not args.get("content") or not args.get("title")):
             return "arguments"
-        if mem.get("closed"):
-            return "closed"
         if args.get("scope") != ctx.memory_scope:
             return "scope"
+        if args.get("basis") not in BASES or args.get("type") not in TYPES - {"episode", "task"}:
+            return "arguments"
+        work_key = d.get("work", {}).get("start_key")
         if work_key or "start_key" in args:
             import work
-            if (not work_key or args.get("start_key") != work_key or "session_id" in args
-                    or args.get("type") in ("task", "episode") or work.session(ctx) != work_key
-                    or not work.allowed(ctx)):
+            if (not work_key or args.get("start_key") != work_key or work.session(ctx) != work_key
+                    or not mem.get("work_policy") or not work.allowed(ctx)):
                 return "session"
-        elif not mem.get("id") or args.get("session_id") != mem["id"]:
-            return "session"
-        if args.get("type") not in TYPES:
-            return "arguments"
         current = receipt(args)
         prior = mem.get("last_save", {})
         if prior.get("key") == current["key"] and prior.get("input") != current["input"]:
             return "request"
         if prior.get("fingerprint") == current["fingerprint"] and prior.get("key") != current["key"]:
             return "duplicate"
-        pending = d.get("pending_save")
         if pending and pending["input"] != current["input"]:
             return "pending"
     for name, limit in (("title", 150), ("content", 3000)):
@@ -451,183 +369,199 @@ def allowed(ctx, d, tool, args):
     return refusal(ctx, d, tool, args) is None
 
 
-def observe_projects(ctx, d, obj):
+def observe_access(ctx, d, obj):
+    if any(key in obj for key in ("stats", "memories", "sessions", "artifacts")):
+        raise PermissionError
+    if obj.get("repository_binding") != getattr(ctx, "repository_binding", None):
+        raise PermissionError
     if getattr(ctx, "repository_binding", None):
         access = obj.get("project_access")
-        if (obj.get("repository_binding") != ctx.repository_binding or obj.get("projects") != [ctx.project]
+        if (obj.get("projects") != [ctx.project]
                 or not isinstance(access, list) or len(access) != 1 or access[0].get("role") != "write"
                 or access[0].get("write_consent_required") is not False
                 or obj.get("personal_autosave", {}).get("agent") != AGENT):
             raise PermissionError
     mem = d["memory"]
-    if ctx.requires_mode:
-        reset_access(mem)
-        mode = obj.get("mode")
-        if mode != ctx.memory_scope:
-            mem.update(health="unverified", server_mode=mode if mode in ("shared", "personal") else "unknown")
-            require_readback(d)
-            return mode_warning(ctx, mem)
-    if not isinstance(obj.get("projects"), list) or ctx.project not in obj["projects"]:
+    reset_access(mem)
+    mode = obj.get("mode")
+    if mode != ctx.memory_scope:
+        mem.update(health="unverified", server_mode=mode if mode in ("shared", "personal") else "unknown")
+        require_readback(d)
+        return mode_warning(ctx, mem)
+    projects = obj.get("projects")
+    access = obj.get("project_access")
+    if (not isinstance(projects, list) or projects.count(ctx.project) != 1
+            or not isinstance(access, list)):
         raise PermissionError
-    if ctx.requires_mode or urlsplit(ctx.url).path == "/oauth/mcp":
-        access = obj.get("project_access")
-        rows = [row for row in access if isinstance(row, dict)
-                and row.get("project") == ctx.project] if isinstance(access, list) else []
-        if ctx.requires_mode and (obj["projects"].count(ctx.project) != 1 or len(rows) != 1
-                                  or rows[0].get("role") not in ("read", "write")):
-            raise PermissionError
-        # A local write policy is only a ceiling. Version 2 uses the effective
-        # grant on all transports, including a bridge with a narrower server role.
-        writable = (len(rows) == 1 and rows[0].get("role") == "write"
-                    and rows[0].get("write_consent_required") is False)
-        mem["project_write" if ctx.requires_mode else "oauth_write"] = writable
-    if ctx.requires_mode:
-        # The owner's other projects are never eligible personal origins.
-        projects = {ctx.project}
-        if ctx.memory_scope == "shared":
-            projects = {p for p in obj["projects"] if isinstance(p, str) and p}
-            if ctx.bridge:
-                projects.intersection_update(read_json(Path(ctx.policy))["projects"])
-            if len(projects) > 512:
-                raise RPCError
-        mem["origins"] = sorted(digest(p) for p in projects)
-        mem["server_mode"] = ctx.memory_scope
-        if ctx.memory_scope == "personal" and obj.get("personal_references") is True:
-            mem["personal_references"] = True
-    mem["access"] = True
+    rows = [row for row in access if isinstance(row, dict) and row.get("project") == ctx.project]
+    if len(rows) != 1 or rows[0].get("role") not in ("read", "write"):
+        raise PermissionError
+    origins = {ctx.project}
+    if ctx.memory_scope == "shared":
+        readable = {row["project"] for row in access if isinstance(row, dict)
+                    and isinstance(row.get("project"), str) and row.get("role") in ("read", "write")}
+        origins = connection.origins(ctx, {p for p in projects if isinstance(p, str) and p in readable})
+        if len(origins) > 512:
+            raise RPCError
+    if mode == "personal" and ctx.requires_mode:
+        import work
+        mem["work_policy"] = work.policy(ctx, obj)
+    if mode == "personal" and obj.get("personal_references") is True:
+        mem["personal_references"] = True
+    mem.update(access=True, server_mode=mode, origins=sorted(digest(p) for p in origins),
+               project_write=rows[0]["role"] == "write" and rows[0].get("write_consent_required") is False)
+
+
+def trace_candidates(ctx, args, obj):
+    if not isinstance(obj.get("paths"), list) or type(obj.get("has_more")) is not bool:
+        raise RPCError
+    artifact = "pr:" + ctx.project + ":" + args["from"]["artifact"][3:]
+    rows = []
+    for path in obj["paths"]:
+        origin, row = path["nodes"]
+        if (origin != {"artifact": artifact} or path["relations"] != ["REFERENCES"]
+                or path["directions"] != ["in"] or row.get("project") != ctx.project
+                or row.get("scope") != ctx.memory_scope or row.get("status") != "active"):
+            raise RPCError
+        rows.append(row)
+    return rows
+
+
+def review_candidates(args, obj):
+    if not isinstance(obj.get("items"), list):
+        raise RPCError
+    rows = []
+    for item in obj["items"]:
+        if item["kind"] not in args.get("kinds", REVIEWS):
+            raise RPCError
+        rows.append(item["memory"])
+        if "other" in item:
+            rows.append(item["other"])
+    return rows
+
+
+def readback(ctx, d, args, obj):
+    ids = args["ids"]
+    items = obj["items"]
+    if not isinstance(items, list) or len(items) != len(ids):
+        raise RPCError
+    # Validate the entire ordered response before retaining any proof.
+    for mid, item in zip(ids, items):
+        if not isinstance(item, dict):
+            return "Discard this result. A requested memory is unavailable."
+        record = item["memory"]
+        if (record.get("id") != mid or record.get("project") != args["project"]
+                or record.get("scope") != ctx.memory_scope or record.get("status") != "active"
+                or not isinstance(item.get("links"), list)
+                or ctx.memory_scope == "personal" and not connection.same_subject(ctx, record)):
+            return f"Discard this result. Its ID, origin or active {ctx.memory_scope} scope was not verified."
+        if "history" in args and not artifacts.valid_history(args, item, mid):
+            return "Discard this result. The prior revisions could not be verified."
+    if args["project"] != ctx.project:
+        return
+    mem = d["memory"]
+    pending = d.get("pending_save")
+    if pending and len(ids) == 1 and pending.get("id", ids[0]) == ids[0]:
+        mid, item = ids[0], items[0]
+        if pending.get("contract") != 2:
+            return "Unconfirmed earlier write. Reconcile before switching. Never translate or resend it."
+        if pending.get("references") and ctx.memory_scope == "personal" and "refs" not in args:
+            return ("References unverified. Read the same ID with memory_get and the exact refs "
+                    "from the original write. Do not repeat the write.")
+        proof = pending
+        if pending.get("start_key"):
+            import work
+            proof = work.origin(pending, item)
+        if not matches(ctx, proof, item, mid, selected="refs" in args):
+            if not pending.get("id"):
+                return "This candidate does not verify the outstanding save."
+            raise ValueError
+        if proof is not pending:
+            d.pop("pending_save")
+            mem.pop("written", None)
+            mem["health"] = "read"
+            return "Existing record verified in another session. Omit it from derived."
+        verified(d, mid)
+    for item in items:
+        revision.remember(mem, item)
 
 
 def observe(ctx, d, tool, args, response):
+    """The lifecycle adapter pairs the call with this prompt before observation."""
+    pending = d.get("pending_save", {})
     if tool == artifacts.LINK:
-        # This operation has no request key. A second dispatch is never authorized.
-        pending = d.get("pending_save", {})
+        # A second dispatch of a link is never authorized.
         if (not pending.get("link") or pending["input"] != revision.seal(args)
                 or not connection_ready(ctx, d)):
             return
     elif not allowed(ctx, d, tool, args):
         return
     mem = d["memory"]
-    if tool in STORES:
-        before_save(d, tool, args)
-    elif tool == "memory_get" and mem.get("written") == args.get("id"):
+    # Only a single-ID readback can renew a receipt. A batch of already
+    # verified candidates must not create a pending write.
+    if tool == "memory_get" and args["ids"] == [mem.get("written")]:
         require_readback(d)
     obj = None
     try:
         obj = result(response)
-        if tool == "memory_projects":
-            return observe_projects(ctx, d, obj)
+        if listing(tool, args):
+            return observe_access(ctx, d, obj)
+        if tool == "memory_brief":
+            if (not mem.get("access") or not artifacts.valid_stats(ctx, obj["stats"], TYPES)
+                    or not isinstance(obj["sessions"], list) or not isinstance(obj["artifacts"], list)):
+                raise PermissionError
+            remember_candidates(ctx, mem, obj["memories"])
+            artifacts.remember_topic(mem, args, obj)
+            mem["health"] = "read"
+        elif tool == "memory_search":
+            remember_candidates(ctx, mem, obj["memories"])
+        elif tool == "memory_trace":
+            remember_candidates(ctx, mem, trace_candidates(ctx, args, obj))
+        elif tool == "memory_review":
+            remember_candidates(ctx, mem, review_candidates(args, obj))
+        elif tool == "memory_get":
+            return readback(ctx, d, args, obj)
         elif tool == artifacts.LINK:
             if obj.get("id") != args["id"]:
                 raise ValueError
             pending["id"] = obj["id"]
-        elif tool == "memory_stats":
-            if not artifacts.valid_stats(ctx, obj, TYPES):
-                return "Discard these statistics. The project or counts could not be verified."
-        elif tool == "memory_context":
-            if not mem.get("access") or not isinstance(obj.get("memories"), list):
-                raise PermissionError
-            if ctx.requires_mode:
-                remember_candidates(ctx, mem, obj)
-                artifacts.remember_topic(mem, args, obj)
-            mem.update(health="ready" if mem.get("id") else "read")
-        elif ctx.requires_mode and tool in ("memory_search", "memory_by_pr"):
-            remember_candidates(ctx, mem, obj)
-        elif tool == "memory_session_start":
-            if not SESSION.fullmatch(obj["session_id"]):
-                raise ValueError
-            mem.update(id=obj["session_id"], health="ready")
         elif tool in STORES:
-            pending = d["pending_save"]
-            if (not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]
+            if (not pending or pending["input"] != revision.seal(args)
+                    or not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]
                     or obj["id"] == args.get("id")):
                 raise ValueError
-            if pending.get("start_key"):
-                if (not SESSION.fullmatch(obj["session_id"]) or type(obj.get("duplicate")) is not bool
-                        or pending.get("session_id") not in (None, obj["session_id"])):
+            if tool == "memory_save":
+                if not isinstance(obj.get("similar"), list):
                     raise ValueError
-                pending.update(session_id=obj["session_id"], duplicate=obj["duplicate"])
+                if pending.get("start_key"):
+                    if (not SESSION.fullmatch(obj["session_id"]) or type(obj.get("duplicate")) is not bool
+                            or pending.get("session_id", obj["session_id"]) != obj["session_id"]):
+                        raise ValueError
+                    pending.update(session_id=obj["session_id"], duplicate=obj["duplicate"])
+                elif "session_id" in obj or "duplicate" in obj:
+                    raise ValueError
+                mem["written"] = obj["id"]
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
-            if tool == "memory_save":
-                mem["written"] = obj["id"]
             mem.pop("revisable", None)
-        elif tool == "memory_get":
-            if ctx.requires_mode:
-                record = obj["memory"]
-                if (record.get("id") != args["id"] or record.get("project") != args["project"]
-                        or record.get("scope") != ctx.memory_scope or record.get("status") != "active"
-                        or (ctx.memory_scope == "personal" and not personal(ctx, record))):
-                    return f"Discard this result. Its ID, origin or active {ctx.memory_scope} scope was not verified."
-            if "history" in args and ctx.requires_mode and not artifacts.valid_history(args, obj):
-                return "Discard this result. The prior revisions could not be verified."
-            pending = d.get("pending_save")
-            if (pending and args["project"] == ctx.project
-                    and pending.get("id", args["id"]) == args["id"]):
-                proof = pending
-                if pending.get("start_key"):
-                    import work
-                    proof = work.origin(pending, obj)
-                if matches(ctx, proof, obj, args["id"], selected="refs" in args):
-                    if proof is not pending:
-                        d.pop("pending_save")
-                        mem.pop("written", None)
-                        mem["health"] = "read"
-                        return "Existing record verified in another session. Omit it from derived."
-                    verified(d, args["id"])
-                elif (pending.get("references") and mem.get("personal_references") is True
-                      and "refs" not in args and not artifacts.references_match(pending, obj, False)):
-                    return ("References unverified. Read the same ID with memory_get and the exact refs "
-                            "from the original write. Do not repeat the write.")
-                elif ctx.requires_mode and not pending.get("id"):
-                    return "This candidate does not verify the outstanding save."
-                else:
-                    raise ValueError
-            if ctx.requires_mode and args["project"] == ctx.project:
-                revision.remember(mem, obj)
-        elif tool == "memory_session_end":
-            if obj["session_id"] != args["session_id"]:
-                raise ValueError
-            if obj["session_id"] == d.get("selected_close", {}).get("session_id"):
-                closures.check(ctx, d, confirm=True)
-            elif obj["session_id"] == mem.get("id"):
-                mem.update(closed=True, health="closed")
     except ERRORS:
-        # Revoke failed calls, but allow another lookup of a mismatched
-        # receipt under an intact grant. Never discard a pending write.
-        if tool == "memory_projects" or (ctx.requires_mode and (
-                obj is None or tool != "memory_get" or not isinstance(obj.get("memory"), dict))):
+        # Keep a pending receipt through failures. A mismatched record can be
+        # checked again by ID, without promoting its contents to a candidate.
+        if tool != "memory_get" or obj is None or not isinstance(obj.get("items"), list):
             reset_access(mem)
-        if tool == "memory_session_end" and d.get("selected_close"):
-            return "Previous session closure unconfirmed. Check status before retrying."
         mem["health"] = "unverified"
         require_readback(d)
-        if ctx.requires_mode and tool == "memory_projects" and obj is not None:
+        if listing(tool, args) and obj is not None:
             return ("Current project access unverified. Check the approved project's listing and role. "
                     "Keep the checkpoint local. Do not create a project or switch accounts.")
-
-
-def personal(ctx, record):
-    return (record.get("project") == ctx.project and record.get("scope") == "personal"
-            and record.get("status") == "active"
-            and (not ctx.bridge or subject_hash(record) == ctx.subject_hash))
 
 
 def start(ctx, d):
     mem = d["memory"]
     if ctx.memory_scope == "local":
         return "Local checkpoints only. Do not use MCP for this checkout."
-    if d["status"] in ("ended", "retired") or mem.get("closed"):
-        if not mem.get("closed") and (mem.get("id") or mem.get("start_pending")):
-            d.setdefault("close_queue", []).append(
-                {
-                    "memory": {k: mem[k] for k in ("id", "request", "start_pending") if k in mem},
-                    "outcome": d.get("outcome", "idle"),
-                }
-            )
-        mem = d["memory"] = {}
+    if d["status"] in ("ended", "retired"):
         d["status"] = "opening"
-    if ctx.mode == "write":
-        mem.setdefault("request", start_key())
     reset_access(mem)
     return describe(ctx, d)
 
@@ -644,14 +578,14 @@ def describe(ctx, d):
         return details + " " + issue
     if key := d.get("work", {}).get("start_key"):
         details += f" Use start_key={key} only for durable knowledge. Pantry handles work sessions."
-    elif mem.get("id"):
-        details += " Session " + mem["id"] + "."
-    elif mem.get("request") and ctx.memory_scope == "shared":
-        details += " Use start request_id " + mem["request"] + " if authorized."
+    else:
+        details += " Approved knowledge is independent. Omit session_id and start_key."
     if revision.automatic(ctx):
         details += " Personal record updates approved for this checkout."
     pending = d.get("pending_save")
     if pending:
+        if pending.get("contract") != 2:
+            return details + " Unconfirmed earlier write. Reconcile before switching. Never translate or resend it."
         if pending.get("references") and mem.get("personal_references") is True:
             details += " Include the original refs in memory_get and verify every matched_refs target."
         if pending.get("id"):
@@ -662,19 +596,13 @@ def describe(ctx, d):
                         " Save result unknown. Check existing records before retrying identical input.")
         if pending.get("session_id"):
             details += f" Original session {pending['session_id']}."
-    if d.get("close_queue") and not ctx.auto:
-        details += " Pending manual closures. Use the status checkpoint to review."
     return details
 
 
 def matches(ctx, pending, obj, mid, *, selected=False):
     m = obj["memory"]
-    if ctx.memory_scope == "shared":
-        valid = (m.get("project") == ctx.project and m.get("scope") == "shared"
-                 and m.get("status") == "active"
-                 and (not ctx.bridge or subject_hash(m) == ctx.subject_hash))
-    else:
-        valid = ctx.memory_scope == "personal" and personal(ctx, m)
+    valid = (m.get("project") == ctx.project and m.get("scope") == ctx.memory_scope
+             and m.get("status") == "active" and connection.same_subject(ctx, m))
     if not artifacts.matches(pending, obj, selected=selected):
         return False
     if "link" in pending:
@@ -685,15 +613,10 @@ def matches(ctx, pending, obj, mid, *, selected=False):
         MEM_ID.fullmatch(mid)
         and m.get("id") == mid == pending.get("id", mid)
         and m.get("agent") == AGENT
-        and (not ctx.requires_mode or m.get("device") == ctx.device)
+        and m.get("device") == ctx.device
         and valid
-        and pending.get("session_id")
-        and save_fingerprint(dict(m, session_id=None if pending.get("start_key") else pending["session_id"]))
-        == pending["fingerprint"]
-        and any(link.get("relation") == "IN_SESSION"
-                and link.get("direction", None if ctx.requires_mode else "out") == "out"
-                and link.get("target") == pending["session_id"]
-                for link in obj.get("links", []))
+        and save_fingerprint(m) == pending["fingerprint"]
+        and revision.targets(obj, "IN_SESSION") == ([pending["session_id"]] if pending.get("start_key") else [])
     )
 
 
@@ -709,34 +632,11 @@ def verified(d, mid):
         if len(seen) > 32:
             del seen[next(iter(seen))]
     if "revises" in proof or "link" in proof:
-        if not mem.get("id"):
-            mem["health"] = "read"
+        mem.pop("written", None)
+        mem["health"] = "read"
     else:
         mem["written"] = mid
 
 
-def verify(ctx, d, mid):
-    mem = d["memory"]
-    pending = d.get("pending_save")
-    if not pending:
-        return mem.get("verified") == mid
-    return False
-
-
-def repository_connection(root, automatic=False, *, creating=False):
-    from types import SimpleNamespace
-    server = configured_server()
-    _, url = connection(SimpleNamespace(url=server["url"], bridge=None, auto=False))
-    names = {"pantry_repository", "memory_projects", "memory_context", "memory_get",
-             "memory_search", "memory_save"}
-    if automatic or creating:
-        names.add("pantry_workspaces")
-    if creating:
-        names.add("pantry_connect")
-    if (set(server) - {"url", "enabled", "tools", "enabled_tools", "disabled_tools", "default_tools_approval_mode"}
-            or server.get("default_tools_approval_mode", "prompt") != "prompt"
-            or url.path != "/oauth/mcp" or CODEX.is_relative_to(root)
-            or names.intersection(server.get("disabled_tools", []))
-            or ("enabled_tools" in server and names.difference(server["enabled_tools"]))):
-        raise PermissionError
-    return dict(url=server["url"], pin=digest(json.dumps([SERVER, server], sort_keys=True)))
+def verify(d, mid):
+    return not d.get("pending_save") and d["memory"].get("verified") == mid

@@ -47,7 +47,7 @@ This example uses a new manual profile and a personal OAuth account. The preview
 local files and prints a summary.
 
 ```text
-Project alpha | read | memory personal | manual sessions | remote HTTPS (Codex OAuth)
+Project alpha | read | memory personal | independent knowledge | remote HTTPS (Codex OAuth)
 Preview only. Repeat with --apply after reviewing the checkout and connection.
 ```
 
@@ -63,8 +63,8 @@ python3 -I -B "$PANTRY_ROOT/hooks/manage.py" doctor
 The helper writes the new entry to `~/.config/zeta4g-pantry/policy.json`.
 It leaves other roots, connection settings, approvals and hook trust alone.
 Review `/hooks`, restart Codex and check `/mcp`. When live checks are approved,
-confirm `mode=personal` and project access with `memory_projects`. Then ask
-for the last active personal decision. A configuration match alone cannot
+call `memory_brief` without `project` to confirm `mode=personal` and project
+access. Request a project brief and ask for the last active personal decision. A configuration match alone cannot
 confirm service availability.
 
 ## One-time global setup
@@ -121,7 +121,7 @@ codex plugin marketplace upgrade zeta4g
 codex plugin add zeta4g-pantry@zeta4g
 ```
 
-To remove Pantry, first review outstanding saves and manual session closures.
+To remove Pantry, first review outstanding saves and queued work records.
 Restore the previous global entry first if desired. Removing a plugin leaves
 the independent global file in place and the linked skill falls back to local work.
 After removal, remove the marketplace only if you no longer use it.

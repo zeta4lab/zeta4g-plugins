@@ -8,11 +8,11 @@ UNKNOWN = "Could not verify the policy, connection or local state. Keep work loc
 REASONS = {
     "subagent": "Only the main conversation can use memory. Return the findings there.",
     "outside": "The working directory is outside a Git checkout. If this request concerns a registered project, "
-               "name it once with the project checkpoint, then call memory_projects.",
+               "name it once with the project checkpoint, then call memory_brief.",
     "unregistered": "This checkout or turn is not registered for memory. Keep work local. "
                     "Run doctor if this checkout should be registered.",
     "turn": "Pantry did not record this prompt in this checkout. Stay in the checkout and wait for a new "
-            "user prompt, then start with memory_projects.",
+            "user prompt, then start with memory_brief.",
     "policy": "Could not match the session, checkout and private policy. Keep work local and run doctor.",
     "workspace": "Could not reverify the account-linked checkout. Keep work local and run doctor.",
     "lookup": "The account lookup is incomplete or does not match the hook's request. "
@@ -28,43 +28,36 @@ REASONS = {
     "uncleared": "Pantry could not clear its local record of this call. The call was not sent. For a save, use one "
                  "cancel-save checkpoint now, then check the status checkpoint. Otherwise keep work local and "
                  "run doctor.",
-    "projects": "Current project access is unconfirmed. Call memory_projects with no arguments, then memory_context.",
+    "projects": "Current project access is unconfirmed. Call memory_brief without project, then memory_brief for this project.",
     "mode": "The account mode does not match this checkout's memory scope. Stop memory calls and run doctor.",
-    "context": "Project access is confirmed, but context is not. Call memory_context for this project, then retry.",
-    "unverified": "An earlier result could not be verified. Call memory_projects, then memory_context, "
+    "context": "Project access is confirmed, but context is not. Call memory_brief for this project, then retry.",
+    "unverified": "An earlier result could not be verified. Call memory_brief without project, then for this project, "
                   "and verify any pending save.",
     "project": "Use only the project registered for this checkout.",
     "scope": "The sharing scope does not match. Use the scope and the shared or shared_only value "
              "from the session guidance.",
     "arguments": "An argument is missing, unsupported or out of range. Check the operation's fields and value types.",
-    "candidate": "Fetch only a pending save or an ID returned by memory_context, memory_search or memory_by_pr "
+    "candidate": "Fetch only a pending save or an ID returned by memory_brief, memory_search, memory_trace or memory_review "
                  "in this turn.",
     "readonly": "This checkout is registered as read-only. Keep the summary local.",
     "role": "The account has no confirmed write access to this project. Keep the summary local. "
             "Do not request broader access.",
     "identity": "The agent or device does not match this checkout's registration. Use both from the session guidance.",
-    "session": "The session does not match this conversation. Use the session from the status checkpoint. "
-               "If there is none, start one if authorized.",
-    "started": "This conversation already has a memory session. Reuse it from the status checkpoint.",
-    "closed": "This memory session is closed. Do not write to it.",
-    "start": "Use the exact start request_id from the status checkpoint. Do not create one.",
+    "session": "Use only the current hook's start_key for work knowledge. The CLI manages work sessions.",
     "request": "The request_id is missing, malformed or already used for different input. Reuse an ID only for "
                "identical input, and use a new one for a new record.",
     "duplicate": "This record was already sent under another request_id. Verify the original with memory_get.",
     "unread": "Read the current record first. Call memory_get for its exact ID in this turn, then retry the update. "
               "A replaced record cannot be updated.",
     "link": "Read both active records with memory_get in the current project before linking them.",
-    "topic": "Check this topic with memory_context using only project, shared=false and topic. "
+    "topic": "Check this topic with memory_brief using only project, shared=false and topic. "
              "Read any current record and confirm replacement with the user.",
     "revision": "Pantry updates only personal records from a verified checkout. "
                 "Keep the correction local, or ask the user to approve a new record.",
     "pending": "An earlier save is unverified. Check the status checkpoint and verify that save with memory_get "
                "before sending another.",
-    "close": "The closing request does not match the session or its fixed summary. Check the status checkpoint.",
-    "autosave": "This call does not match the current autosave step or its approval. Check the status checkpoint. "
-                "Do not start another write.",
 }
-FIELDS = {"title", "content", "query", "agent", "topic"}
+FIELDS = {"title", "content", "query", "agent", "topic", "task", "entity"}
 RULES = {
     "format": "Use text with no leading or trailing spaces.",
     "length": "It is empty or too long.",

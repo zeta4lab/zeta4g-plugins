@@ -124,7 +124,7 @@ def allowed(ctx):
 
 
 def policy(ctx, obj, *, agent=AGENT):
-    """Check the actor answering projects. The CLI speaks for its own client, not the agent."""
+    """Check the actor answering brief. The CLI speaks for its own client, not the agent."""
     if not isinstance(obj, dict) or not isinstance(obj.get("project_access"), list):
         return False
     rule = obj.get("personal_autosave")
@@ -343,10 +343,10 @@ def observed(ctx, d, response, text=None):
         d.pop("work", None)
         revoke(ctx)
         return ""
-    return projects(ctx, d, obj, text)
+    return brief(ctx, d, obj, text)
 
 
-def projects(ctx, d, obj, text=None):
+def brief(ctx, d, obj, text=None):
     """Do not change normal MCP authorization, even if the queue is unavailable."""
     if not allowed(ctx) or not policy(ctx, obj):
         d.pop("work", None)
@@ -481,7 +481,7 @@ def open_turn(ctx, d, text=None, grant=None):
     request.update(turn=turn, start_key=start_key)
     help_text = attempt(notice, ctx, d)
     return (f" {help_text} Local work report for {turn}. Use start_key={start_key} with device={ctx.device} "
-            "only for reviewed durable memory_save. Never start or end a work session. "
+            "only for reviewed durable memory_save with basis and request_id. Verify with memory_get(ids) before derived. Never start or end a work session. "
             f"Run python3 -I -B {REPORT} {turn} <<'JSON' "
             "with one JSON object and a final JSON line. "
             "Supply request, acceptance, title, report, result, verification and checks when known. "

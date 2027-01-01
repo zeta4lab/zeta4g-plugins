@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+from tests import briefing
 import re
 import unittest
 import uuid
@@ -45,7 +46,7 @@ class Workspace(Registered):
                     revision=REVISION, rules=[selector()], excluded=[]) | changes
 
     def metadata(self, **changes):
-        return dict(Client.envelope(self, "projects", {}), tool_name=TOOL) | changes
+        return dict(Client.envelope(self, "brief", {}), tool_name=TOOL) | changes
 
     def lookup(self, **changes):
         return super().lookup(tool_input=dict(repository=KEY, workspace=selector())) | changes
@@ -56,7 +57,7 @@ class Workspace(Registered):
     def request(self, prompt="Fix the memory bug"):
         first = str(self.submit(prompt))
         self.case.assertIn("pantry_workspaces once with no arguments", first)
-        for private in ("example", "fruit", KEY, str(self.lab.home), "pantry_repository", "memory_projects"):
+        for private in ("example", "fruit", KEY, str(self.lab.home), "pantry_repository", "memory_brief"):
             self.case.assertNotIn(private, first)
         self.case.assertFalse(self.lab.event("UserPromptSubmit", prompt=prompt))
         event = self.metadata()
@@ -73,7 +74,7 @@ class Workspace(Registered):
             self.case.assertEqual((pending["scope"], pending["memory_scope"], pending["project"]),
                                   ("workspace", "local", None))
             self.case.assertNotIn("repository", pending)
-        self.denied("projects", {})
+        self.denied("brief", {})
         notice = self.post(event, self.policy())
         self.case.assertIn("repository=" + KEY + " workspace=" + selector(), notice)
         self.case.assertIn("global path gate", notice)
@@ -83,7 +84,7 @@ class Workspace(Registered):
         call = self.lookup()
         self.pre(call)
         notice = self.post(call, self.response())
-        self.case.assertIn("memory_projects", notice)
+        self.case.assertIn("memory_brief", notice)
         self.case.assertIn("repository_binding=" + BINDING, notice)
         self.case.assertEqual(notice.count("Global Pantry delegates once")
                               + notice.count("The installed Pantry hook owns this turn"), 1)
@@ -138,10 +139,10 @@ class AccountWorkspaces(unittest.TestCase):
                 client.pre(lookup)
                 cue = client.post(lookup, client.response(project=None, binding=None))
                 self.assertIn("pantry_connect once with repository=" + KEY + " workspace=" + selector(), cue)
-                self.assertNotIn("memory_projects", cue)
+                self.assertNotIn("memory_brief", cue)
                 if client.x:
                     self.assertEqual(client.gate()["operation"], "pantry_connect")
-                client.denied("projects", {})
+                client.denied("brief", {})
                 for fake in (client.lookup(), client.lookup(tool_name=CONNECT, tool_input=dict(repository=KEY)),
                              client.lookup(tool_name=CONNECT, tool_input=dict(repository=KEY, workspace="0"*64))):
                     self.assertIn("deny", str(lab.event("PreToolUse", **fake)))
@@ -155,14 +156,14 @@ class AccountWorkspaces(unittest.TestCase):
                 else:
                     self.assertNotIn("owned", lab.state()["title"])
                 self.assertFalse(lab.policy.exists())
-                client.denied("context", dict(project=PROJECT, shared=False))
+                client.denied("brief", dict(project=PROJECT, shared=False))
                 access = dict(mode="personal", projects=[PROJECT], repository_binding=BINDING,
                               project_access=[dict(project=PROJECT, role="write", write_consent_required=False,
                                                    autosave=False)],
                               personal_autosave=dict(version=1, agent=client.identity["agent"], state="unset",
                                                      revision=None))
-                client.call("projects", {}, access)
-                client.call("context", dict(project=PROJECT, shared=False), dict(memories=[]), automatic=False)
+                client.call("brief", {}, access)
+                client.call("brief", dict(project=PROJECT, shared=False), briefing(project=PROJECT), automatic=False)
                 self.assertNotIn("id", lab.state()["memory"])
 
     def test_wrong_project_and_unpaired_connect_cannot_grant_access(self):
@@ -179,7 +180,7 @@ class AccountWorkspaces(unittest.TestCase):
                 self.assertNotIn("repository_binding=", client.post(client.lookup(tool_name=CONNECT), response))
                 self.assertNotIn("repository_binding=", client.post(connect, response | bad))
                 self.assertNotIn("repository_binding=", client.post(connect, response))
-                client.denied("projects", {})
+                client.denied("brief", {})
 
     def test_device_folder_requires_current_account_rule_before_connect(self):
         for client in prepare(self):
@@ -189,14 +190,14 @@ class AccountWorkspaces(unittest.TestCase):
                 client.pre(lookup)
                 cue = client.post(lookup, client.response(project=None, binding=None))
                 self.assertIn("pantry_workspaces once", cue)
-                policy = dict(Client.envelope(client, "projects", {}), tool_name=TOOL)
+                policy = dict(Client.envelope(client, "brief", {}), tool_name=TOOL)
                 client.pre(policy)
                 rules = dict(version=1, mode="personal", agent=client.identity["agent"], revision=REVISION,
                              rules=[selector()], excluded=[] if match else [selector("~/personal/app", "exclude")])
                 notice = client.post(policy, rules)
                 if not match:
                     self.assertNotIn("pantry_connect", notice)
-                    client.denied("projects", {})
+                    client.denied("brief", {})
                     continue
                 self.assertIn("pantry_connect once", notice)
                 connect = client.lookup(tool_name=CONNECT, tool_input=dict(repository=KEY, workspace=selector()))
@@ -217,7 +218,7 @@ class AccountWorkspaces(unittest.TestCase):
         self.assertEqual([path.read_bytes() for path in files], before)
         self.assertFalse(x.lab.policy.exists() or c.lab.policy.exists())
         self.assertNotEqual(x.identity["device"], c.identity["device"])
-        self.assertNotEqual(x.lab.state()["memory"]["request"], c.lab.state()["memory"]["request"])
+        self.assertNotEqual(x.lab.state()["work"]["start_key"], c.lab.state()["work"]["start_key"])
         self.assertEqual({row["agent"] for row in rows(x.lab)}, {"codex", "claude"})
         self.assertEqual({row["repository_binding"] for row in rows(x.lab)}, {BINDING})
         self.assertEqual((x.lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
@@ -242,7 +243,7 @@ class AccountWorkspaces(unittest.TestCase):
                 with self.subTest(agent=client.identity["agent"], keys=list(change)):
                     notice = client.post(client.request(), client.policy(**change))
                     self.assertNotIn("pantry_repository", notice)
-                    client.denied("projects", {})
+                    client.denied("brief", {})
                     if client.x:
                         self.assertEqual(client.gate()["scope"], "local")
             self.assertFalse((client.lab.home / "github-log").exists())
@@ -277,7 +278,7 @@ class AccountWorkspaces(unittest.TestCase):
             denied(client.lookup())
             self.assertNotIn("current account project", client.post(event, client.response(workspace="b" * 64)))
             self.assertNotIn("current account project", client.post(event, client.response()))
-            client.denied("projects", {})
+            client.denied("brief", {})
         self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup", "lookup"])
 
     def test_settings_diagnostics_and_opt_out(self):
@@ -385,16 +386,16 @@ class AccountWorkspaces(unittest.TestCase):
             lab = client.lab
             device = client.identity["device"]
             self.assertNotIn("pantry_repository", client.post(client.request(), client.policy(rules=[])))
-            client.denied("projects", {})
+            client.denied("brief", {})
             client.resolve()
             self.assertEqual(device, client.identity["device"])
             self.assertIn("pantry_workspaces", str(client.submit("Thanks")))
-            client.denied("projects", {})
+            client.denied("brief", {})
         x.resolve()
         gate = x.lab.home / ".agents/skills/pantry/scripts/workspaces.py"
         gate.write_text("raise RuntimeError('modified')\n")
         self.assertEqual(x.gate()["scope"], "local")
-        x.denied("projects", {})
+        x.denied("brief", {})
 
     def test_stop_on_changed_origin_home_or_connection(self):
         x, c = automatic(self)
@@ -408,13 +409,13 @@ class AccountWorkspaces(unittest.TestCase):
         write_json(settings, {"permissions": {"allow": []}})
         c.resolve()
         c.lab.oauth("https://changed.example.invalid/oauth/mcp")
-        c.denied("projects", {})
+        c.denied("brief", {})
         write_json(settings, {"enabledPlugins": {"zeta4g-pantry@other": True}})
         self.assertNotIn("pantry_workspaces", str(c.submit()))
         x.resolve()
         (x.lab.policy.parent / "device.json").chmod(0o644)
         self.assertEqual(x.gate()["scope"], "local")
-        x.denied("projects", {})
+        x.denied("brief", {})
 
     def test_excluded_directory_inside_checkout_and_linked_worktree(self):
         x, c = automatic(self)
@@ -429,7 +430,7 @@ class AccountWorkspaces(unittest.TestCase):
             lab.repo = folder
             message = client.post(client.request(), client.policy(excluded=[protected]))
             self.assertNotIn("pantry_repository", message)
-            client.denied("projects", {})
+            client.denied("brief", {})
             if client.x:
                 self.assertEqual(client.gate()["scope"], "local")
         self.assertFalse((root.parents[1] / "github-log").exists())
@@ -443,7 +444,7 @@ class AccountWorkspaces(unittest.TestCase):
         self.assertEqual(x.gate()["scope"], "personal")
         x.lab.repo = root / "private" / "src"
         self.assertEqual(x.gate()["scope"], "local")
-        x.denied("projects", {})
+        x.denied("brief", {})
 
     def test_upgrade_old_offline_checker_without_changing_login_or_policy(self):
         x, _ = automatic(self)
@@ -602,8 +603,8 @@ class AccountWorkspaces(unittest.TestCase):
             active = lab.event("PostToolUse", cwd=ok_dir, process_cwd=root, **lookup,
                                tool_response={"structuredContent": client.response(workspace=key)})
             self.assertIn("current account project", str(active))
-            # Subsequent memory_projects call with repository_binding also works with mismatched process_cwd.
-            check = client.envelope("projects", {})
+            # Subsequent memory_brief call with repository_binding also works with mismatched process_cwd.
+            check = client.envelope("brief", {})
             pre = lab.event("PreToolUse", cwd=ok_dir, process_cwd=root, **check)
             self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
         self.assertEqual((root.parents[1] / "github-log").read_text().splitlines(), ["lookup", "lookup"])
@@ -629,7 +630,7 @@ class AccountWorkspaces(unittest.TestCase):
                 client.resolve(prompt)
                 # A new worktree setting invalidates the active discovery before any memory call.
                 git(lab, "config", "--worktree", "core.fsmonitor", "false")
-                client.denied("projects", {})
+                client.denied("brief", {})
                 if client.x:
                     self.assertEqual(client.gate()["scope"], "local")
 
@@ -711,7 +712,7 @@ class AccountWorkspaces(unittest.TestCase):
             active = lab.event("PostToolUse", cwd=wt, process_cwd=root, **lookup,
                                tool_response={"structuredContent": client.response(workspace=selector())})
             self.assertIn("current account project", str(active))
-            check = client.envelope("projects", {})
+            check = client.envelope("brief", {})
             pre = lab.event("PreToolUse", cwd=wt, process_cwd=root, **check)
             self.assertNotEqual(pre.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
         # Pending discovery never guesses a title from the wording.

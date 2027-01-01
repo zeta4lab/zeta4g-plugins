@@ -15,6 +15,7 @@ import enrollment
 import guard
 import work
 import memory
+import connection
 import registrations
 import recall
 import revision
@@ -28,9 +29,9 @@ def binding(policy):
     if not ctx.enabled:
         raise SystemExit("No matching checkout. Check the exact root and worktree_of setting.")
     if ctx.auto:
-        raise SystemExit("Codex uses manual MCP sessions. Review pending work before disabling automatic_sessions.")
+        raise SystemExit("Pantry uses the CLI for work sessions. Review pending work before disabling automatic_sessions.")
     try:
-        memory.connection(ctx)
+        connection.configured(ctx)
     except memory.ERRORS:
         raise SystemExit("Check my-zeta4g in config.toml, the endpoint, bridge and project grants.")
     if ctx.codex:
@@ -55,7 +56,7 @@ def setup(args):
     if POLICY.is_relative_to(root):
         raise SystemExit("Keep the Pantry policy outside the checkout.")
     try:
-        server = memory.configured_server()
+        server = connection.configured_server()
     except memory.ERRORS:
         raise SystemExit("Configure one my-zeta4g server in the user Codex config first.")
     entry = dict(label=args.label, project=args.project, device=args.device,
@@ -97,7 +98,7 @@ def setup(args):
         return config
 
     proposed = proposal()
-    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope or 'personal'} | manual sessions | "
+    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope or 'personal'} | independent knowledge | "
           f"{transport_name(entry['url'], 'bridge' in entry)}")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing the checkout and connection.")
@@ -259,7 +260,7 @@ def doctor(args):
     elif global_skill != "linked":
         print("Review the global skill privately. Automatic migration is unavailable.")
     if ctx.requires_mode:
-        print(f"Require memory_projects mode={ctx.memory_scope} before any other memory call.")
+        print(f"Require memory_brief without project and mode={ctx.memory_scope} before any other memory call.")
     if args.server:
         if not ctx.bridge:
             raise SystemExit("Run Base checks on the server host for a remote connection.")

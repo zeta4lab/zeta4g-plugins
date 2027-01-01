@@ -12,7 +12,7 @@ import unicodedata
 MARK = "Z4CHECK1 "
 TITLE_MARK = "Z4TITLE1 "
 STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "title",
-          "status", "close", "cancel-save", "project")
+          "status", "cancel-save", "project")
 START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
 MAX_ARGUMENT = 6400
 MAX_TITLE = 54
@@ -108,11 +108,6 @@ def validate(d):
     if not isinstance(d, dict) or d.get("stage") not in STAGES:
         raise CheckpointError("Use a supported checkpoint stage.")
     stage = d["stage"]
-    if stage == "close":
-        if (set(d) != {"stage", "session_id"} or not isinstance(d["session_id"], str)
-                or not SESSION.fullmatch(d["session_id"])):
-            raise CheckpointError("close requires only stage and a valid session_id.")
-        return d
     if stage == "project":
         if (set(d) != {"stage", "project"} or not isinstance(d["project"], str)
                 or not re.fullmatch("[a-z][a-z0-9_-]{0,48}", d["project"])):

@@ -152,6 +152,12 @@ An unset preference permits records. Honor “do not save”, “local only”,
 account disable and project exclusions. Shared, read-only, outside, local
 and unregistered work stays out of the queue.
 
+Use matching memory v2 builds on every device. The general command
+`z4g memory brief` must be available. Only the sender checks the bound
+project with `brief --stdin` before delivery. A missing binding, an
+account mismatch or a failed check stops uploads. The agy model can see
+`unset` even if its owner disabled saving. The personal CLI checks again.
+
 Use a separate `z4g` OAuth login on each device. Delivery requires a
 verified account repository binding, matching write access, `records` for
 the agent and project secret access. Never ask for credentials. The private
@@ -170,7 +176,7 @@ an account setting or login from the plugin.
 
 ## Automatic approval of record updates
 
-When the owner asks to stop the question before each `memory_update`, run this
+When the owner asks to stop the question before each personal `memory_revise` edit, run this
 once in the checkout. It covers every Pantry client that uses this server there
 and in linked worktrees that follow the checkout, not conversations elsewhere.
 Run it again after the server changes. `--ask` undoes it. In a worktree, either

@@ -99,7 +99,7 @@ verify one active Pantry plugin and check the global skill with doctor.
 
 1. Check for Git and Python 3.11 or later. Identify the canonical checkout and
    confirm the intended project, non-identifying label, device alias and access.
-   Default to read access and manual sessions. Confirm the requested memory
+   Default to read access. Confirm the requested memory
    audience independently of the access mode. A linked worktree already
    follows its registered main checkout. Register the main checkout, not the
    worktree, unless the user wants different settings there.
@@ -109,7 +109,7 @@ verify one active Pantry plugin and check the global skill with doctor.
    account and exact project. Keep device aliases, logins and work sessions
    separate. Distinct users need their own accounts and explicit project grants.
    Never guess or create a remote project during setup. OAuth uses native
-   Codex login and manual sessions. Do not request token files or change
+   Codex login. Do not request token files or change
    bearer settings.
    A local installation needs a registered Base database, TLS and a provisioned
    memory-only bridge. For a new installation, follow the
@@ -123,7 +123,7 @@ verify one active Pantry plugin and check the global skill with doctor.
    For version 2 add the approved option to both preview and apply.
    Use `--memory-scope personal` for a personal account, `--memory-scope shared`
    for shared-only access, or `--memory-scope local` for checkpoints without
-   MCP. All three require manual sessions. Never migrate other
+   MCP. Leave work sessions to the sender. Never migrate other
    roots implicitly. If an existing version 1 policy needs migration, follow
    the connection guide with the owner's approval first.
 
@@ -159,6 +159,12 @@ An unset preference permits records. Honor “do not save”, “local only”,
 account disable and project exclusions. Shared, read-only, outside, local
 and unregistered work stays out of the queue.
 
+Use matching memory v2 builds on every device. The general command
+`z4g memory brief` must be available. Only the sender checks the bound
+project with `brief --stdin` before delivery. A missing binding, an
+account mismatch or a failed check stops uploads. The agy model can see
+`unset` even if its owner disabled saving. The personal CLI checks again.
+
 Use a separate `z4g` OAuth login on each device. Delivery requires a
 verified account repository binding, matching write access, `records` for
 the agent and project secret access. Never ask for credentials. The private
@@ -177,7 +183,7 @@ an account setting or login from the plugin.
 
 ## Automatic approval of record updates
 
-When the owner asks to stop the question before each `memory_update`, run this
+When the owner asks to stop the question before each personal `memory_revise` edit, run this
 once in the checkout. It covers every Pantry client that uses this server there
 and in linked worktrees that follow the checkout, not conversations elsewhere.
 Run it again after the server changes. `--ask` undoes it. In a worktree, either

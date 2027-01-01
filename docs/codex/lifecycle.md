@@ -34,7 +34,7 @@ link. If the paired hook and gate both request `pantry_connect`, use the
 two supplied selectors once. Recheck the gate at each step.
 Only the matching result for the same tool, session, turn and fingerprint
 activates the usual checkpoint workflow. Recheck the path, then send
-`repository_binding` with `memory_projects` and all later memory calls.
+`repository_binding` with `memory_brief` and all later memory calls.
 Require one current personal project and effective write access. Discovery
 does not start a memory session. Losing local trust stops the hook. Removal
 on the account rejects the old binding on the next server check.
@@ -149,7 +149,7 @@ pending state and use the doctor steps below before changing settings.
 ## Resume or diagnose
 
 1. Ask the **status** skill for the project, last observed connection health,
-   pending save and ended or long-idle manual sessions. It also lists up to two recent
+   pending saves and delivery counts. It also lists up to two recent
    unfinished checkpoints under the same binding. Another thread may still
    be active. A fresh start cannot infer its end from age.
 2. If the project, device or access looks wrong, run **doctor**. It checks
@@ -163,7 +163,8 @@ pending state and use the doctor steps below before changing settings.
    fields in the displayed copy first. The stored note is unchanged.
 4. Check the [configured scope](connections.md#manual-memory-scopes). Local
    checkouts skip MCP. For manual memory, verify the current project with
-   `memory_projects` each turn. Version 2 requires a matching account mode.
+   `memory_brief` without `project` each turn, then with the project.
+   Version 2 requires a matching account mode.
    Keep the checkpoint local if the mode or project grant is missing or
    mismatched. Use `shared=false` for personal recall and `shared=true`
    for shared recall. Check the exact ID, project, scope and active status
@@ -172,11 +173,12 @@ pending state and use the doctor steps below before changing settings.
 ## If a save was interrupted
 
 - **An ID was returned.** Read that record again and check the project,
-  authoring agent, device, configured scope, active status, title, type, content and
-  `IN_SESSION` link to the original session. A newer failed save invalidates
-  the earlier verification.
+  authoring agent, device, configured scope, active status, title, type, content and basis.
+  Confirm the original `IN_SESSION` link for a work save or its absence
+  for an independent save. A newer failed save invalidates earlier verification.
 - **The result is unknown.** Search the approved project and verify candidate
-  records. Retry only the same authorized input with its original request ID.
+  records. Retry a v2 save or edit only with the same authorized input
+  and its original request ID. Verify a link by reading its source again.
   Pantry stores fingerprints, so it cannot reconstruct lost text. If the
   original request is unavailable, report the unresolved write.
 - **The request was demonstrably never sent.** The handoff skill can clear
@@ -201,12 +203,10 @@ uses that project's title policy without selecting it or opening memory.
 ## When a session ends
 
 For work records, the sender uses the same start key to close the session.
-For manual MCP sessions, ask **status** to list ended
-and long-idle sessions, then explicitly authorize one ID. Version 2 marks
-inactive sessions as `stale` after seven days if no save needs verification.
-Resuming the old thread invalidates its selection. The skill checks the selected
-ID and fixed summary and confirms the response. It cannot infer permission
-to close the rest. Project members can see session summaries.
+Manual and shared knowledge requires no session operation. Preserve any
+existing links. Resolve unconfirmed writes before switching server, CLI
+and Pantry together. Never translate a prior save, edit or link into a
+v2 request to retry it.
 
 Changing the endpoint, project, device, access mode, automation setting,
 worktree binding or local bridge subject isolates old state. Review pending

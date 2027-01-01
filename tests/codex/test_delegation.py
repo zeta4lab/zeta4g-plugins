@@ -240,7 +240,7 @@ class DelegationTests(unittest.TestCase):
         self.setup_global("--apply", success=False)
         self.assertIn("Conflicting", lab.event("SessionStart", source="startup")["systemMessage"])
         self.assertFalse(lab.event("UserPromptSubmit", prompt="Fix the memory bug"))
-        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_projects", tool_input={})
+        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_brief", tool_input={})
         self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertFalse(list(lab.data.rglob("state.json")))
         self.assertEqual(lab.config.read_bytes(), before)
@@ -261,7 +261,7 @@ class DelegationTests(unittest.TestCase):
         self.assertFalse(lab.data.exists())
         self.assertIn("Local checkpoints only", str(lab.event("SessionStart", source="startup")))
         for cwd in (lab.repo, other):
-            result = lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_projects", tool_input={})
+            result = lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_brief", tool_input={})
             self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(json.loads(lab.policy.read_text()), policy)
         self.assertEqual(lab.config.read_bytes(), self.settings[lab.config])
@@ -286,11 +286,7 @@ class DelegationTests(unittest.TestCase):
         self.setup_global("--apply")
         lab.event("SessionStart", source="startup")
         lab.begin()
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
-                  tool_response={"structuredContent": {"projects": ["alpha"]}})
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
-                  tool_input={"project": "alpha", "shared": False},
-                  tool_response={"structuredContent": {"memories": []}})
+        lab.access()
         lab.finish(memory="unchanged", why="Read access")
         self.assertFalse(lab.event("Stop", stop_hook_active=False))
         self.assertEqual(lab.state()["outcome"], "complete")

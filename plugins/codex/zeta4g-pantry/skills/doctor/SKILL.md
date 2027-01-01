@@ -32,20 +32,28 @@ refresh licenses or change identities during diagnosis.
 3. Confirm hook trust in `/hooks` and the reserved connection in `/mcp`.
    Run `doctor --json` first. Skip all memory calls for local checkpoints
    or conflicting instructions. Only when a live check is requested and
-   allowed, use `memory_projects` to verify the current project. If the
+   allowed, use `memory_brief` without a project to verify the current project. If the
    report includes `required_server_mode`, require that exact response
    `mode` and one matching project grant. Stop on any failure
    or missing field. Write access cannot override an account mismatch.
-   Then use `memory_context` in the current project with `shared=false` for
+   Then use `memory_brief` in the current project with `shared=false` for
    personal and `shared=true` for shared memory. Keep diagnostics free of
    record contents. Never write, start a session or change scope to retry.
 4. Report configuration, server checks, trust and live access separately.
    Mark any checks that did not run. Never treat static configuration as a
    successful MCP call.
 
-Report `personal_autosave` as the local preference. A paired
-`memory_projects` result confirms the account policy for that turn.
-An unset preference permits records. Never open or close work sessions.
+Report `personal_autosave` as a local preference. The model's policy
+cannot authorize delivery. The sender checks `z4g memory brief --stdin`
+with the original binding under the current personal CLI login. An unset
+preference permits delivery only after this check. Explicit disable or
+exclusion prevents it. An unavailable check leaves delivery pending.
+Never open or close work sessions.
+
+For an account-linked live check, include `repository_binding` on both
+calls. Confirm the same binding and project before reading a project brief.
+For `unsupported`, check the matching v2 CLI, plugin and server versions.
+Never switch to an older tool name.
 
 Read `work_delivery.waiting` and `work_delivery.totals` as per-client
 counts for this home. Give the reason and count without printing queued

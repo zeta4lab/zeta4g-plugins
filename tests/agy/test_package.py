@@ -21,7 +21,7 @@ class Package(unittest.TestCase):
         files = {"LICENSE", "LICENSE-APACHE", "README.md", "plugin.json", "hooks.json", "assets/logo.svg",
                  "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
-        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "artifacts", "away", "closures", "denial", "exclusions", "work", "report", "capture", "transcript", "sender", "wire", "recall", "references", "registrations", "revision", "lifecycle", "manage",
+        files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "artifacts", "away", "denial", "exclusions", "work", "report", "capture", "transcript", "sender", "wire", "recall", "references", "registrations", "revision", "lifecycle", "manage",
                                                      "memory", "run", "state", "title_policy", "titles",
                                                      "checkout", "github", "guard", "workspaces", "discovery"))
         actual = set()

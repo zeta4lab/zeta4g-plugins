@@ -13,7 +13,7 @@ class AccountRepositories(unittest.TestCase):
         for client in (x, c):
             client.work()
             self.assertNotIn(str(client.lab.repo), json.loads(client.lab.policy.read_bytes())["repositories"])
-        self.assertNotEqual(x.lab.state()["memory"]["request"], c.lab.state()["memory"]["request"])
+        self.assertNotEqual(x.lab.state()["work"]["start_key"], c.lab.state()["work"]["start_key"])
         queued = rows(x.lab)
         self.assertEqual(len(queued), 2)
         self.assertEqual({item["agent"] for item in queued}, {"codex", "claude"})
@@ -79,7 +79,7 @@ class AccountRepositories(unittest.TestCase):
             count = (client.lab.home / "github-log").read_bytes()
             self.assertNotIn("pantry_repository", str(client.submit("Fix the bug. No memory.")))
             self.assertEqual(count, (client.lab.home / "github-log").read_bytes())
-            client.denied("projects", {})
+            client.denied("brief", {})
 
     def test_only_trusted_root_real_checkout_and_history(self):
         x, c = prepare(self)
@@ -91,7 +91,7 @@ class AccountRepositories(unittest.TestCase):
                     "file:///private/fruit", "https://github.com/example/../fruit"):
             git(lab, "remote", "set-url", "origin", url)
             self.assertNotIn("pantry_repository", str(x.submit()))
-            x.denied("projects", {})
+            x.denied("brief", {})
         git(lab, "remote", "set-url", "origin", "https://github.com/Example/Fruit.git")
         git(lab, "remote", "add", "other", "git@github.com:example/fruit.git")
         self.assertNotIn("pantry_repository", str(x.submit()))
@@ -120,13 +120,13 @@ class AccountRepositories(unittest.TestCase):
             repo[name] = bad
             path.write_text(json.dumps(data))
             self.assertNotIn("pantry_repository", str(c.submit()), name)
-            c.denied("projects", {})
+            c.denied("brief", {})
             repo[name] = value
         path.write_bytes(original)
         lab.repo = linked
         x.resolve()
         (linked / ".git").unlink()
-        x.denied("projects", {})
+        x.denied("brief", {})
         self.assertEqual(x.gate()["scope"], "local")
 
     def test_late_unmatched_wrong_agent_or_revoked(self):
@@ -134,23 +134,23 @@ class AccountRepositories(unittest.TestCase):
             client.submit()
             event = client.lookup()
             self.assertNotIn("Include repository_binding", client.post(event, client.response()))
-            client.denied("projects", {})
+            client.denied("brief", {})
             bad = client.lookup(tool_input={"repository": "f"*64})
             self.assertIn("deny", str(client.lab.event("PreToolUse", **bad)))
             client.pre(event)
             self.assertIn("deny", str(client.lab.event("PreToolUse", **client.lookup())))
             self.assertNotIn("Include repository_binding", client.post(event, client.response(agent="other")))
             self.assertNotIn("Include repository_binding", client.post(event, client.response()))
-            client.denied("projects", {})
+            client.denied("brief", {})
             client.resolve()
-            client.denied("projects", {"repository_binding": "4"*64})
-            client.denied("context", {"project": "alpha", "shared": False})
+            client.denied("brief", {"repository_binding": "4"*64})
+            client.denied("brief", {"project": "alpha", "shared": False})
             client.submit()
-            client.denied("projects", {})
+            client.denied("brief", {})
             removal = client.lookup()
             client.pre(removal)
             self.assertIn("Keep work local", client.post(removal, client.response(project=None, binding=None)))
-            client.denied("projects", {})
+            client.denied("brief", {})
             if client.x:
                 self.assertEqual(client.gate()["scope"], "local")
 
@@ -178,9 +178,9 @@ class AccountRepositories(unittest.TestCase):
         x.work()
         c.work()
         c.lab.oauth(url="https://changed.example.invalid/oauth/mcp")
-        c.denied("context", dict(project="alpha", shared=False))
+        c.denied("brief", dict(project="alpha", shared=False))
         git(x.lab, "remote", "set-url", "origin", "git@github.com:example/not-fruit.git")
-        x.denied("context", dict(project="alpha", shared=False))
+        x.denied("brief", dict(project="alpha", shared=False))
         self.assertEqual(x.gate()["scope"], "local")
         git(x.lab, "remote", "set-url", "origin", "git@github.com:example/fruit.git")
         x.configure("--disable", "--apply")
@@ -192,7 +192,7 @@ class AccountRepositories(unittest.TestCase):
         self.assertNotIn("save_probe", x.lab.state())
         self.assertNotIn("save_grant", x.lab.state())
         x.lab.manage("setup-global", "--disable-repositories", "--apply")
-        x.denied("projects", {})
+        x.denied("brief", {})
         self.assertEqual(x.gate()["scope"], "local")
 
     def test_slow_provider_does_not_block_another_client(self):
@@ -226,9 +226,9 @@ class AccountRepositories(unittest.TestCase):
             grant = dict(approval(client), repository_binding=BINDING)
             for change in [dict(repository_binding="e"*64), dict(mode="shared"), dict(projects=["alpha","beta"]),
                            dict(project_access=[dict(project="alpha", role="read", write_consent_required=True)])]:
-                notice = client.call("projects", {}, dict(grant, **change))
+                notice = client.call("brief", {}, dict(grant, **change))
                 self.assertNotIn("Local work report", str(notice))
-                client.denied("context", dict(project="alpha", shared=False))
+                client.denied("brief", dict(project="alpha", shared=False))
 
     def test_worktree_device_profile_when_hook_runs_in_main_checkout(self):
         x, c = prepare(self)
@@ -247,7 +247,7 @@ class AccountRepositories(unittest.TestCase):
             active = lab.event("PostToolUse", cwd=sub, process_cwd=root, **lookup,
                                tool_response={"structuredContent": client.response()})
             self.assertIn("repository_binding=", str(active))
-            check = client.envelope("projects", {})
+            check = client.envelope("brief", {})
             pre_mem = lab.event("PreToolUse", cwd=sub, process_cwd=root, **check)
             self.assertNotEqual(pre_mem.get("hookSpecificOutput", {}).get("permissionDecision"), "deny")
         # Host-managed worktrees under ~/.codex/worktrees/<id>/<repo> and <primary>/.claude/worktrees/<name>.

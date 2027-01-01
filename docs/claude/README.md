@@ -9,7 +9,8 @@ to connect eligible repositories. With `pantry_connect`, a first request can cre
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
 
-**Work records describe this development checkout.** Published 0.6.2 saves summaries.
+**This checkout uses [memory v2](../memory.md) and work records.** Switch
+the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
 
 ## Install from this checkout
 
@@ -125,7 +126,10 @@ subject, `agent=claude`, the exact projects and a read or write role.
 The default access is read-only. Request `--mode write` explicitly if needed.
 A version 2 policy checks mode, scope, connection and project access
 on each request. Keep shared writes and direct memory saves under
-individual review. Verify the original session on readback.
+individual review. Check `memory_brief` without `project`, then with the
+project. Use `memory_get` with `ids=[id]` to verify the save, its basis
+and any original session link. Manual and shared knowledge without a
+work key remains independent.
 
 Registered personal write checkouts can record prompts, assistant replies,
 tool input and output, and reports by default. The sender manages work
@@ -142,7 +146,7 @@ Inspect [privacy](../../PRIVACY.md) and [security](../../SECURITY.md).
 
 ## Correct a personal record
 
-Ask for the correction. Pantry reads the record, sends `memory_update` and
+Ask for the correction. Pantry reads the record, sends `memory_revise` with `action=edit` and
 verifies the new ID. The server keeps the replaced record. Claude Code asks
 each time unless you run `manage.py updates --auto` once in the checkout. It covers
 linked worktrees too. It still asks elsewhere or after the server changes.

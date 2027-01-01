@@ -51,16 +51,22 @@ recall data already sent. See [privacy and retention](../PRIVACY.md).
    without that report.
 2. Use a separate session and device alias per client. Check the
    [personal folder and repository](account-repositories.md) link and the
-   host's own OAuth login. A paired `memory_projects` reply must confirm
+   host's own OAuth login. A paired `memory_brief` reply without `project` must confirm
    personal write access and account policy. A local checkout setting alone
    cannot establish identity for delivery.
-3. Use a trusted `z4g` with `memory work`, `secret list` and `secret exec`
+3. Use a trusted `z4g` with `memory brief`, `work`, `secret list` and `secret exec`
    on `PATH` or in Homebrew's bin directory. The separate `zeta4g-cli`
    login must match the HTTPS service and have write access, `records` for
    this agent and the project secret permission. Keep these privileges
    off model connections. The sender verifies the original repository
    binding with the service. Without a verifiable binding, such as a
    device-only registration, queued records wait and can expire.
+4. Before each send the CLI uses `memory brief --stdin` with the original
+   repository binding. This includes agy when its host reports `unset`.
+   An unset preference on the personal CLI permits delivery by default.
+   An explicit off setting, an excluded project, shared access or missing
+   write access blocks it. A failed check stops the send before transcript
+   conversion and secret lookup. Work can continue locally.
 
 ## Saving and verification
 
@@ -81,8 +87,10 @@ recall data already sent. See [privacy and retention](../PRIVACY.md).
   may yield a summary and reason. Uncertain or discarded branches are never
   combined with another turn. Missing model IDs stay absent.
 - The sender owns session opening and closure. A separate reviewed
-  `memory_save` for durable knowledge uses the supplied `start_key` and
-  `device`. Verify it with `memory_get` before reporting its ID. A duplicate
+  `memory_save` for durable knowledge uses a new `request_id`, the actual
+  `basis` and the supplied `start_key`, `agent` and `device`. Verify the
+  returned ID, session link and any references with `memory_get` using
+  `ids=[id]` and the original `refs`. Only then report the ID. A duplicate
   from another session keeps its original link. Never write a second summary
   to compensate for a missing work report.
 
@@ -102,9 +110,13 @@ this client across checkouts on the device. Neither confirms a remote save.
 | `full`, `expired`, `discarded`, `changed` | Queue limit, elapsed time or attempt limit, unsafe boundary or changed retry payload |
 | `registration`, `binding`, `policy`, `refused`, `invalid` | Registration or service rejection, or invalid input |
 
-In `z4g` 1.11.0, a work tool can return the same exit code 1 for a
-transaction failure and an access denial. The sender counts both as
-`refused` and stops retrying that item. A turn may be missing or incomplete.
+Use the memory v2 contract for MCP, `z4g` and Pantry. Before switching,
+check access with `z4g memory brief`. A successful basic search or a local
+OAuth `status` can still occur with an incompatible client. Keep existing
+queue entries with their original keys. Work commands use exit 75 to retry
+a transient failure or a missing receipt and 1 to stop on a rejection.
+The sender checks the binding separately. A missing v2 CLI or server
+requires a coordinated upgrade. Do not resubmit earlier knowledge writes.
 
 One sender runs at a time across clients in a home. Hooks never wait for
 network I/O. After a temporary failure, retries wait for the next eligible

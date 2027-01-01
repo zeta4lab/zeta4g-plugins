@@ -9,17 +9,17 @@ import subprocess
 import sys
 from threading import Thread, Timer
 
-from tests import copy_tree
+from tests import briefing, copy_tree
 from .lab import CONSENT, OAUTH, Lab, PLUGIN, ROOT, SERVER, write_json
 from .peer import response
 from tests.autosave import CONTEXT, REPORT, approval, native_step
 from tests.work import report_command, rows
 
-TOOLS = ["mcp__my-zeta4g__memory_projects", "mcp__my-zeta4g__memory_context"]
+TOOLS = ["mcp__my-zeta4g__memory_brief"]
 
 
 class Personal:
-    """Script a local report with only two read tools on the synthetic memory peer."""
+    """Script a local report with only two brief calls on the synthetic memory peer."""
     def __init__(self, lab, barrier=None):
         self.barrier = barrier
         self.helper = lab.home / "marketplace/plugins/claude/zeta4g-pantry/hooks/checkpoint.py"
@@ -39,10 +39,10 @@ class Personal:
     def respond(self, name, args):
         if not self.barrier and self.expected != (name, args):
             raise AssertionError("Unexpected MCP call")
-        if name == "memory_projects":
+        if name == "memory_brief" and not args:
             return approval(self, state="unset", revision=None, eligible=False)
-        if name == "memory_context":
-            return {"memories": []}
+        if name == "memory_brief" and args == CONTEXT:
+            return briefing()
         raise AssertionError("Unexpected synthetic MCP call")
 
 
@@ -71,7 +71,7 @@ class Fixture(BaseHTTPRequestHandler):
         if primary and self.server.personal:
             step = self.server.personal.step(number, payload)
         elif primary and number < 2:
-            step = TOOLS[number], {} if number == 0 else CONTEXT
+            step = TOOLS[0], {} if number == 0 else CONTEXT
         call = step is not None
         if call:
             name, args = step
@@ -242,7 +242,7 @@ def run_with_report(lab, argv, env, helper):
 def native(lab, server):
     doctor = json.loads(lab.manage("doctor", "--json"))
     if doctor["global_skill"] != "linked" or doctor["duplicate_plugins"] or doctor["automatic_sessions"]:
-        raise AssertionError("Expected a single handoff owner with manual memory sessions")
+        raise AssertionError("Expected a single handoff owner without automatic session tools")
     env = dict(lab.env, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
                ANTHROPIC_API_KEY="synthetic-local-only", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
                CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1", CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL="1",
@@ -285,14 +285,14 @@ def verify(lab, server, record):
     state, transport = native(lab, server)
     if server.personal:
         item, = rows(lab)
-        if (not server.personal.completed or record.read_text().splitlines() != ["memory_projects", "memory_context"]
+        if (not server.personal.completed or record.read_text().splitlines() != ["memory_brief", "memory_brief"]
                 or state.get("outcome") != "complete" or state["checks"].get("memory") != "unchanged"
                 or item.get("model") != REPORT or not item.get("end") or not item.get("session_end")
                 or "pending_save" in state):
             raise AssertionError(("Check local report", state["events"], state.get("outcome")))
         print("Claude recorded a local work report with two scoped reads and no native writes")
         return
-    if record.read_text().splitlines() != ["memory_projects", "memory_context"] or state["memory"].get("health") != "read":
+    if record.read_text().splitlines() != ["memory_brief", "memory_brief"] or state["memory"].get("health") != "read":
         raise AssertionError(("Check native tool events", state["events"], record.read_text(), state["memory"].get("health")))
     print("Claude delivered one prompt, one title and one scoped read through", transport)
 

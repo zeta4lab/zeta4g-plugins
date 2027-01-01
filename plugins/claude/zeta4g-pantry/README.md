@@ -42,6 +42,10 @@ Say “do not save” or “local only” for one turn. Run the trusted
 `manage.py autosave --disable --apply` in the checkout to stop collection
 here. Account disable and project exclusions apply too.
 
+Use the matching memory v2 server and CLI. Verify `memory_brief` without
+a project, then with the approved project. Resolve any earlier unconfirmed
+writes under their original contract before switching.
+
 Per device, the background sender needs a verified repository binding
 and a separate `z4g` OAuth login with records and secret access. Pending
 reports and fallback prompts can remain in a private plaintext queue

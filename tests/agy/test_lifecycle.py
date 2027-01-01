@@ -3,12 +3,14 @@ import json
 import unittest
 import uuid
 
+from tests import briefing
+
 from .lab import Lab, PACKAGE, URL, write_json
 
 MID = "mem-" + "a" * 32
 SID = "ses-" + "b" * 32
 SAVE = dict(project="alpha", agent="agy", device="workstation", request_id="fixture-only", scope="personal",
-            session_id=SID, type="decision", title="Search", content="Keep the new index")
+            basis="verified", type="decision", title="Search", content="Keep the new index")
 
 
 class Lifecycle(unittest.TestCase):
@@ -23,9 +25,9 @@ class Lifecycle(unittest.TestCase):
         return self.lab.invoke(1)
 
     def access(self, scope="personal", **features):
-        self.call("memory_projects", {}, dict(features, mode=scope, projects=["alpha", "beta"], project_access=[
-            dict(project="alpha", role="write", write_consent_required=False)]))
-        self.call("memory_context", dict(project="alpha", shared=scope == "shared"), dict(memories=[]))
+        self.call("memory_brief", {}, dict(features, mode=scope, projects=["alpha", "beta"], project_access=[
+            dict(project="alpha", role="write", write_consent_required=False), dict(project="beta", role="read")]))
+        self.call("memory_brief", dict(project="alpha", shared=scope == "shared"), briefing())
 
     def test_preview_opt_in_and_no_state_before_registration(self):
         lab = self.lab
@@ -103,7 +105,7 @@ class Lifecycle(unittest.TestCase):
         lab = self.lab
         lab.setup()
         lab.submit()
-        self.assertIn("not available", lab.checkpoint("close", session_id=SID))
+        self.assertIn("supported checkpoint stage", lab.run(*lab.helper("close", session_id=SID), ok=False))
         record = dict(type="decision", title="Retry handling", content="Reuse the original request.")
         cmd = lab.helper("finish", memory="auto", record=record)
         self.assertIn("unsupported fields", lab.run(*cmd, ok=False))
@@ -112,25 +114,24 @@ class Lifecycle(unittest.TestCase):
         self.assertIn("Root Antigravity", lab.run(*lab.helper("status"), ok=False))
         self.assertIn("Local checkpoints only", lab.checkpoint("status"))
 
-    def test_verified_write_requires_original_session_author_and_payload(self):
+    def test_independent_write_requires_basis_author_and_payload(self):
         lab = self.lab
         lab.oauth()
         lab.setup("personal", "--mode", "write")
         lab.submit()
         lab.begin()
         self.access()
-        start = dict(project="alpha", agent="agy", device="workstation", request_id=lab.state()["memory"]["request"])
-        self.call("memory_session_start", start, dict(session_id=SID))
-        self.call("memory_save", SAVE, dict(id=MID))
+        self.call("memory_save", SAVE, dict(id=MID, similar=[]))
         self.assertNotIn(SAVE["content"], str(lab.state()))
-        args = dict(project="alpha", id=MID)
+        args = dict(project="alpha", ids=[MID])
         record = dict(SAVE, id=MID, status="active")
         link = dict(relation="IN_SESSION", target=SID, direction="out")
         for bad in (dict(memory=record, links=[dict(link, target="ses-" + "d" * 32)]),
-                    dict(memory=dict(record, device="other"), links=[link])):
-            self.assertIn("unverified", self.call("memory_get", args, bad))
+                    dict(memory=dict(record, device="other"), links=[]),
+                    dict(memory=dict(record, basis=None), links=[])):
+            self.assertIn("unverified", self.call("memory_get", args, dict(items=[bad])))
             self.assertIn("pending_save", lab.state())
-        self.call("memory_get", args, dict(memory=record, links=[link]))
+        self.call("memory_get", args, dict(items=[dict(memory=record, links=[])]))
         self.assertNotIn("pending_save", lab.state())
         self.assertIn("Verified memory_get", lab.finish(MID))
         self.assertEqual(lab.stop(), {})
@@ -166,8 +167,11 @@ class Lifecycle(unittest.TestCase):
         self.access("shared")
         target = dict(project="beta", id=MID)
         self.call("memory_search", dict(project="alpha", shared=True, query="plan"), dict(memories=[target]))
-        self.assertIn("Discard", self.call("memory_get", target, dict(memory=dict(target, scope="personal", status="active"))))
-        self.assertFalse(self.call("memory_get", target, dict(memory=dict(target, scope="shared", status="active"))))
+        get = dict(project="beta", ids=[MID])
+        item = dict(memory=dict(target, scope="personal", status="active"), links=[])
+        self.assertIn("Discard", self.call("memory_get", get, dict(items=[item])))
+        item["memory"]["scope"] = "shared"
+        self.assertFalse(self.call("memory_get", get, dict(items=[item])))
 
     def test_away_error_corrupt_sibling_bounded_and_revision_finish(self):
         lab = self.lab
@@ -181,23 +185,23 @@ class Lifecycle(unittest.TestCase):
         lab.submit()
         corrupt.unlink()
         lab.begin()
-        # Verified memory_update allows finish(memory="unchanged") and late edit does not resurrect pending_save.
+        # Verified memory_revise allows finish(memory="unchanged") and late edit does not resurrect pending_save.
         old = "mem-" + "d" * 32
         new = "mem-" + "e" * 32
-        self.call("memory_projects", {}, dict(mode="personal", projects=["alpha"], project_access=[
+        self.call("memory_brief", {}, dict(mode="personal", projects=["alpha"], project_access=[
             dict(project="alpha", role="write", write_consent_required=False)]))
-        self.call("memory_context", dict(project="alpha", shared=False),
-                  dict(memories=[dict(id=old, project="alpha", status="active")]))
+        self.call("memory_brief", dict(project="alpha", shared=False),
+                  briefing([dict(id=old, project="alpha", status="active")]))
         stored = dict(id=old, project="alpha", scope="personal", status="active", agent="other",
                       device="elsewhere", type="decision", title="Search", importance=3,
                       content="Keep the old index")
         links = [dict(relation="IN_SESSION", direction="out", target=SID)]
-        self.call("memory_get", dict(project="alpha", id=old), dict(memory=stored, links=links))
-        self.call("memory_update", dict(project="alpha", agent="agy", device="workstation", id=old,
-                                        request_id="revise-one", content="Keep the new index"), dict(id=new))
-        revised = dict(stored, id=new, agent="agy", device="workstation", content="Keep the new index")
-        self.call("memory_get", dict(project="alpha", id=new),
-                  dict(memory=revised, links=links + [dict(relation="SUPERSEDES", direction="out", target=old)]))
+        self.call("memory_get", dict(project="alpha", ids=[old]), dict(items=[dict(memory=stored, links=links)]))
+        self.call("memory_revise", dict(project="alpha", agent="agy", device="workstation", id=old,
+                                        action="edit", request_id="revise-one", content="Keep the new index"), dict(id=new))
+        revised = dict(stored, id=new, basis="inferred", agent="agy", device="workstation", content="Keep the new index")
+        item = dict(memory=revised, links=links + [dict(relation="SUPERSEDES", direction="out", target=old)])
+        self.call("memory_get", dict(project="alpha", ids=[new]), dict(items=[item]))
         self.assertNotIn("written", lab.state()["memory"])
         lab.event("PostToolUse", **lab.tool("edit_file", {"Path": "a", "Target": "b", "Replacement": "c"}),
                   result="", error="")
@@ -454,7 +458,7 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(state["updates"], ["[Example] alpha"])
         self.assertFalse(list(lab.store.glob(f"*/{lab.sid}/state.json")))
         self.assertFalse((lab.policy.parent / "away").exists())
-        access = lab.event("PreToolUse", cwd=lab.home, **lab.memory("memory_projects", {}))
+        access = lab.event("PreToolUse", cwd=lab.home, **lab.memory("memory_brief", {}))
         self.assertEqual(access["decision"], "deny")
         state["title"] = "My existing title"
         lab.submit(text, cwd=lab.home, env=ls_env)

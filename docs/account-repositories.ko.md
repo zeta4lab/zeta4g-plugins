@@ -98,7 +98,7 @@ python3 -I -B "$PANTRY/hooks/manage.py" repository --project alpha --verify-curr
    붙입니다. 서버가 전체 지문과 소유자를 확인합니다. 여러 앱에서 동시에 열어도
    같은 프로젝트를 사용합니다. 계정당 최대 128개까지 자동 생성합니다.
    이 과정에서 세션이나 메모리 기록은 생기지 않습니다.
-   이후 매번 `repository_binding`을 포함하고 `memory_projects`로
+   이후 매번 `repository_binding`을 포함하고 프로젝트를 생략한 `memory_brief`로
    해당 개인 프로젝트 한 개의 쓰기 권한을 확인합니다. 확인에 실패하거나
    모호하면 로컬 작업만 유지합니다.
 5. 앱과 기기마다 세션을 구분합니다. 허용된 개인 쓰기 요청은 모델 보고가 없어도

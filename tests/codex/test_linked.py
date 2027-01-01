@@ -71,7 +71,7 @@ class LinkedApprovals(unittest.TestCase):
         write_json(self.x.lab.policy, cfg)
         self.assertEqual(self.states(), ("review", "enabled"))
         write_json(self.x.lab.policy, dict(cfg, repositories={}))
-        self.x.denied("projects", {})
+        self.x.denied("brief", {})
 
     def test_account_approval(self):
         link(self.pair)
@@ -100,7 +100,8 @@ class LinkedGate(unittest.TestCase):
         report = self.x.gate()
         self.assertEqual((report["scope"], report["project"], report["registration"]),
                          ("personal", "alpha", "checkout"), report)
-        self.assertEqual(report["start_request_id"], lab.state()["memory"]["request"])
+        self.assertNotIn("start_request_id", report)
+        self.assertNotIn("session_id", report)
         policy = json.loads(lab.policy.read_bytes())
         policy["repositories"] = {}
         write_json(lab.policy, policy)
@@ -126,7 +127,8 @@ class LinkedGate(unittest.TestCase):
         lab.event("SessionStart", source="startup")
         report = self.legacy()
         self.assertEqual((report["scope"], report["project"]), ("personal", "alpha"), report)
-        self.assertIn("start_request_id", report)
+        self.assertNotIn("start_request_id", report)
+        self.assertNotIn("session_id", report)
         write_json(skills, dict(version=2, server="my-zeta4g", device="lab", paths={},
                                 codex_pantry=dict(native, paths={})))
         self.assertEqual(self.legacy()["scope"], "local")

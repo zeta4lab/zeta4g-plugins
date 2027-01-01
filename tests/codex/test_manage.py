@@ -122,7 +122,7 @@ class ManageTests(unittest.TestCase):
         policy = json.loads(lab.policy.read_text())
         policy["repositories"][str(lab.repo)]["automatic_sessions"] = True
         lab.policy.write_text(json.dumps(policy))
-        self.assertIn("manual MCP sessions", lab.manage("doctor", success=False))
+        self.assertIn("CLI for work sessions", lab.manage("doctor", success=False))
         self.assertFalse(lab.data.exists())
 
     def test_bridge_permissions_and_project_grants(self):
@@ -153,11 +153,11 @@ class ManageTests(unittest.TestCase):
         config = json.loads(lab.policy.read_text())
         config["repositories"][str(lab.repo)]["automatic_sessions"] = True
         lab.policy.write_text(json.dumps(config))
-        self.assertIn("manual MCP sessions", lab.manage("doctor", success=False))
+        self.assertIn("CLI for work sessions", lab.manage("doctor", success=False))
         with lab.config.open("a") as config:
-            for op in ("projects", "context", "get", "session_start", "session_end"):
+            for op in ("brief", "search", "get", "review", "trace"):
                 config.write(f'\n[mcp_servers.my-zeta4g.tools.memory_{op}]\napproval_mode = "approve"\n')
-        self.assertIn("manual MCP sessions", lab.manage("doctor", success=False))
+        self.assertIn("CLI for work sessions", lab.manage("doctor", success=False))
         self.assertFalse(list(lab.home.rglob("bridge-executed")))
 
     def test_opt_in_local_checks_suppress_output_and_preserve_failure(self):

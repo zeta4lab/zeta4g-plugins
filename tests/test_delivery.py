@@ -18,7 +18,7 @@ assert set(d).isdisjoint({"root","connection","repository","session","subject_ha
 assert d["repository_binding"] == "d"*64
 project = os.environ["FIXTURE_PROJECT"]
 agent = os.environ["FIXTURE_AGENT"]
-if op == "projects":
+if op == "brief":
     assert sys.argv[3:] == ["--stdin"]
     assert set(d) == {"repository_binding"}
     obj = dict(mode="personal", projects=[project], repository_binding="d"*64,
@@ -76,7 +76,7 @@ class Delivery(unittest.TestCase):
                 item, = [r for r in rows(lab) if r["agent"] == agent]
                 self.assertNotIn("subject_hash", item)
                 self.assertEqual(item["repository_binding"], BINDING)
-                self.assertEqual(run_worker(self, lab, agent), ("sent", ["projects","turn"]))
+                self.assertEqual(run_worker(self, lab, agent), ("sent", ["brief","turn"]))
                 self.assertEqual(run_worker(self, lab, agent), ("idle", []))
 
     def test_automatic_account_reconstructed_by_standalone_worker(self):
@@ -88,11 +88,11 @@ class Delivery(unittest.TestCase):
         self.assertIn("pantry_workspaces", lab.invoke())
         x.call("pantry_workspaces", {}, x.policy)
         x.call("pantry_repository", x.query, x.resolved)
-        x.call("memory_projects", x.bound, x.grant)
+        x.call("memory_brief", x.bound, x.grant)
         lab.stop()
         item, = rows(lab)
         self.assertEqual(item["prompt"], lab.text)
-        self.assertEqual(run_worker(self, lab, "agy", PROJECT), ("sent", ["projects","turn"]))
+        self.assertEqual(run_worker(self, lab, "agy", PROJECT), ("sent", ["brief","turn"]))
 
     def test_session_end_revokes_native_grant_but_worker_rechecks_the_original_binding(self):
         client, _ = prepare(self)
@@ -102,5 +102,5 @@ class Delivery(unittest.TestCase):
         lab.event("SessionEnd")
         first, = rows(lab)
         self.assertTrue(first["session_end"])
-        self.assertEqual(run_worker(self, lab, "codex"), ("sent", ["projects","turn","session"]))
+        self.assertEqual(run_worker(self, lab, "codex"), ("sent", ["brief","turn","session"]))
         self.assertEqual(rows(lab), [])

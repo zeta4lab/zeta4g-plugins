@@ -78,17 +78,17 @@ class Events:
 
     def projects(self, state="unset", *, excluded=False, paired=True, actor=None, role="write", **changes):
         lab = self.lab
-        value = dict(mode="personal", projects=["alpha"], project_access=[
+        value = dict(mode="personal", personal_references=True, projects=["alpha"], project_access=[
             dict(project="alpha", role=role, write_consent_required=False, autosave=state == "enabled" and not excluded)],
             personal_autosave=dict(agent=actor or self.agent, version=1, state=state,
                                    revision=None if state == "unset" else "a" * 64)) | changes
         if self.agent == "agy":
-            fields = lab.memory("memory_projects", {})
+            fields = lab.memory("memory_brief", {})
             if paired:
                 self.case.assertEqual(lab.event("PreToolUse", **fields), {"decision": "allow"})
             lab.event("PostToolUse", **fields, result=json.dumps(value), error="")
             return lab.invoke(1)
-        fields = dict(tool_use_id=str(uuid.uuid4()), tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+        fields = dict(tool_use_id=str(uuid.uuid4()), tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
                       mcp_server=dict(name="my-zeta4g", source="user"))
         if paired:
             self.case.assertEqual(lab.event("PreToolUse", **fields), {})

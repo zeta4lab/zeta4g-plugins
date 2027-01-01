@@ -4,7 +4,8 @@ import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from .lab import Lab, TOOLS
+from tests import briefing, trace
+from .lab import Lab, TOOLS, grant
 
 
 class HookTests(unittest.TestCase):
@@ -26,11 +27,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(snap["git"]["paths"], ["file.py"])
         self.assertEqual(snap["note"]["goal"], "Repair recall")
         self.assertIn("Keep the API", json.dumps(lab.event("SessionStart", source="compact")))
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
-                  tool_response={"structuredContent": {"projects": ["alpha"]}})
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
-                  tool_input={"project": "alpha", "shared": False},
-                  tool_response={"structuredContent": {"memories": []}})
+        lab.access()
         lab.finish(memory="unchanged", why="Read access")
         self.assertFalse(lab.event("Stop", stop_hook_active=False))
         lab.event("SessionEnd")
@@ -146,11 +143,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
         with self.assertRaises(subprocess.CalledProcessError):
             lab.checkpoint("progress", progress="token=forbidden")
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
-                  tool_response={"structuredContent": {"projects": ["alpha"]}})
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
-                  tool_input={"project": "alpha", "shared": False},
-                  tool_response={"structuredContent": {"memories": []}})
+        lab.access()
         lab.finish(memory="unchanged", why="Read access")
         lab.event("PostToolUse", tool_name="apply_patch")
         self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
@@ -185,20 +178,21 @@ class HookTests(unittest.TestCase):
     def test_server_alias_and_read_only(self):
         lab = self.lab
         lab.event("SessionStart", source="startup")
+        lab.begin()
         for prefix in (TOOLS, "mcp__my_zeta4g__"):
             for event in ("PreToolUse", "PostToolUse"):
-                self.assertRegex(prefix + "memory_projects", lab.hooks[event][0]["matcher"])
-            self.assertEqual(lab.event("PreToolUse", tool_name=prefix + "memory_projects",
-                                       tool_input={}), {})
+                self.assertRegex(prefix + "memory_brief", lab.hooks[event][0]["matcher"])
+            self.assertEqual(lab.event("PreToolUse", tool_name=prefix + "memory_brief",
+                                       tool_use_id=str(uuid.uuid4()), tool_input={}), {})
             for name, args in (("memory_session_start", {"project": "alpha"}),
-                               ("memory_context", {"project": "alpha", "shared": True}),
+                               ("memory_brief", {"project": "alpha", "shared": True}),
                                ("memory_search", {"project": "beta", "query": "api"})):
                 denied = lab.event("PreToolUse", tool_name=prefix + name, tool_input=args)
                 self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
         with lab.config.open("a") as stream:
             stream.write("\n[mcp_servers.my_zeta4g]\n")
         self.assertIn("hookSpecificOutput", lab.event("PreToolUse",
-                      tool_name=TOOLS + "memory_projects", tool_input={}))
+                      tool_name=TOOLS + "memory_brief", tool_input={}))
 
     def test_native_oauth_write_uses_effective_access_and_scopes_pr_reads(self):
         lab = self.lab
@@ -211,34 +205,30 @@ class HookTests(unittest.TestCase):
         self.assertEqual(lab.state()["memory"]["health"], "manual")
 
         def pre(op, **args):
-            return lab.event("PreToolUse", tool_name=TOOLS + op, tool_input=args)
-
-        def post(op, args, **result):
-            lab.event("PostToolUse", tool_name=TOOLS + op, tool_input=args,
-                      tool_response={"structuredContent": result})
+            return lab.event("PreToolUse", tool_use_id=str(uuid.uuid4()), tool_name=TOOLS + op, tool_input=args)
 
         def denied(result):
             self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
 
-        exact = {"project": "alpha", "pr_number": 64, "shared_only": False}
-        self.assertEqual(pre("memory_by_pr", **exact), {})
-        for invalid in ({"project": "beta"}, {"pr_number": 0}, {"pr_number": True},
+        exact = trace(64)
+        denied(pre("memory_trace", **exact))
+        lab.access()
+        self.assertEqual(pre("memory_trace", **exact), {})
+        for invalid in ({"project": "beta"}, {"from": {"artifact": "pr:0"}}, {"from": True},
                         {"shared_only": True}, {"limit": 51}, {"query": "not exact"}):
-            denied(pre("memory_by_pr", **(exact | invalid)))
-        denied(pre("memory_by_pr", project="alpha", pr_number=64))
-        req = {"project": "alpha", "agent": "codex", "device": "lab",
-               "request_id": lab.state()["memory"]["request"]}
-        context = {"project": "alpha", "shared": False}
+            denied(pre("memory_trace", **(exact | invalid)))
+        denied(pre("memory_trace", project="alpha", pr_number=64))
+        req = dict(project="alpha", agent="codex", device="lab", request_id="test", basis="verified",
+                   scope="personal", type="decision", title="Cache", content="Use one index")
         for role, needs_consent in (("read", False), ("write", True), ("write", False)):
-            post("memory_projects", {}, projects=["alpha"], project_access=[
-                {"project": "alpha", "role": role, "write_consent_required": needs_consent}])
-            post("memory_context", context, memories=[])
+            lab.paired("memory_brief", {}, grant(role, needs_consent))
+            lab.paired("memory_brief", dict(project="alpha", shared=False), briefing())
             if role == "write" and not needs_consent:
-                self.assertEqual(pre("memory_session_start", **req), {})
+                self.assertEqual(pre("memory_save", **req), {})
             else:
-                denied(pre("memory_session_start", **req))
-        post("memory_projects", {}, projects=["alpha"])
-        denied(pre("memory_session_start", **req))
+                denied(pre("memory_save", **req))
+        lab.paired("memory_brief", {}, {"projects": ["alpha"]})
+        denied(pre("memory_save", **req))
 
     def test_bad_checkpoint_or_workspace_is_not_success(self):
         lab = self.lab
@@ -270,17 +260,15 @@ class HookTests(unittest.TestCase):
         lab.policy.write_text(json.dumps(policy))
         lab.event("SessionStart", source="startup")
         lab.begin()
-        event = dict(tool_name=TOOLS + "memory_projects", tool_input={}, tool_use_id=str(uuid.uuid4()))
+        event = dict(tool_name=TOOLS + "memory_brief", tool_input={}, tool_use_id=str(uuid.uuid4()))
         self.assertEqual(lab.event("PreToolUse", **event), {})
         lab.event("PostToolUse", **event,
                   tool_response={"structuredContent": {"mode": "personal", "projects": ["alpha"],
                                                        "project_access": [{"project": "alpha", "role": "read"}]}})
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
-                  tool_input={"project": "alpha", "shared": False},
-                  tool_response={"structuredContent": {"memories": []}})
+        lab.paired("memory_brief", dict(project="alpha", shared=False), briefing())
         self.assertTrue(lab.state()["memory"].get("access"))
         lab.config.write_text('[mcp_servers.my-zeta4g]\nurl = "https://changed.example.invalid/oauth/mcp"\n')
-        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_context",
+        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_brief",
                            tool_input={"project": "alpha", "shared": False})
         self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertIn("no longer matches", denied["hookSpecificOutput"]["permissionDecisionReason"])
@@ -362,29 +350,21 @@ class HookTests(unittest.TestCase):
         lab.begin()
         mid = "mem-" + "a" * 32
         sid = "ses-" + "b" * 32
-        def paired(op, args, result):
-            call_id = str(uuid.uuid4())
-            self.assertEqual(lab.event("PreToolUse", tool_use_id=call_id, tool_name=TOOLS + op, tool_input=args), {})
-            lab.event("PostToolUse", tool_use_id=call_id, tool_name=TOOLS + op, tool_input=args,
-                      tool_response={"structuredContent": result})
 
-        paired("memory_projects", {}, {"mode": "personal", "projects": ["alpha"],
-                                       "project_access": [{"project": "alpha", "role": "write",
-                                                           "write_consent_required": False}]})
-        paired("memory_context", {"project": "alpha", "shared": False},
-               {"memories": [{"id": mid, "project": "alpha", "status": "active"}]})
-        paired("memory_get", {"project": "alpha", "id": mid}, {
-            "memory": {"id": mid, "project": "alpha", "scope": "personal", "status": "active",
-                       "agent": "codex", "device": "lab", "type": "decision", "title": "Search",
-                       "importance": 3, "content": "Keep the old index"},
-            "links": [{"relation": "IN_SESSION", "direction": "out", "target": sid}]})
+        lab.paired("memory_brief", {}, grant())
+        lab.paired("memory_brief", dict(project="alpha", shared=False),
+                   briefing([dict(id=mid, project="alpha", status="active")]))
+        lab.paired("memory_get", dict(project="alpha", ids=[mid]), dict(items=[dict(
+            memory=dict(id=mid, project="alpha", scope="personal", status="active", agent="codex",
+                        device="lab", type="decision", title="Search", importance=3, content="Keep the old index"),
+            links=[dict(relation="IN_SESSION", direction="out", target=sid)])]))
         upd = {"project": "alpha", "agent": "codex", "device": "lab", "id": mid,
-               "request_id": "revise-one", "content": "Keep the new index"}
+               "action": "edit", "request_id": "revise-one", "content": "Keep the new index"}
         tid = str(uuid.uuid4())
-        self.assertEqual(lab.event("PreToolUse", tool_use_id=tid, tool_name=TOOLS + "memory_update", tool_input=upd), {})
+        self.assertEqual(lab.event("PreToolUse", tool_use_id=tid, tool_name=TOOLS + "memory_revise", tool_input=upd), {})
         lab.manage("updates", "--ask")
         # After revoking updates --auto, PermissionRequest must defer ({}) instead of denying with autosave.HOLD.
-        self.assertEqual(lab.event("PermissionRequest", tool_use_id=tid, tool_name=TOOLS + "memory_update",
+        self.assertEqual(lab.event("PermissionRequest", tool_use_id=tid, tool_name=TOOLS + "memory_revise",
                                    tool_input=upd), {})
 
     def test_requested_autosave_opens_only_without_a_refusal(self):

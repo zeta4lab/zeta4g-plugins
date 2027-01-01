@@ -106,7 +106,7 @@ storage refusal stops discovery. The offline status command does no lookup.
    and the owner. Concurrent clients reuse the same project. The limit is
    128 automatic projects per owner. Creation opens no session and writes no
    memory. Include the resulting `repository_binding` on
-   every memory call. Require `memory_projects` to confirm a single matching
+   every memory call. Require `memory_brief` without `project` to confirm a single matching
    personal project with write access. Missing or failed checks keep work local.
 5. Keep separate sessions and devices. Every eligible personal write
    request can produce one [work record](personal-autosave.md), even

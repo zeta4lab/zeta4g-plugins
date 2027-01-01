@@ -118,13 +118,9 @@ def current(ctx, path):
     if doc["binding"] != identity(ctx):
         raise ValueError
     # Use only this installation's offline connection checks.
-    if hasattr(ctx, "connection"):
-        import connection
-        if not connection.matches(ctx):
-            raise ValueError
-    else:
-        import memory
-        memory.connection(ctx)
+    import connection
+    if not connection.matches(ctx):
+        raise ValueError
     return doc
 
 

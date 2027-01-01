@@ -10,7 +10,9 @@ from state import digest
 LINK = "memory_link"
 
 
-def valid_refs(ctx, refs):
+def valid_refs(ctx, d, refs):
+    if ctx.memory_scope == "personal" and not d["memory"].get("personal_references"):
+        return False
     if not references.valid(refs):
         return False
     # A shared reference is visible to project readers. Keep absolute and
@@ -33,7 +35,10 @@ def reference_keys(args):
 def reference_read_allowed(ctx, d, args):
     """A targeted read can only check the pending write's exact set of labels."""
     pending = d.get("pending_save", {})
-    mid = args.get("id")
+    ids = args.get("ids")
+    if not isinstance(ids, list) or len(ids) != 1:
+        return False
+    mid = ids[0]
     if (not ctx.requires_mode or ctx.memory_scope != "personal"
             or d["memory"].get("personal_references") is not True
             or args.get("project") != ctx.project or not isinstance(mid, str) or not MEM_ID.fullmatch(mid)
@@ -79,7 +84,7 @@ def save_refusal(ctx, d, args):
         return None
     if not ctx.requires_mode:
         return "arguments"
-    if "refs" in args and not valid_refs(ctx, args["refs"]):
+    if "refs" in args and not valid_refs(ctx, d, args["refs"]):
         return "arguments"
     if "topic" not in args:
         return None
@@ -111,8 +116,6 @@ def metadata(args):
         proof["references"] = reference_keys(args)
     if "importance" in args:
         proof["importance"] = args["importance"]
-    if "related_id" in args:
-        proof["related"] = digest(args["related_id"])
     return proof
 
 
@@ -141,17 +144,21 @@ def link_refusal(ctx, d, args):
     if d.get("pending_save"):
         return "pending"
     mid = args.get("id")
-    if (set(args) - {"project", "id", "related_id", "refs"} or not isinstance(mid, str)
-            or not MEM_ID.fullmatch(mid) or not {"refs", "related_id"}.intersection(args)):
+    target = args.get("target")
+    if (set(args) != {"project", "id", "relation", "target"} or not isinstance(mid, str)
+            or not MEM_ID.fullmatch(mid) or not isinstance(target, dict)):
         return "arguments"
-    if "refs" in args and not valid_refs(ctx, args["refs"]):
-        return "arguments"
-    if "related_id" in args:
-        target = args["related_id"]
-        if not isinstance(target, str) or not MEM_ID.fullmatch(target) or target == mid:
+    if args["relation"] == "REFERENCES" and set(target) == {"artifact"}:
+        if not valid_refs(ctx, d, [target["artifact"]]):
             return "arguments"
-        if not revision.original(d["memory"], target):
+    elif args["relation"] == "RELATED_TO" and set(target) == {"memory"}:
+        other = target["memory"]
+        if not isinstance(other, str) or not MEM_ID.fullmatch(other) or other == mid:
+            return "arguments"
+        if not revision.original(d["memory"], other):
             return "link"
+    else:
+        return "arguments"
     if not revision.original(d["memory"], mid):
         return "link"
     return None
@@ -160,21 +167,24 @@ def link_refusal(ctx, d, args):
 def link_receipt(mem, args):
     key = digest(args["id"])
     row = next(row for row in mem["revisable"] if row["key"] == key)
+    target = args["target"]
+    proof = (dict(related=digest(target["memory"])) if "memory" in target else
+             dict(references=reference_keys(dict(project=args["project"], refs=[target["artifact"]]))))
     return dict(link=key, input=revision.seal(args), writer=row["writer"],
-                expected={k: v for k, v in row["facts"].items() if k != "links"}, **metadata(args))
+                expected={k: v for k, v in row["facts"].items() if k != "links"}, **proof)
 
 
 def history_allowed(ctx, d, args):
     return (ctx.memory_scope == "personal" and not d.get("pending_save")
-            and revision.original(d["memory"], args["id"]))
+            and all(revision.original(d["memory"], mid) for mid in args["ids"]))
 
 
-def valid_history(args, obj):
+def valid_history(args, obj, mid):
     """Prior versions are untrusted previews. They never authorize a get, update or link."""
     rows = obj.get("history")
     if not isinstance(rows, list) or len(rows) > args["history"]:
         return False
-    seen = {args["id"]}
+    seen = {mid}
     current = obj["memory"]
     for row in rows:
         if (not isinstance(row, dict) or not isinstance(row.get("id"), str)

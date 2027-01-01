@@ -245,7 +245,7 @@ class Lifecycle(unittest.TestCase):
         # A title selects no project, opens no memory and leaves no record.
         self.assertFalse(list(lab.data.rglob("state.json")))
         self.assertFalse((lab.policy.parent / "away").exists())
-        reply = lab.event("PreToolUse", cwd=lab.home, tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+        reply = lab.event("PreToolUse", cwd=lab.home, tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
                           tool_use_id="fixture", mcp_server=dict(name="my-zeta4g", source="user"))
         self.assertEqual(reply["hookSpecificOutput"]["permissionDecision"], "deny")
 
@@ -316,7 +316,7 @@ class Lifecycle(unittest.TestCase):
         pre = lambda cwd: lab.event(
             "PreToolUse", cwd=cwd, process_cwd=lab.repo,
             tool_use_id="toolu_" + uuid.uuid4().hex,
-            tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+            tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
             mcp_server=dict(name="my-zeta4g", source="user"),
         )
         # Session in a Claude worktree while hook process runs in the original checkout.

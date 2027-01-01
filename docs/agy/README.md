@@ -9,7 +9,8 @@ do not run here. Do not convert the Claude package with `agy plugin import`.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
 
-**Work records describe this development checkout.** Published 0.6.2 saves summaries.
+**This checkout uses [memory v2](../memory.md) and work records.** Switch
+the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
 
 ## Install the release
 
@@ -111,9 +112,11 @@ closed.
 | `/zeta4g-status` | Inspect checkpoints and pending saves |
 | `/zeta4g-handoff` | Clarify a request once and verify a handoff |
 
-Verify `memory_projects` and `memory_context` before other memory calls on
-each request. A denial [names its cause](../denial-reasons.md). Keep
-shared writes and direct memory saves under individual review. Read a
+Call `memory_brief` without `project` and then with the approved project on
+each request. Include the exact binding for an account link. The agy
+`unset` reply alone cannot authorize sending. The separate CLI checks
+current policy before delivery. A denial [names its cause](../denial-reasons.md).
+Keep shared writes and direct memory saves under individual review. Read a
 personal record before correcting it and verify the new ID afterwards.
 `manage.py updates --auto` applies only to the same server and checkout
 and linked worktrees that follow it. The host retains its own permissions.
@@ -141,8 +144,8 @@ Continue the task if delivery fails.
 - A memory result reaches the model via the next invocation.
 - Stop marks an idle turn. There is no session end event. A later invocation
   for the same target can close a prior idle work session when its host
-  process is gone. Without that evidence it stays open. Manual closures
-  require an explicit request. The global `pantry` shortcut is unavailable.
+  process is gone. Without that evidence it stays open. Manual and shared saves
+  need no session. The global `pantry` shortcut is unavailable.
 
 ## Update and remove
 

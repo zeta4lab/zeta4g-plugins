@@ -11,6 +11,7 @@ import delegation
 from denial import Refused
 import github
 import memory
+from connection import repository_connection
 import exclusions
 import titles
 import workspaces
@@ -36,7 +37,7 @@ def check_runtime(p, base, automatic, cwd=None):
 def prepare_workspace(ctx, policy, base):
     root, gitdir = repository(ctx.cwd)
     require(root == ctx.repo)
-    connection = memory.repository_connection(root, True)
+    connection = repository_connection(root, True)
     start, proposed = workspaces.start(root, gitdir, policy, connection, cwd=ctx.cwd)
     check_runtime(checkout.profile(proposed), base, True, cwd=ctx.cwd)
     return start
@@ -55,7 +56,7 @@ def check_creation(root, row, policy):
         import global_gate
         global_gate.check_creation()
         expected = row["connection"] if row.get("automatic") else checkout.profile(policy)["connection"]
-        require(memory.repository_connection(root, creating=True) == expected)
+        require(repository_connection(root, creating=True) == expected)
 
 
 def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
@@ -108,7 +109,7 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
                 effective = workspaces.accept(root, gitdir, policy, row, data, cwd=cwd)
                 check_runtime(checkout.profile(effective), Path(row["base"]), True, cwd=cwd)
                 notice = github.prepare(row, root, gitdir, effective, cwd=cwd)
-                require(memory.repository_connection(root, True) == row["connection"])
+                require(repository_connection(root, True) == row["connection"])
             require(checkout.device_policy() == policy)
         except (subprocess.SubprocessError, SystemExit, *memory.ERRORS):
             return context(name, BLOCKED)
@@ -239,7 +240,7 @@ def route(ctx, ev, base):
                 return reply
             root2, gitdir = repository(ctx.cwd)
             require(root2 == root)
-            connection = memory.repository_connection(root, automatic)
+            connection = repository_connection(root, automatic)
             if name == "UserPromptSubmit":
                 p = checkout.profile(policy)
                 require(p["connection"] == connection)

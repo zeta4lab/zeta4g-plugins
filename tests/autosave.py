@@ -1,4 +1,5 @@
 """Two installed, isolated clients with separate OAuth registrations. No network."""
+from tests import briefing
 import json
 import re
 import shlex
@@ -14,7 +15,7 @@ REPORT = dict(request="Verify recovery", title="Retry checks", report="Reviewed 
 FINISH = dict(met=True, reviewed=True, verification="passed", memory="unchanged", why="Local report only",
               progress="Reviewed", tests="Concurrent deliveries passed", issues="None", next="None",
               handoff="Change checked")
-ACCESS = dict(mode="personal", projects=["alpha"],
+ACCESS = dict(mode="personal", personal_references=True, projects=["alpha"],
               project_access=[dict(project="alpha", role="write", write_consent_required=False)])
 CONTEXT = dict(project="alpha", shared=False)
 
@@ -62,9 +63,9 @@ def memory_step(helper, author, number, payload, barrier):
                       if number == 0 else dict(stage="finish", **FINISH))
         return "checkpoint", shlex.join(["python3", "-I", "-B", str(helper), json.dumps(checkpoint)])
     if number == 1:
-        return "memory_projects", {}
+        return "memory_brief", {}
     if number == 2:
-        return "memory_context", dict(CONTEXT, project=author["project"])
+        return "memory_brief", dict(CONTEXT, project=author["project"])
     if number == 3:
         if barrier:
             barrier.wait(timeout=15)
@@ -168,8 +169,8 @@ class Client:
 
     def access(self):
         grant = approval(self, state="unset", revision=None, eligible=False)
-        self.call("projects", {}, grant)
-        self.call("context", CONTEXT, dict(memories=[]))
+        self.call("brief", {}, grant)
+        self.call("brief", CONTEXT, briefing())
 
 
 def approval(client, *, state="enabled", revision="e"*64, eligible=True, agent=None):

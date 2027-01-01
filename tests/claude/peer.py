@@ -7,15 +7,8 @@ import sys
 def response(request, record, personal=None):
     if "id" not in request:
         return None
-    schemas = {"memory_projects": {}, "memory_context": {"project": {"type": "string"},
-                                                         "shared": {"type": "boolean"}}}
+    schemas = {"memory_brief": {"project": {"type": "string"}, "shared": {"type": "boolean"}}}
     if personal:
-        common = ("project", "agent", "device", "request_id")
-        for name, keys in {
-                "memory_session_start": common,
-                "memory_save": common + ("session_id", "start_key", "scope", "type", "title", "content"),
-                "memory_get": ("project", "id")}.items():
-            schemas[name] = {key: {"type": "string"} for key in keys}
         if getattr(personal, "registered", False):
             for props in schemas.values():
                 props["repository_binding"] = {"type":"string"}
@@ -37,11 +30,12 @@ def response(request, record, personal=None):
         name = params["name"]
         if personal:
             reply = personal.respond(name, params["arguments"])
-        elif name == "memory_projects":
+        elif name == "memory_brief" and not params["arguments"]:
             reply = dict(mode="personal", projects=["alpha"], project_access=[
                 dict(project="alpha", role="read", write_consent_required=False)])
-        elif name == "memory_context" and params["arguments"] == dict(project="alpha", shared=False):
-            reply = {"memories": []}
+        elif name == "memory_brief" and params["arguments"] == dict(project="alpha", shared=False):
+            reply = dict(memories=[], sessions=[], artifacts=[],
+                         stats=dict(project="alpha", memories=0, sessions=0, active=0, active_by_type={}))
         else:
             raise ValueError
         with record.open("a") as log:

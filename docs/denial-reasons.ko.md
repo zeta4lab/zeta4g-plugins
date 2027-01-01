@@ -2,22 +2,22 @@
 
 [English](denial-reasons.md) · [저장소 안내](../README.ko.md)
 
-Pantry `0.3.0-beta.13`부터 `my-zeta4g` 호출을 거절할 때 원인과 다음에 할 일을
-함께 알려 줍니다. 허용하거나 거절하는 기준은 그대로입니다. 안내문은 고정된
-영어 문구이며 거절된 값, ID, 경로와 서버 응답을 옮겨 적지 않습니다.
+`my-zeta4g` 호출을 거절할 때 원인과 다음에 할 일을 함께 알려 줍니다. 고정된
+영어 문구에 거절된 값, ID, 경로와 서버 응답을 옮겨 적지 않습니다. 계정 연결을
+쓰면 두 번의 `memory_brief` 모두 `repository_binding`을 유지하세요.
 
 | 안내 내용 | 의미 | 다음에 할 일 |
 | --- | --- | --- |
-| Project access is unconfirmed | 사용자 요청마다 권한을 새로 확인해야 함 | 인자 없이 `memory_projects`, 이어서 `memory_context` 호출 |
-| Context is not confirmed | 프로젝트만 확인함 | 해당 프로젝트로 `memory_context` 호출 후 재시도 |
+| Project access is unconfirmed | 사용자 요청마다 권한을 새로 확인해야 함 | `project` 없이 `memory_brief`, 이어서 프로젝트를 지정해 호출 |
+| Project access is confirmed, but context is not | 프로젝트만 확인함 | 해당 프로젝트로 `memory_brief` 호출 후 재시도 |
 | Pantry did not record this prompt | 다른 폴더에서 요청을 받았거나 훅이 요청을 놓침 | 저장소에 머문 상태에서 새 요청 보내기 |
 | Outside a Git checkout | 이 대화에서 작업할 프로젝트를 고르지 않음 | 메시지에 나온 프로젝트 하나를 project 체크포인트로 지정 |
 | Not registered | 이 저장소에 승인된 등록이 없거나 Git이 저장소를 읽지 못함 | doctor 실행 |
 | The content check rejected … | 표시된 필드가 표시된 규칙에 걸림 | 그 필드만 고쳐 쓰기. 권한 문제가 아님 |
-| `request_id`, start request, session | ID가 없거나 다른 입력에 재사용했거나 다른 대화의 것임 | status 체크포인트 확인. 시작 요청 ID는 직접 만들지 않기 |
+| `request_id` 또는 `start_key` | ID가 없거나 다른 입력에 재사용했거나 다른 대화의 것임 | 같은 입력에만 요청 키 재사용. 작업 시작 키는 훅이 준 값만 사용 |
 | Scope, project, arguments, agent, device | 등록 정보나 호출 형식과 다름 | 표시된 부분 고치기 |
 | An earlier save is unverified | 앞선 저장을 다시 읽어 확인하지 못함 | 먼저 `memory_get`으로 확인 |
-| Read the current record first | 수정하려면 이번 요청에서 그 기록을 먼저 읽어 확인해야 하며, 이미 대체된 기록은 고칠 수 없음 | 해당 ID를 `memory_get`으로 읽고 재시도 |
+| Read the current record first | 수정하려면 이번 요청에서 그 기록을 먼저 읽어 확인해야 하며, 이미 대체된 기록은 고칠 수 없음 | `ids=[id]`로 `memory_get` 호출 후 수정 재시도 |
 | Pantry updates only personal records | 공유 메모리를 쓰는 저장소임 | 정정 내용을 로컬에 남기거나 새 기록 저장을 승인받기 |
 | Check this topic | 같은 주제의 기존 기록이 교체될 수 있음 | 해당 주제를 조회하고 활성 기록을 읽은 뒤 교체 승인받기 |
 | Read both active records | 기록 간 연결을 위해 양쪽의 확인이 필요함 | 현재 프로젝트와 범위에서 두 ID를 각각 읽기 |

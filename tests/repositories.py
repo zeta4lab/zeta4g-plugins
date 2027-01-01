@@ -1,4 +1,5 @@
 """Simulated GitHub identity, real Git checkouts and disposable host profiles."""
+from tests import briefing
 import hashlib
 import json
 import subprocess
@@ -99,7 +100,7 @@ class Registered(Client):
                           cwd=lab.repo, env=dict(lab.env, CODEX_THREAD_ID=lab.sid), text=True))
 
     def lookup(self, **changes):
-        event = super().envelope("projects", {"repository": KEY})
+        event = super().envelope("brief", {"repository": KEY})
         return dict(event, tool_name="mcp__my-zeta4g__pantry_repository") | changes
 
     def response(self, **changes):
@@ -124,7 +125,7 @@ class Registered(Client):
             self.case.assertEqual(rule["decision"]["behavior"], "allow")
         message = self.post(event, self.response())
         self.case.assertIn("repository_binding=" + BINDING, message)
-        self.case.assertIn("memory_projects", message)
+        self.case.assertIn("memory_brief", message)
         if self.x:
             report = self.gate()
             self.case.assertEqual(report["scope"], "personal", report)
@@ -138,5 +139,5 @@ class Registered(Client):
         notice = self.resolve()
         self.lab.checkpoint("begin", title="Repair memory", goal="Verify access", plan="Run tests")
         grant = dict(approval(self), repository_binding=BINDING)
-        self.case.assertEqual((notice + self.call("projects", {}, grant)).count("Local work report"), 1)
-        self.call("context", CONTEXT, dict(memories=[]))
+        self.case.assertEqual((notice + self.call("brief", {}, grant)).count("Local work report"), 1)
+        self.call("brief", CONTEXT, briefing())

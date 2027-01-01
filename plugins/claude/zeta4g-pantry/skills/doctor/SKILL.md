@@ -30,12 +30,22 @@ still receive automatic prompt guidance.
 
 Local scope never uses MCP. For an explicitly requested live check in a
 registered remote checkout only, require the approved user connection and
-verify `memory_projects` mode and access to the exact project for this prompt.
+check mode and the exact project with `memory_brief` without a project.
+Then call `memory_brief` for that project with `shared=false` for personal
+or `shared=true` for shared.
 Stop on any discrepancy. Do not write, rename or start a session.
 
-Report `personal_autosave` as the local preference. A paired
-`memory_projects` result confirms the account policy for that turn.
-An unset preference permits records. Never open or close work sessions.
+Report `personal_autosave` as a local preference. The model's policy
+cannot authorize delivery. The sender checks `z4g memory brief --stdin`
+with the original binding under the current personal CLI login. An unset
+preference permits delivery only after this check. Explicit disable or
+exclusion prevents it. An unavailable check leaves delivery pending.
+Never open or close work sessions.
+
+For an account-linked live check, include `repository_binding` on both
+calls. Confirm the same binding and project before reading a project brief.
+For `unsupported`, check the matching v2 CLI, plugin and server versions.
+Never switch to an older tool name.
 
 Read `work_delivery.waiting` and `work_delivery.totals` as per-client
 counts for this home. Give the reason and count without printing queued
