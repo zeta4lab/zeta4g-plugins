@@ -39,8 +39,18 @@ class Endpoint(BaseHTTPRequestHandler):
             elif name == "memory_secret_get":
                 assert args == dict(project="alpha", name="TEST_ITEM")
                 obj = dict(name="TEST_ITEM", value=SAMPLE)
+            elif self.server.missing:
+                obj = dict(ok=True)  # An HTTP success without the operation's receipt.
+            elif name == "memory_work_turn":
+                obj = dict(episode="mem-"+"1"*32, session_id="ses-"+"2"*32)
+            elif name == "memory_work_steps":
+                obj = dict(episode="mem-"+"1"*32, complete=args.get("final", False),
+                           steps=args["steps"][-1]["order"]+1)
+            elif name == "memory_work_review":
+                obj = dict(step="stp-"+"3"*32, quality=args["quality"], linked=True)
             else:
-                obj = dict(ok=True, complete=args.get("final", False), linked=True)
+                assert name == "memory_work_session"
+                obj = dict(session_id="ses-"+"2"*32, ended="outcome" in args)
             result = dict(content=[dict(type="text", text=json.dumps(obj))], structuredContent=obj)
             if self.server.invalid:
                 result = dict(isError=True, content=[dict(type="text", text="invalid argument")])
@@ -65,6 +75,7 @@ def certificate(home):
 
 def setup(service, cert):
     service.calls, service.code, service.invalid, service.access = [], 200, False, grant()
+    service.missing = False
     return dict(HOME=str(cert.parent), Z4_MEMORY_URL=f"https://127.0.0.1:{service.server_port}/mcp",
                 Z4_MEMORY_CA_FILE=str(cert), Z4_MEMORY_TOKEN="temporary-fixture-value")
 
@@ -92,6 +103,17 @@ def verify(executable, service, cert):
     batches = [(len(a["steps"]),n) for name,n,a in service.calls if name == "memory_work_steps"]
     assert sum(n for n,size in batches) == 257 and all(1 <= n <= 256 for n,size in batches)
     print("work operations", len(packets), "batches (steps, wire bytes)", batches)
+    service.missing = True
+    for op, data in dict(packets).items():
+        try:
+            client(op, data)
+        except sender.Retry:
+            assert service.calls[-1][0] == "memory_work_"+op
+        else:
+            raise AssertionError("Missing receipt must retry")
+    assert set(dict(packets)) == {"turn", "steps", "review", "session"}
+    service.missing = False
+    print("PASS all four CLI work receipts required before advancing")
     service.code = 403
     try:
         client.protected(ctx, turn, trace)
