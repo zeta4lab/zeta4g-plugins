@@ -37,11 +37,14 @@ def messages(item, head):
                 if current == tip:
                     raise Discard
                 continue
-            chain.add(uid)
             if done:
+                chain.add(uid)
                 if current == tip:
                     return selected
                 continue
+            # A sibling can share the prompt. Only the final response and its
+            # descendants establish that the response survived the rewind.
+            chain = {uid}
             if selected and (current or compact or row.get("isCompactSummary")):
                 raise Summary
             if row["type"] in ("user", "assistant"):
@@ -73,7 +76,9 @@ def read(turn, head):
             elif kind == "text":
                 turn.assistant(block["text"], msg.get("model"))
             elif kind == "tool_use":
-                if block["name"] not in CHILD:
+                if block["name"] in CHILD:
+                    turn.children.add(block["id"])
+                else:
                     turn.call(block["id"], block["name"], block["input"], msg.get("model"))
             elif kind not in ("thinking", "redacted_thinking"):
                 raise Summary

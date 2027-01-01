@@ -12,7 +12,7 @@ def metadata(events, sid):
         raise Summary
     meta = row["payload"]
     origin = meta.get("source")
-    if (meta.get("id") != sid or meta.get("session_id", sid) != sid or origin == "subagent"
+    if (meta.get("id") != sid or meta.get("session_id", sid) != sid or meta.get("agent_id") or origin == "subagent"
             or isinstance(origin, dict) and "subagent" in origin):
         raise Discard
     return meta
@@ -53,7 +53,9 @@ def response(turn, data):
         else:
             raise Summary
     elif kind in ("function_call", "custom_tool_call") and turn.prompt:
-        if data["name"] not in CHILD:
+        if data["name"] in CHILD:
+            turn.children.add(data["call_id"])
+        else:
             field = "arguments" if kind == "function_call" else "input"
             turn.call(data["call_id"], data["name"], data[field], data.get("model"))
     elif kind in ("function_call_output", "custom_tool_call_output"):

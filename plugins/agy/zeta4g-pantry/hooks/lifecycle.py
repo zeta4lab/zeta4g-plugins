@@ -127,7 +127,7 @@ def clear_turn(ctx, d):
     d["memory"].pop("written", None)
 
 
-def invocation(ctx, d, ev):
+def invocation(ctx, d, ev, recent=None):
     """The first invocation of a prompt registers the turn. Later ones deliver hook results."""
     prompt, number, step = ev["lastUserInput"], ev["invocationNum"], ev["initialNumSteps"]
     if type(number) is not int or type(step) is not int or not isinstance(prompt, str):
@@ -135,7 +135,7 @@ def invocation(ctx, d, ev):
     key = digest(prompt)
     turn = digest(json.dumps([ctx.sid, step, key]))
     if not number and d.get("turn") == turn and d.get("idle") and work.attempt(
-            work.replay, d, ev.get("transcriptPath")):
+            work.replay, ctx, d, ev.get("transcriptPath")):
         return {}
     if not number and d.get("first_step") == step and not d.get("idle") and exclusions.declined(prompt):
         work.attempt(work.withdraw, ctx, d, d.get("turn"))
@@ -165,7 +165,7 @@ def invocation(ctx, d, ev):
     if d["local"]:
         details = "Local checkpoints only. Do not use MCP."
     request = work.marker(turn, prompt, ev.get("transcriptPath"), step)
-    extra = work.attempt(work.begin, ctx, d, request, prompt)
+    extra = work.attempt(work.begin, ctx, d, request, prompt, recent)
     summary = dict(previous, label=ctx.label, git=d["baseline"], unfinished=pending(ctx))
     if first and ready and not d["local"]:
         recall.include(ctx, summary)
@@ -503,7 +503,7 @@ def dispatch(expected, ev):
         elif chosen:
             choose_project(ctx, d, ev)
         elif expected == "PreInvocation":
-            output = invocation(ctx, d, ev)
+            output = invocation(ctx, d, ev, row["recent"] if row else None)
         elif expected == "PostToolUse":
             after(ctx, d, ev, call)
         else:

@@ -396,12 +396,14 @@ class Context(Binding):
         if not ID.fullmatch(self.sid):
             raise ValueError
         policy = device_policy()
+        self.account_entry = None
         self.repository_binding = None
         if resolved:
             root, entry, binding, expected = resolved
             if policy != expected or str(root) in policy["repositories"]:
                 raise PermissionError
             self.repository_binding = binding
+            self.account_entry = entry
             policy["repositories"][str(root)] = entry
         super().__init__(event["cwd"], policy)
         if resolved:

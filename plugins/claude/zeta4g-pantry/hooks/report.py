@@ -58,7 +58,8 @@ def receive(ctx, d, command, output):
         return ""
     with work.queue() as db:
         item = work.get(db, turn)
-        if not item or item["start_key"] != work.session(ctx) or item["root"] != str(ctx.root):
+        if (not item or item.get("close_only") or item["start_key"] != work.session(ctx)
+                or item["root"] != str(ctx.root)):
             return ""
         report = item.setdefault("model", {})
         if any(report[k] != fields[k] for k in report.keys() & fields.keys()):

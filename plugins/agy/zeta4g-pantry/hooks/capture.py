@@ -88,6 +88,7 @@ class Turn:
         self.prompt = None
         self.steps = []
         self.calls = set()
+        self.children = set()
         self.answer = None
 
     def add(self, role, kind, content, **fields):
@@ -118,11 +119,17 @@ class Turn:
         self.calls.add(call)
 
     def result(self, call, output):
-        if call in self.calls:
+        if call in self.children:
+            self.children.remove(call)
+        elif call in self.calls:
             self.add("tool", "tool_result", text(output), call=call)
             self.calls.remove(call)
+        else:
+            raise Summary
 
     def finish(self):
+        if self.item["end"]["kind"] in ("Interrupt", "USER_CANCELED", "ERROR"):
+            return self.summary("interrupted turn")
         expected = self.item["end"].get("answer_hash")
         if not self.prompt or not self.answer or self.calls or expected and not matches(self.answer, expected):
             raise Summary

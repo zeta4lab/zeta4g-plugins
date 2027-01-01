@@ -302,7 +302,7 @@ def activate(ctx, d, row, clear_turn, begin, hint):
     details = memory.start(ctx, d)
     d.update(turn=row["turn"], repository_binding=row["binding"], repository=row["repository"],
              status="open", outcome="pending", active=True, local=False)
-    report = work.attempt(work.begin, ctx, d, row.get("request"))
+    report = work.attempt(work.begin, ctx, d, row.get("request"), None, row["recent"])
     owner = ("Global Pantry delegates once." if delegation.status() == "linked"
              else "The installed Pantry hook owns this turn.")
     return (begin + hint + " " + owner + " Recheck local status now. "

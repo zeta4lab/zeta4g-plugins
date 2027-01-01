@@ -19,6 +19,8 @@ STORE = HOME / ".local/state/zeta4g-pantry"
 DATABASE = STORE / "work.sqlite3"
 REPORT = shlex.quote(str(Path(__file__).with_name("report.py")))
 LIMIT = 65536
+MAX_PENDING = 1024
+MAX_AGE = 7 * 86400
 HEX = re.compile("[0-9a-f]{64}")
 
 
@@ -41,9 +43,10 @@ def queue(create=False):
             db.execute("BEGIN IMMEDIATE")
             if create:
                 db.execute("CREATE TABLE IF NOT EXISTS policy (target TEXT PRIMARY KEY, profile TEXT, "
-                           "checkout TEXT, inherited_from TEXT)")
+                           "checkout TEXT, inherited_from TEXT, verified_session TEXT)")
                 db.execute("CREATE TABLE IF NOT EXISTS pending (turn TEXT PRIMARY KEY, target TEXT, "
-                           "start_key TEXT, created INTEGER, body TEXT)")
+                           "start_key TEXT, created INTEGER, body TEXT, attempts INTEGER DEFAULT 0, "
+                           "due INTEGER DEFAULT 0, position INTEGER DEFAULT 0, batch TEXT)")
                 db.execute("CREATE INDEX IF NOT EXISTS by_target ON pending(target)")
                 db.execute("CREATE TABLE IF NOT EXISTS heads (start_key TEXT PRIMARY KEY, target TEXT, "
                            "created INTEGER, marker TEXT)")
@@ -66,6 +69,19 @@ def session(ctx):
     return "zs-" + fingerprint([target(ctx), ctx.sid])[:32]
 
 
+def subject(ctx):
+    return getattr(ctx, "subject_hash", None) or (getattr(ctx, "connection", None) or {}).get("subject_hash")
+
+
+def connection(ctx):
+    return fingerprint(getattr(ctx, "url", None) or getattr(ctx, "connection", None))
+
+
+def expire(db, now):
+    db.execute("DELETE FROM pending WHERE created<=?", (now - MAX_AGE,))
+    db.execute("DELETE FROM heads WHERE created<=?", (now - MAX_AGE,))
+
+
 def allowed(ctx):
     return (ctx.enabled and ctx.repo and not getattr(ctx, "outside", None)
             and ctx.requires_mode and ctx.memory_scope == "personal" and ctx.mode == "write"
@@ -74,9 +90,13 @@ def allowed(ctx):
 
 def policy(ctx, obj):
     """Use only the matched, validated native projects response. Unset is on."""
+    if not isinstance(obj, dict) or not isinstance(obj.get("project_access"), list):
+        return False
     rule = obj.get("personal_autosave")
     rows = [r for r in obj.get("project_access", []) if isinstance(r, dict) and r.get("project") == ctx.project]
-    if (obj.get("mode") != "personal" or obj.get("projects", []).count(ctx.project) != 1
+    if (obj.get("mode") != "personal" or not isinstance(obj.get("projects"), list)
+            or obj["projects"].count(ctx.project) != 1
+            or ctx.repository_binding and (obj["projects"] != [ctx.project] or len(obj["project_access"]) != 1)
             or obj.get("repository_binding") != ctx.repository_binding or len(rows) != 1
             or rows[0].get("role") != "write" or rows[0].get("write_consent_required") is not False
             or not isinstance(rule, dict) or rule.get("agent") != AGENT or type(rule.get("version")) is not int
@@ -123,10 +143,14 @@ def withdraw(ctx, d, native):
     if native and DATABASE.exists():
         turn = request.get("turn") or "zt-" + fingerprint([session(ctx), native])[:32]
         with queue() as db:
+            item = get(db, turn)
             db.execute("DELETE FROM pending WHERE target=? AND turn=?", (target(ctx), turn))
             latest = head(db, session(ctx))
             if latest and latest["turn"] == turn:
-                db.execute("DELETE FROM heads WHERE start_key=?", (session(ctx),))
+                if item and item.get("previous"):
+                    remember(db, item["previous"], target(ctx))
+                else:
+                    db.execute("DELETE FROM heads WHERE start_key=?", (session(ctx),))
 
 
 def boundary(path):
@@ -201,9 +225,9 @@ def marker(native, text, path, step=None):
     return dict(native=native, prompt_hash=digest(text), path=path or "", step=step)
 
 
-def begin(ctx, d, request, text=None):
+def begin(ctx, d, request, text=None, recent=None):
     import memory
-    d.pop("work", None)
+    previous = d.pop("work", {})
     if not allowed(ctx):
         if getattr(ctx, "repo", None) and not getattr(ctx, "outside", None):
             revoke(ctx)
@@ -214,6 +238,10 @@ def begin(ctx, d, request, text=None):
     if not memory.connection_ready(ctx, d):
         revoke(ctx)
         return ""
+    # A skipped or declined prompt breaks adjacency even if it has no queue row.
+    history = recent if recent is not None else d.get("recent_prompts")
+    if previous.get("turn") and (history is None or history[-2:] == [previous["native"], request["native"]]):
+        request["prior"] = previous["turn"]
     d["work"] = request
     if not DATABASE.exists():
         return ""
@@ -259,8 +287,8 @@ def projects(ctx, d, obj, text=None):
     if ctx.inherited:
         parent = ctx.primary
     with queue(create=True) as db:
-        db.execute("INSERT OR REPLACE INTO policy VALUES (?,?,?,?)",
-                   (target(ctx), POLICY.name, digest(str(ctx.root)), digest(str(parent)) if parent else None))
+        db.execute("INSERT OR REPLACE INTO policy VALUES (?,?,?,?,?)",
+                   (target(ctx), POLICY.name, digest(str(ctx.root)), digest(str(parent)) if parent else None, ctx.sid))
     if not d["work"].get("turn"):
         return open_turn(ctx, d, text)
     if not d["work"]["path"]:
@@ -295,24 +323,27 @@ def remember(db, item, key):
                (item["start_key"], key, int(time.time()), encode(marker)))
 
 
-def open_turn(ctx, d, text=None):
-    request = d["work"]
-    start_key = session(ctx)
-    mark = boundary(request["path"])
+def turn_key(start_key, request, mark):
     identity = [start_key, request["native"]]
     if request["step"] is not None:
         # A rewind can reuse both the step index and the same wording.
         identity += [request["step"], request["prompt_hash"], mark]
-    turn = "zt-" + fingerprint(identity)[:32]
+    return "zt-" + fingerprint(identity)[:32]
+
+
+def open_turn(ctx, d, text=None):
+    request = d["work"]
+    start_key = session(ctx)
+    mark = boundary(request["path"])
+    turn = turn_key(start_key, request, mark)
     item = dict(request, agent=AGENT, project=ctx.project, device=ctx.device,
                 session=ctx.sid, start_key=start_key, turn=turn, root=str(ctx.root),
-                registration=ctx.scope, connection=fingerprint(getattr(ctx, "url", None)
-                                                               or getattr(ctx, "connection", None)),
+                registration=ctx.scope, connection=connection(ctx),
                 begin=mark, baseline=snapshot(ctx))
     if ctx.repository_binding:
         item.update(repository_binding=ctx.repository_binding, repository=d.get("repository"))
-    if getattr(ctx, "subject_hash", None):
-        item["subject_hash"] = ctx.subject_hash
+    if subject(ctx):
+        item["subject_hash"] = subject(ctx)
     if not request["path"]:
         item.update(capture="summary", capture_reason="no transcript path")
         if text and digest(text) == request["prompt_hash"] and len(text) <= LIMIT and "\0" not in text:
@@ -323,15 +354,22 @@ def open_turn(ctx, d, text=None):
         key = target(ctx)
         if not permitted(db, key):
             return ""
+        now = int(time.time())
+        expire(db, now)
         previous = head(db, start_key)
         if previous and previous["turn"] != turn:
-            if previous.get("end"):
+            db.execute("DELETE FROM pending WHERE turn=? AND json_extract(body,'$.close_only')=1",
+                       (previous["turn"],))
+        if db.execute("SELECT count(*) FROM pending").fetchone()[0] >= MAX_PENDING:
+            return ""
+        if previous and previous["turn"] != turn:
+            if previous.get("end") and previous["turn"] == request.get("prior"):
                 item["previous"] = previous
             parent = previous.get("parent_path") if previous["path"] == item["path"] else previous["path"]
             if parent:
                 item["parent_path"] = parent
-        added = db.execute("INSERT OR IGNORE INTO pending VALUES (?,?,?,?,?)",
-                           (turn, key, start_key, int(time.time()), encode(item)))
+        added = db.execute("INSERT OR IGNORE INTO pending (turn,target,start_key,created,body) VALUES (?,?,?,?,?)",
+                           (turn, key, start_key, now, encode(item)))
         if added.rowcount:
             remember(db, item, key)
     request["turn"] = turn
@@ -351,14 +389,15 @@ def update(db, item):
     db.execute("UPDATE pending SET body=? WHERE turn=?", (encode(item), item["turn"]))
 
 
-def replay(d, path):
+def replay(ctx, d, path):
     """agy may replay an idle invocation or reuse the step on a different branch."""
     request = d.get("work", {})
     if not request.get("turn") or (path or "") != request["path"]:
         return False
     with queue() as db:
-        item = get(db, request["turn"])
-    return bool(item and item.get("end") and boundary(path) == item["end"]["mark"])
+        item = get(db, request["turn"]) or head(db, session(ctx))
+    return bool(item and item["turn"] == request["turn"] and item.get("end")
+                and boundary(path) == item["end"]["mark"])
 
 
 def end(ctx, d, native, kind, answer=None, path=None):

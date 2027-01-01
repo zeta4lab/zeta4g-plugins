@@ -69,15 +69,18 @@ def observe(ctx, policy, gitdir):
     return row, info
 
 
-def active(ctx, policy, row, info):
+def entry(root, policy, profile, info, row):
     require(row["phase"] == "active")
-    entry = dict(label=workspaces.label(row, info), project=row["project"], device=row["device"],
-                 mode="write", memory_scope="personal", connection=row["connection"],
+    value = dict(label=workspaces.label(row, info), project=row["project"], device=profile["device"],
+                 mode="write", memory_scope="personal", connection=profile["connection"],
                  auto_title=True, title_mode="replace")
-    if ctx.repo != info["primary"]:
-        entry.update(worktree_of=str(info["primary"]))
-    return Context(dict(conversationId=ctx.sid, cwd=str(ctx.cwd)),
-                   resolved=(ctx.repo, entry, row["binding"], policy))
+    if root != info["primary"]:
+        value.update(worktree_of=str(info["primary"]))
+    return root, value, row["binding"], policy
+
+
+def active(ctx, policy, row, info):
+    return Context(dict(conversationId=ctx.sid, cwd=str(ctx.cwd)), resolved=entry(ctx.repo, policy, row, info, row))
 
 
 def title_context(ctx):
