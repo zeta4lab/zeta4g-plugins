@@ -128,7 +128,7 @@ def clear_turn(ctx, d):
     d["memory"].pop("written", None)
 
 
-def host_pid():
+def host_pid(allow_ps=True):
     """Only the invoking host counts, never a short-lived hook shell."""
     pid = os.getppid()
     for _ in range(4):
@@ -139,10 +139,12 @@ def host_pid():
             stats = Path(f"/proc/{pid}/stat").read_text()
             command, fields = stats.split("(", 1)[1].rsplit(")", 1)
             parent = fields.split()[1]
-        else:
+        elif allow_ps:
             parent, command = subprocess.check_output(
                 ["/bin/ps", "-p", str(pid), "-o", "ppid=,comm="], text=True,
                 stderr=subprocess.DEVNULL, timeout=0.05).strip().split(None, 1)
+        else:
+            return
         name = Path(command).name
         if name == "agy":
             return pid
@@ -151,9 +153,14 @@ def host_pid():
         pid = int(parent)
 
 
-def previous_sessions(ctx):
+def track_sessions(ctx):
     """Stop means idle. Only a later invocation and a vanished host prove an end."""
-    if not work.DATABASE.exists() or not work.allowed(ctx):
+    if not work.allowed(ctx):
+        return
+    # Keep the original host when procfs is available. Defer spawning ps until
+    # Stop has matched a queued turn that passed the account policy check.
+    ctx.host_pid = work.attempt(host_pid, False)
+    if not work.DATABASE.exists():
         return
     key = work.target(ctx)
     with work.queue() as db:
@@ -205,11 +212,10 @@ def invocation(ctx, d, ev, recent=None):
         titles.initial(ctx, d, ctx.project, ev)
     if d["local"]:
         details = "Local checkpoints only. Do not use MCP."
-    ctx.host_pid = work.attempt(host_pid)
-    if not exclusions.declined(prompt):
-        work.attempt(previous_sessions, ctx)
     d["no_save"] = exclusions.declined(prompt)
     request = work.marker(turn, prompt, ev.get("transcriptPath"), step)
+    if ready and request:
+        work.attempt(track_sessions, ctx)
     extra = work.attempt(work.begin, ctx, d, request, prompt, recent)
     summary = dict(previous, label=ctx.label, git=d["baseline"], unfinished=pending(ctx))
     if first and ready and not d["local"]:
@@ -460,7 +466,8 @@ def stop(ctx, d, ev):
         return {}
     reason = ev.get("terminationReason")
     kind = reason if reason in ("USER_CANCELED", "ERROR", "NO_TOOL_CALL", "STOP") else "stop"
-    work.attempt(work.end, ctx, d, d.get("turn"), kind, ev.get("lastAssistantMessage"), ev.get("transcriptPath"))
+    work.attempt(work.end, ctx, d, d.get("turn"), kind, ev.get("lastAssistantMessage"),
+                 ev.get("transcriptPath"), None, host_pid)
     if d.get("outcome") == "complete":
         d["memory"].pop("written", None)
     d.update(idle=True, active=False)

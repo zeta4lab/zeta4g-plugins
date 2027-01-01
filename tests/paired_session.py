@@ -100,12 +100,14 @@ class PairedSession(unittest.TestCase):
         expected = dict(memory_projects=2, memory_context=2)
         if registered:
             expected["pantry_repository"] = 2
+            self.assertNotIn("owned", right["title"])
+            self.assertTrue(right["title"]["advised"])
+            self.assertEqual(right["pending_title"], "Verify recovery")
             for lab in (x, c):
                 self.assertEqual((lab.home / "github-log").read_text().splitlines(), ["lookup"])
         if workspace:
             expected["pantry_workspaces"] = 2
             self.assertFalse(x.policy.exists() or c.policy.exists())
-            self.assertEqual(right["title"]["status"], "managed")
         if missing:
             expected["pantry_connect"] = 2
         self.assertEqual(Counter(log.read_text().splitlines()), expected)
@@ -117,6 +119,7 @@ class PairedSession(unittest.TestCase):
             self.assertNotIn("pending_save", data)
             item, = rows(lab)
             self.assertEqual(item["agent"], agent)
+            self.assertEqual(item["session"], lab.sid)
             self.assertEqual(item["model"], REPORT)
             self.assertEqual(item["project"], project)
             self.assertEqual(item.get("repository_binding"), BINDING if registered else None)
@@ -158,7 +161,8 @@ class PairedSession(unittest.TestCase):
         self.assertEqual(approvals, 0)
         self.assertTrue(xm.completed and personal.completed)
         items = rows(x)
-        self.assertEqual({item["agent"] for item in items}, {"codex", "claude"})
+        self.assertEqual({(item["agent"], item["session"]) for item in items},
+                         {("codex", x.sid), ("claude", c.sid)})
         self.assertEqual(len({item["start_key"] for item in items}), 2)
         self.assertEqual(len({item["turn"] for item in items}), 2)
         self.assertEqual([item["model"] for item in items], [REPORT, REPORT])

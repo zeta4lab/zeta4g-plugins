@@ -481,7 +481,7 @@ def replay(ctx, d, path):
                 and boundary(path) == item["end"]["mark"])
 
 
-def end(ctx, d, native, kind, answer=None, path=None, text=None):
+def end(ctx, d, native, kind, answer=None, path=None, text=None, find_host=None):
     if not native or not allowed(ctx):
         return
     request = d.get("work", {})
@@ -518,11 +518,14 @@ def end(ctx, d, native, kind, answer=None, path=None, text=None):
     if isinstance(answer, str) and answer:
         last["answer_hash"] = digest(answer)
     refs = changed(ctx, item["baseline"]) if native == request.get("native") else []
+    pid = attempt(find_host) if find_host and not item.get("host_pid") else None
     with queue() as db:
         item = get(db, turn)
         if item and not item.get("end"):
             item["end"] = last
             item.pop("baseline", None)
+            if pid:
+                item["host_pid"] = pid
             if kind == "SessionEnd":
                 item["session_end"] = True
             if refs:

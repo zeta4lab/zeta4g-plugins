@@ -215,8 +215,11 @@ def run_with_report(lab, argv, env, helper):
                 event = json.loads(line)
                 if event["type"] == "control_request":
                     request = event["request"]
-                    item, = rows(lab)
-                    expected = report_command(helper, item["turn"], REPORT)
+                    turns = [item["turn"] for item in rows(lab)
+                             if item["agent"] == "claude" and item["session"] == lab.sid]
+                    if len(turns) != 1:
+                        raise AssertionError("Expected one pending report for this Claude session")
+                    expected = report_command(helper, turns[0], REPORT)
                     if (answered or request["subtype"] != "can_use_tool" or request["tool_name"] != "Bash"
                             or request["input"] != dict(command=expected)):
                         raise AssertionError("Unexpected permission request")
@@ -262,11 +265,14 @@ def native(lab, server):
     events = state["events"]
     account = doctor.get("registration") == "check-at-runtime"
     if (events.get("UserPromptSubmit") != 1 or events.get("SessionEnd") != 1
-            or (not account and (events.get("SessionStart") != 1 or state["title"].get("status") != "managed"))
+            or (not account and events.get("SessionStart") != 1)
             or (account and not state.get("repository_binding"))
-            or named and state["title"].get("status") != "managed"
             or not server.counts or set(server.counts) != {1}):
         raise AssertionError(("Unexpected delivery", events, server.counts))
+    # Account discovery finishes after UserPromptSubmit, the only title proposal event.
+    expected_title = "manual" if account else "managed"
+    if state["title"].get("status") != expected_title:
+        raise AssertionError(("Unexpected title status", state["title"].get("status"), expected_title))
     if json.loads(run).get("permission_denials"):
         raise AssertionError("Unexpected Claude permission prompt")
     return state, doctor["transport"]

@@ -1,6 +1,7 @@
 """Check the same queue and report contract through all three packaged hooks."""
 from contextlib import closing
 import json
+import os
 import sqlite3
 import subprocess
 import time
@@ -113,6 +114,43 @@ class Work(unittest.TestCase):
         self.assertFalse(e.lab.invoke(transcriptPath=str(e.path)))
         self.assertEqual(rows(e.lab), [])
 
+    def test_agy_ps_fallback_waits_for_a_queued_idle_turn(self):
+        e = Events(self, "agy")
+        # Exercise the no-procfs branch on Linux too, without querying real processes.
+        entry = e.lab.plugin / "hooks/run.py"
+        self.assertTrue(entry.resolve().is_relative_to(e.lab.home))
+        entry.write_text('''import os
+import subprocess
+from pathlib import Path
+exists = Path.exists
+Path.exists = lambda path: str(path) != "/proc/self/stat" and exists(path)
+check_output = subprocess.check_output
+def ps(argv, **kwargs):
+    if argv[0] != "/bin/ps":
+        return check_output(argv, **kwargs)
+    with (Path.home() / "probes").open("a") as log:
+        print(os.getppid(), file=log)
+    assert argv == ["/bin/ps", "-p", str(os.getppid()), "-o", "ppid=,comm="]
+    return "1 /fixture/agy"
+subprocess.check_output = ps
+''' + entry.read_text())
+        probes = e.lab.home / "probes"
+        e.prompt("Review")
+        e.projects("disabled")
+        e.stop()
+        e.prompt("Do not save")
+        e.stop()
+        e.start()
+        e.stop(fullyIdle=False)
+        self.assertFalse(probes.exists())
+        e.stop()
+        e.stop()
+        item, = rows(e.lab)
+        self.assertEqual(probes.read_text().splitlines(), [str(item["host_pid"])])
+        with closing(sqlite3.connect(e.database)) as db:
+            marker = json.loads(db.execute("SELECT marker FROM heads").fetchone()[0])
+        self.assertEqual(marker["host_pid"], item["host_pid"])
+
     def test_changed_connection_drops_the_old_target_before_the_next_prompt(self):
         for agent in CLIENTS:
             with self.subTest(agent=agent):
@@ -169,17 +207,21 @@ class Work(unittest.TestCase):
                 cli = e.lab.home / "z4g"
                 cli.write_text("#!/bin/sh\nexit 1\n")
                 cli.chmod(0o700)
-                e.lab.env["PATH"] = str(e.lab.home) + ":/usr/bin:/bin"
+                # Shadow only z4g. The host's system Python may not run these hooks.
+                path = e.lab.env["PATH"]
+                e.lab.env["PATH"] = str(e.lab.home) + os.pathsep + path
                 for prompt in ("저장하지 마", "로컬에서만 해", "Do not save", "Local only", "기록 금지",
                                "No memory please.", "메모리 읽기 전용", "로컬 전용", "저장 거부", "No storage"):
                     self.assertNotIn("Local work report", e.prompt(prompt))
-                    self.assertNotIn("work", e.lab.state())
+                    state = e.lab.state()
+                    self.assertNotIn("work", state)
+                    self.assertTrue(state["active"] and state["no_save"], prompt)
                     self.assertEqual(e.stop(), {})
                 e.prompt("Parent", child=True)
                 self.assertEqual(len(rows(e.lab)), 1)
                 self.assertNotIn("Local work report", e.prompt("Child", child=True))
                 self.assertFalse(audit.exists())
-                e.lab.env["PATH"] = "/usr/bin:/bin"
+                e.lab.env["PATH"] = path
                 e.lab.manage("autosave", "--disable", "--apply")
                 self.assertEqual(rows(e.lab), [])
                 e.prompt("ok")
