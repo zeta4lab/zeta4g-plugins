@@ -107,7 +107,9 @@ transaction failure and an access denial. The sender counts both as
 `refused` and stops retrying that item. A turn may be missing or incomplete.
 
 One sender runs at a time across clients in a home. Hooks never wait for
-network I/O. Later events retry eligible work with increasing delays from
-two seconds to six hours, up to 24 attempts or seven days. A full queue
-of 1,024 turns drops new entries. Continue the task if storage fails.
+network I/O. After a temporary failure, retries wait for the next eligible
+activity in the same client once the delay has elapsed. Starting another
+eligible request is one example. Time passing alone does not start a sender.
+Delays increase from two seconds to six hours, up to 24 attempts or seven days.
+A full queue of 1,024 turns drops new entries. Continue the task if storage fails.
 See [security](../SECURITY.md) before changing any permissions.

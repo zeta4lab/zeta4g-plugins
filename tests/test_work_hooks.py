@@ -1,10 +1,12 @@
 """Launch the packaged hooks in disposable homes. The test CLI never opens a socket."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import fcntl
 import json
 import os
 import sqlite3
 import sys
+from threading import Barrier
 import uuid
 import subprocess
 import time
@@ -149,6 +151,157 @@ class Hooks(unittest.TestCase):
 
     def metrics(self, lab):
         return json.loads(lab.manage("doctor","--json"))["work_delivery"]
+
+    def test_two_profiles_create_the_queue_and_close_together(self):
+        clients = self.fixture("normal")
+        lab = clients[0].lab
+        barrier = Barrier(2, timeout=5)
+
+        def complete(client):
+            ev = client.envelope("projects", {})
+            client.pre(ev, automatic=False)
+            barrier.wait()
+            client.post(ev, dict(approval(client), repository_binding=BINDING))
+            barrier.wait()
+            stop(client.lab)
+            client.lab.event("SessionEnd")
+
+        for client in clients:
+            client.resolve()
+        self.assertFalse(database(lab).exists())
+        with ThreadPoolExecutor(2) as pool:
+            list(pool.map(complete, clients))
+        wait_for(lambda: execute(lab, "SELECT sum(json_extract(body,'$.closed')) FROM receipts") == [(2,)])
+        receipts = [json.loads(body) for body, in execute(lab, "SELECT body FROM receipts")]
+        self.assertEqual({(r["agent"], r["session"]) for r in receipts},
+                         {(c.identity["agent"], c.lab.sid) for c in clients})
+        self.assertEqual(len({r["start_key"] for r in receipts}), 2)
+        self.assertFalse(rows(lab))
+        self.assertEqual(self.calls().count("turn"), 2)
+        self.assertEqual(self.calls().count("session"), 2)
+        self.assertNotIn("overlap", self.calls())
+
+    def test_simultaneous_first_grants_retry_at_stop_after_database_lock(self):
+        clients = self.fixture("normal")
+        for client in clients:
+            client.resolve()
+        path = database(clients[0].lab)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.touch(mode=0o600, exist_ok=False)
+        with closing(sqlite3.connect(path)) as busy, ThreadPoolExecutor(2) as pool:
+            # Both paired replies arrive before a single table can be created.
+            busy.execute("BEGIN EXCLUSIVE")
+            requests = [pool.submit(c.call, "projects", {}, dict(approval(c), repository_binding=BINDING))
+                        for c in clients]
+            for request in requests:
+                self.assertNotIn("Local work report", request.result(timeout=3))
+            for client in clients:
+                client.call("context", dict(project="alpha", shared=False), dict(memories=[]))
+                client.denied("projects", {"repository_binding": "4"*64})
+            self.assertFalse(busy.execute("SELECT 1 FROM sqlite_master").fetchall())
+            busy.rollback()
+            requests = [pool.submit(stop, c.lab) for c in clients]
+            for request in requests:
+                request.result(timeout=2)
+        self.assertTrue(execute(clients[0].lab, "SELECT 1 FROM sqlite_master WHERE name='pending'"))
+        wait_for(lambda: not rows(clients[0].lab))
+        self.assertEqual(self.calls().count("turn"), 2)
+        self.assertNotIn("overlap", self.calls())
+        for client in clients:
+            self.assertEqual(self.metrics(client.lab)["totals"], {"sent": 1})
+
+    def test_locked_stop_and_session_end_recover_on_next_eligible_session(self):
+        clients = self.fixture("normal")
+        lab = clients[0].lab
+        for client in clients:
+            client.work()
+        original = {item["turn"]: item["start_key"] for item in rows(lab)}
+        self.assertEqual(len(set(original.values())), 2)
+        with closing(sqlite3.connect(database(lab))) as busy, ThreadPoolExecutor(2) as pool:
+            busy.execute("BEGIN IMMEDIATE")
+            requests = [pool.submit(stop, c.lab) for c in clients]
+            for request in requests:
+                request.result(timeout=2)
+            for c in clients:
+                c.lab.event("SessionEnd")
+            self.assertTrue(all("end" not in item for item in rows(lab)))
+            self.assertEqual(self.calls(), [])
+        for client in clients:
+            client.lab.sid = str(uuid.uuid4())
+            client.work()
+        wait_for(lambda: all(item["turn"] not in original for item in rows(lab)))
+        receipts = [json.loads(body) for body, in execute(lab, "SELECT body FROM receipts")]
+        self.assertEqual({r["turn"]: r["start_key"] for r in receipts}, original)
+        self.assertTrue(all(r["closed"] for r in receipts))
+        self.assertEqual(self.calls().count("turn"), 2)
+        self.assertEqual(self.calls().count("session"), 2)
+        self.assertNotIn("overlap", self.calls())
+        self.assertEqual(len(rows(lab)), 2)
+        self.assertTrue(all("end" not in item for item in rows(lab)))
+
+    def test_lock_from_first_grant_through_close_requires_new_grant(self):
+        x, _ = self.fixture("normal")
+        lab = x.lab
+        x.resolve()
+        path = database(lab)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.touch(mode=0o600, exist_ok=False)
+        with closing(sqlite3.connect(path)) as busy:
+            busy.execute("BEGIN EXCLUSIVE")
+            x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
+            stop(lab)
+            lab.event("SessionEnd")
+        original = lab.sid
+        lab.sid = str(uuid.uuid4())
+        x.resolve()
+        self.assertFalse(self.calls())
+        self.assertFalse(execute(lab, "SELECT 1 FROM sqlite_master WHERE name='policy'"))
+        x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
+        wait_for(lambda: execute(lab, "SELECT count(*) FROM receipts") == [(1,)])
+        (sid, closed), = execute(lab, "SELECT json_extract(body,'$.session'),json_extract(body,'$.closed') FROM receipts")
+        self.assertEqual((sid, closed), (original, 1))
+        self.assertEqual(self.calls(), ["status", "projects", "mask", "turn", "session"])
+        current, = rows(lab)
+        self.assertEqual(current["session"], lab.sid)
+        self.assertNotIn("end", current)
+
+    def test_retry_waits_for_eligible_activity_after_due(self):
+        x, _ = self.fixture("offline")
+        lab = x.lab
+        now = int(time.time())
+        clock = lab.home / "clock"
+        clock.write_text(str(now))
+        # The packaged hook and its detached process share this synthetic clock.
+        module = lab.plugin / "hooks/work.py"
+        self.assertTrue(module.resolve().is_relative_to(lab.home))
+        module.write_text(module.read_text() + """
+time.time = lambda: int((HOME / "clock").read_text())
+def started(event, args):
+    if event == "subprocess.Popen" and any(str(a).endswith("/sender.py") for a in args[1]):
+        with (HOME / "starts").open("a") as output:
+            print(time.time(), file=output)
+sys.addaudithook(started)
+""")
+        x.work()
+        stop(lab)
+        wait_for(lambda: execute(lab, "SELECT attempts,due,reason FROM pending") == [(1, now+2, "offline")])
+        with (database(lab).parent / "sender.lock").open("a") as worker:
+            fcntl.flock(worker, fcntl.LOCK_EX)
+        self.set_mode("normal")
+        clock.write_text(str(now+1))
+        stop(lab)
+        self.assertEqual(self.calls(), ["status", "projects"])
+        clock.write_text(str(now+3))
+        self.assertEqual(self.metrics(lab)["waiting"], {"offline": 1})
+        self.assertEqual((lab.home / "starts").read_text().splitlines(), [str(now)])
+        self.assertEqual(self.calls(), ["status", "projects"])
+        x.work()
+        wait_for(lambda: self.metrics(lab)["totals"] == {"sent": 1})
+        clock.write_text(str(now+63))
+        x.call("projects", {}, dict(approval(x), repository_binding=BINDING))
+        self.assertEqual(self.calls(), ["status", "projects", "status", "projects", "mask", "turn"])
+        self.assertEqual(len(rows(lab)), 1)
+        self.assertNotIn("end", rows(lab)[0])
 
     def test_missing_cli_does_not_wait_and_only_one_advisory(self):
         for agent in CLIENTS:

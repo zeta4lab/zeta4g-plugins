@@ -154,6 +154,14 @@ checkout path, project name and a digest of the server connection locally until
   The sender reconstructs steps from the host's file. It keeps a digest
   and position for retries. Pending rows and delivery receipts are each
   limited to 1,024 across the three clients in one home.
+- While SQLite is busy, private plaintext `*.pending` files beside the
+  queue can hold turn and session identifiers, paths, file boundaries,
+  change references, hashes and a delivery cursor. They contain no prompt,
+  answer, transcript text or authorization grant. The next eligible activity
+  can recover them. A first turn without a committed policy needs a new
+  matching policy check. The same seven-day expiry applies. Empty
+  `*.cancel` files use hashed identifiers to carry a withdrawal through
+  a lock. They are removed when the deletion commits.
 - Successful delivery drops queued content. A handoff can wait until
   session end. Short receipts and session markers support late events.
   Entries expire after seven days, with cleanup on subsequent activity.

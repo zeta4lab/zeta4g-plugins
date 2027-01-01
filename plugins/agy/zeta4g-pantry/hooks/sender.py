@@ -150,7 +150,7 @@ def resolve(item, target):
         check(root == repo and str(root) not in policy["repositories"], "registration")
         # A native SessionEnd revokes the model's grant. Replay the original local
         # checks, including Git identity and exclusions, then require a fresh CLI grant.
-        with work.queue() as db:
+        with work.queue(read=True) as db:
             proof = db.execute("SELECT registration FROM policy WHERE target=?", (target,)).fetchone()
         check(proof and proof[0], "registration")
         evidence = json.loads(proof[0])
@@ -210,7 +210,7 @@ def verify_actor(item, ctx, peer):
 
 
 def claim(now):
-    with work.queue() as db:
+    with work.queue(recover=True) as db:
         work.expire(db, now)
         row = db.execute(
             "SELECT p.body,p.target,p.attempts,p.position,p.batch " + work.READY +
@@ -268,8 +268,9 @@ def prepare(item, head, registered, ctx, attempts, peer):
     return build(record, review=review, close=head["turn"] == item["turn"])
 
 
-def transfer(peer, registered, job, clock):
+def transfer(peer, registered, job, clock, cursor):
     item, target, attempts, position, previous = job
+    cursor.update(target=target, turn=item["turn"], batch=previous, position=position, confirmed=False)
     ctx, peer = authorize(item, target, peer)
     verify_actor(item, ctx, peer)
     with work.queue() as db:
@@ -294,6 +295,7 @@ def transfer(peer, registered, job, clock):
                 raise Retry("updated")
             db.execute("UPDATE pending SET batch=?,position=?,due=? WHERE turn=?",
                        (signature, index, int(clock()) + 60, item["turn"]))
+        cursor.clear()
         reply = peer(op, data)
         if not isinstance(reply, dict) or not reply:
             raise Retry
@@ -308,6 +310,7 @@ def transfer(peer, registered, job, clock):
             raise Retry("incomplete")
         if op == "review" and reply.get("linked") is False:
             raise Retry
+        cursor.update(target=target, turn=item["turn"], batch=signature, position=index, confirmed=True)
 
 
 def finish(db, item, target):
@@ -335,13 +338,15 @@ def finish(db, item, target):
 
 def send_one(peer=None, registered=None, *, clock=time.time):
     """Attempt one ended turn. The host never needs a worker to be available."""
+    cursor = {}
+    reason = None
     try:
         job = claim(int(clock()))
         if not job:
             return "idle"
         item, target, attempts, _, _ = job
         try:
-            transfer(peer, registered, job, clock)
+            transfer(peer, registered, job, clock, cursor)
             status, reason = "sent", "closed" if item.get("close_only") else "sent"
         except (Reject, capture.Discard, PermissionError, KeyError, ValueError, TypeError) as exc:
             status = "rejected"
@@ -355,7 +360,7 @@ def send_one(peer=None, registered=None, *, clock=time.time):
             if status == "retry" and reason == "updated":
                 # An event raced the policy check. Reclaim its latest state in this
                 # worker, with a fresh grant and no network failure penalty.
-                db.execute("UPDATE pending SET due=0 WHERE target=? AND turn=?", (target, item["turn"]))
+                work.release_claim(db, cursor)
             elif status == "retry":
                 delay = min(21600, 2 ** (attempts + 1))
                 db.execute("UPDATE pending SET attempts=attempts+1,due=?,reason=? WHERE target=? AND turn=?",
@@ -369,6 +374,14 @@ def send_one(peer=None, registered=None, *, clock=time.time):
                 if status != "sent" or not finish(db, item, target):
                     db.execute("DELETE FROM pending WHERE target=? AND turn=?", (target, item["turn"]))
         return status
+    except work.Busy:
+        # Release the claim on the next eligible activity. Only a verified
+        # reply advances the frozen batch. An uncertain write keeps its lease.
+        if reason in ("policy", "binding"):
+            work.attempt(work.cancel, target)
+        elif cursor:
+            work.attempt(work.defer, cursor)
+        return "unavailable"
     except Exception:
         # Keep a failed worker isolated from the native hook and its tool decision.
         return "unavailable"
@@ -376,18 +389,18 @@ def send_one(peer=None, registered=None, *, clock=time.time):
 
 def main():
     os.umask(0o077)
-    # Each package has its own parser. At most one of its processes may wait
-    # on the device lock, so simultaneous stops on different hosts are not lost.
-    with (work.STORE / (POLICY.name + ".lock")).open("a") as waiting:
-        try:
-            fcntl.flock(waiting, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return
-        with (work.STORE / "sender.lock").open("a") as worker:
+    # Allow one waiter per profile. Release its slot before checking for
+    # work so a wake between the final idle check and unlock has a successor.
+    with (work.STORE / "sender.lock").open("a") as worker:
+        with (work.STORE / (POLICY.name + ".lock")).open("a") as waiting:
+            try:
+                fcntl.flock(waiting, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
             fcntl.flock(worker, fcntl.LOCK_EX)
-            for _ in range(work.MAX_PENDING):
-                if send_one() in ("idle", "unavailable"):
-                    break
+        for _ in range(work.MAX_PENDING):
+            if send_one() in ("idle", "unavailable"):
+                break
 
 
 if __name__ == "__main__":

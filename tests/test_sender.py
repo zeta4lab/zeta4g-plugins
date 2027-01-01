@@ -1,9 +1,12 @@
 """Run only on disposable records. No network client or host login is needed."""
-from contextlib import ExitStack
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, ExitStack
 import json
 from pathlib import Path
+import sqlite3
 from types import SimpleNamespace
 import tempfile
+from threading import Event
 import unittest
 from unittest.mock import patch
 
@@ -292,6 +295,51 @@ class Delivery(unittest.TestCase):
         self.assertEqual(self.peer.calls[3], self.peer.calls[5])
         self.assertEqual([k for k,_ in self.peer.calls[4:]], ["projects","steps","turn"])
 
+    def test_locked_cursor_before_and_after_confirmed_packets(self):
+        for stage in ("projects", "first", "last"):
+            with self.subTest(stage=stage), closing(sqlite3.connect(work.DATABASE)) as busy:
+                if stage != "projects":
+                    self.start(stage)
+                self.peer.calls.clear()
+
+                def hold(op, args):
+                    if op == "turn":
+                        op = "last" if args.get("capture") == "full" else "first"
+                    if op == stage:
+                        busy.execute("BEGIN IMMEDIATE")
+
+                self.peer.action = hold
+                self.assertEqual(self.send(), "unavailable")
+                busy.rollback()
+                self.peer.action = None
+                self.assertEqual(self.send(), "sent")
+                self.now += 60
+                self.assertEqual(self.send(), "idle")
+                packets = [p for p in self.peer.calls if p[0] != "projects"]
+                self.assertEqual([op for op, _ in packets], ["turn", "steps", "turn"])
+                self.assertEqual(len(set(packets)), len(packets))
+
+    def test_stop_or_new_head_between_packets_keeps_confirmed_position(self):
+        for event in ("late-stop", "new-head"):
+            with self.subTest(event=event):
+                if event == "new-head":
+                    self.start("second")
+                self.peer.calls.clear()
+
+                def overlap(op, args):
+                    if op == "turn":
+                        self.peer.action = None
+                        if event == "late-stop":
+                            work.end(self.ctx, self.d, "T", "stop", "late answer")
+                        else:
+                            self.start("next", end=False)
+
+                self.peer.action = overlap
+                self.assertEqual(self.send(), "retry")
+                self.assertEqual(self.send(), "sent")
+                self.assertEqual(self.send(), "idle")
+                self.assertEqual([op for op, _ in self.peer.calls], ["projects", "turn", "projects", "steps", "turn"])
+
     def test_changed_plan_after_uncertain_write_is_never_resent(self):
         def lost(op, args):
             if op == "turn":
@@ -357,6 +405,41 @@ class Delivery(unittest.TestCase):
             self.assertEqual(self.send(), "unavailable")
         self.assertEqual(self.send(), "rejected")
         self.assertEqual(self.send(), "idle")
+
+    def test_wake_after_idle_check_before_worker_unlock(self):
+        # The old worker has already seen an empty queue. The new wake must
+        # survive even if it gets to the profile lock before the old exit.
+        idle, arrived, release = Event(), Event(), Event()
+        drain, flock = sender.send_one, sender.fcntl.flock
+
+        def send():
+            result = drain(self.peer, lambda ctx: [], clock=lambda: self.now)
+            if result == "idle" and not idle.is_set():
+                idle.set()
+                self.assertTrue(release.wait(5))
+            return result
+
+        def observe(fd, mode):
+            try:
+                return flock(fd, mode)
+            finally:
+                if idle.is_set() and not isinstance(fd, int) and mode & sender.fcntl.LOCK_NB:
+                    arrived.set()
+
+        with (patch.object(sender, "send_one", send), patch.object(sender.fcntl, "flock", observe),
+              patch.object(sender.os, "umask"), ThreadPoolExecutor(2) as pool):
+            first = pool.submit(sender.main)
+            try:
+                self.assertTrue(idle.wait(5))
+                self.start("next")
+                second = pool.submit(sender.main)
+                self.assertTrue(arrived.wait(5))
+            finally:
+                release.set()
+            first.result(timeout=5)
+            second.result(timeout=5)
+        self.assertIsNone(self.current())
+        self.assertEqual(work.diagnostics()["totals"], {"sent": 2})
 
     def test_report_during_steps_does_not_need_a_session_end(self):
         def report(op, args):

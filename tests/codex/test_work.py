@@ -370,6 +370,82 @@ subprocess.check_output = ps
                 self.assertNotIn("Local work report", e.prompt("retry me", new=False))
                 self.assertEqual(len(rows(e.lab)), 2)
 
+    def test_busy_stop_preserves_first_boundary_and_skips_excluded_activity(self):
+        for agent in CLIENTS:
+            with self.subTest(agent=agent):
+                e = Events(self, agent)
+                first = e.start()
+                e.path.write_text("PRIVATE first\n")
+                size = e.path.stat().st_size
+                with closing(sqlite3.connect(e.database)) as db:
+                    db.execute("BEGIN EXCLUSIVE")
+                    self.assertEqual(e.stop(), {})
+                    with e.path.open("a") as out:
+                        print("PRIVATE tail", file=out)
+                    self.assertEqual(e.stop(), {})
+                marker, = e.folder.glob("*.pending")
+                self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+                self.assertNotIn("PRIVATE", marker.read_text())
+                e.prompt("Do not save")
+                e.stop()
+                self.assertNotIn("end", rows(e.lab)[0])
+                e.prompt("Next eligible request")
+                old, current = rows(e.lab)
+                self.assertEqual(old["turn"], first["turn"])
+                self.assertEqual(old["end"]["mark"]["size"], size)
+                self.assertNotIn("end", current)
+                self.assertFalse(marker.exists())
+
+    def test_late_stop_cannot_revive_a_withdrawal_during_lock(self):
+        for action in ("withdraw", "reject"):
+            with self.subTest(action=action):
+                e = Events(self, "codex")
+                first = e.start()
+                with closing(sqlite3.connect(e.database)) as db:
+                    db.execute("BEGIN EXCLUSIVE")
+                    self.assertEqual(e.stop(), {})
+                    if action == "withdraw":
+                        e.prompt("Do not save", new=False)
+                    else:
+                        e.projects("disabled")
+                cancellation, = e.folder.glob("*.cancel")
+                e.lab.manage("doctor", "--json")
+                self.assertTrue(cancellation.exists())
+                e.stop()
+                e.prompt("Allowed again")
+                e.projects()
+                item, = rows(e.lab)
+                self.assertNotEqual(item["turn"], first["turn"])
+                self.assertNotIn("end", item)
+                self.assertFalse(list(e.folder.glob("*.cancel")))
+
+    def test_deferred_first_turn_cannot_survive_revocation(self):
+        for action in ("reject", "disable", "withdraw"):
+            with self.subTest(action=action):
+                e = Events(self, "codex")
+                e.prompt("PRIVATE deferred")
+                e.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+                e.database.touch(mode=0o600, exist_ok=False)
+                with closing(sqlite3.connect(e.database)) as db:
+                    db.execute("BEGIN EXCLUSIVE")
+                    e.projects()
+                    self.assertEqual(e.stop(), {})
+                    marker, = e.folder.glob("*.pending")
+                    self.assertNotIn("PRIVATE", marker.read_text())
+                    if action == "withdraw":
+                        e.prompt("Do not save", new=False)
+                    if action == "reject":
+                        e.prompt("Check policy")
+                        e.projects("disabled")
+                if action == "disable":
+                    e.lab.manage("autosave", "--disable", "--apply")
+                    e.lab.manage("autosave", "--inherit", "--apply")
+                self.assertFalse(marker.exists())
+                e.prompt("Allowed again")
+                e.projects()
+                item, = rows(e.lab)
+                self.assertNotIn("end", item)
+
     def test_interrupt_compaction_late_and_duplicate_stops(self):
         for agent in ("codex", "claude"):
             with self.subTest(agent=agent):
