@@ -45,6 +45,8 @@ def queue(create=False):
                 db.execute("CREATE TABLE IF NOT EXISTS pending (turn TEXT PRIMARY KEY, target TEXT, "
                            "start_key TEXT, created INTEGER, body TEXT)")
                 db.execute("CREATE INDEX IF NOT EXISTS by_target ON pending(target)")
+                db.execute("CREATE TABLE IF NOT EXISTS heads (start_key TEXT PRIMARY KEY, target TEXT, "
+                           "created INTEGER, marker TEXT)")
             yield db
     finally:
         db.close()
@@ -93,6 +95,7 @@ def permitted(db, key):
 def forget(db, key):
     db.execute("DELETE FROM policy WHERE target=?", (key,))
     db.execute("DELETE FROM pending WHERE target=?", (key,))
+    db.execute("DELETE FROM heads WHERE target=?", (key,))
 
 
 def revoke(ctx):
@@ -121,6 +124,9 @@ def withdraw(ctx, d, native):
         turn = request.get("turn") or "zt-" + fingerprint([session(ctx), native])[:32]
         with queue() as db:
             db.execute("DELETE FROM pending WHERE target=? AND turn=?", (target(ctx), turn))
+            latest = head(db, session(ctx))
+            if latest and latest["turn"] == turn:
+                db.execute("DELETE FROM heads WHERE start_key=?", (session(ctx),))
 
 
 def boundary(path):
@@ -220,9 +226,12 @@ def begin(ctx, d, request, text=None):
 def retry(ctx, d, native, text):
     """A busy first delivery can retry on an identical active request, without a second turn."""
     request = d.get("work")
-    if (d.get("active") and request and not request.get("turn") and request["native"] == native
+    if (d.get("active") and request and request["native"] == native
             and isinstance(text, str) and request["prompt_hash"] == digest(text)):
-        return begin(ctx, d, request, text)
+        if not request.get("turn"):
+            return begin(ctx, d, request, text)
+        if not request["path"] and allowed(ctx):
+            fallback(ctx, request, text)
     return ""
 
 
@@ -254,7 +263,36 @@ def projects(ctx, d, obj, text=None):
                    (target(ctx), POLICY.name, digest(str(ctx.root)), digest(str(parent)) if parent else None))
     if not d["work"].get("turn"):
         return open_turn(ctx, d, text)
+    if not d["work"]["path"]:
+        fallback(ctx, d["work"], text)
     return ""
+
+
+def fallback(ctx, request, text):
+    """A repeated native prompt may arrive after the first paired policy check."""
+    if (exclusions.declined(text) or len(text) > LIMIT or "\0" in text
+            or digest(text) != request["prompt_hash"]):
+        return
+    with queue() as db:
+        item = get(db, request["turn"])
+        if (item and permitted(db, target(ctx)) and item["start_key"] == session(ctx)
+                and not item["path"] and not item.get("prompt") and not item.get("end")):
+            item.update(prompt=text, capture_reason="no transcript path")
+            update(db, item)
+
+
+def head(db, start_key):
+    row = db.execute("SELECT marker FROM heads WHERE start_key=?", (start_key,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def remember(db, item, key):
+    # Only one branch marker per session. Do not copy content or chain prior markers.
+    fields = ("turn", "session", "start_key", "native", "path", "parent_path", "step",
+              "prompt_hash", "begin", "end")
+    marker = {k: item[k] for k in fields if k in item}
+    db.execute("INSERT OR REPLACE INTO heads VALUES (?,?,?,?)",
+               (item["start_key"], key, int(time.time()), encode(marker)))
 
 
 def open_turn(ctx, d, text=None):
@@ -285,8 +323,17 @@ def open_turn(ctx, d, text=None):
         key = target(ctx)
         if not permitted(db, key):
             return ""
-        db.execute("INSERT OR IGNORE INTO pending VALUES (?,?,?,?,?)",
-                   (turn, key, start_key, int(time.time()), encode(item)))
+        previous = head(db, start_key)
+        if previous and previous["turn"] != turn:
+            if previous.get("end"):
+                item["previous"] = previous
+            parent = previous.get("parent_path") if previous["path"] == item["path"] else previous["path"]
+            if parent:
+                item["parent_path"] = parent
+        added = db.execute("INSERT OR IGNORE INTO pending VALUES (?,?,?,?,?)",
+                           (turn, key, start_key, int(time.time()), encode(item)))
+        if added.rowcount:
+            remember(db, item, key)
     request["turn"] = turn
     return (f" Local work report for {turn}. Run python3 -I -B {REPORT} {turn} <<'JSON' "
             "with one JSON object and a final JSON line. "
@@ -357,6 +404,9 @@ def end(ctx, d, native, kind, answer=None, path=None):
             if refs:
                 item["refs"] = refs
             update(db, item)
+            latest = head(db, item["start_key"])
+            if latest and latest["turn"] == turn:
+                remember(db, item, target(ctx))
 
 
 def record(ctx, d, args, result):

@@ -388,7 +388,7 @@ def post(ctx, d, ev):
         op = tool[len(Z4[0]):]
         issue = memory.observe(ctx, d, op, ev.get("tool_input"), ev.get("tool_response"))
         if op == "memory_projects" and ctx.requires_mode:
-            action = work.attempt(work.observed, ctx, d, ev.get("tool_response"))
+            action = work.attempt(work.observed, ctx, d, ev.get("tool_response"), ev.get("prompt"))
             if action and not issue:
                 return extra("PostToolUse", action)
         if not issue and d["memory"].get("health") == "unverified":
