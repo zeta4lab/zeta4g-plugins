@@ -1,0 +1,202 @@
+"""Run from the paired server's contract-v2 fixture, never against a configured account."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+from tests import repositories, trace
+from tests.agy.test_workspaces import Workspaces
+from tests.contract_v2 import Queue, sender, work
+from tests.test_sender import record
+from tests.test_work_hooks import stop, wait_for
+from tests.work import Events, rows
+
+
+def login(cfg, home):
+    result = subprocess.run([cfg["binary"], "memory", "login", "--url", cfg["url"], "--issuer", cfg["issuer"],
+                             "--client-id", "zeta4g-cli", "--write", "--browser", cfg["browser"]],
+                            cwd=home, env=dict(HOME=str(home), Z4_MEMORY_CA_FILE=cfg["ca"]),
+                            capture_output=True, timeout=15)
+    assert not result.returncode and json.loads(result.stdout)["connected"]
+
+
+def replay(cfg, expected):
+    """Use the old SQLite cursor and the real sender. Lose only a successful final acknowledgment."""
+    login(cfg, Path.home())
+    fixture = Queue()
+    try:
+        fixture.setUp(endpoint=cfg["url"])
+        lab, job = fixture.lab, fixture.job
+        ctx, peer = sender.authorize(fixture.item, job["target"], None)
+        first, steps, _ = peer.protected(ctx, fixture.item, lab.mock.return_value)
+        assert sha256(steps[1]).hexdigest() == fixture.step_hash
+        # Packet zero was acknowledged. The pending Step packet is already on
+        # the server, but the client did not receive its acknowledgment.
+        prior = peer(*first)
+        stored = peer(*steps)
+        assert stored["complete"] and stored["episode"] == prior["episode"]
+        original = sender.Cli.__call__
+
+        def lose_final(cli, op, data):
+            packet = json.loads(data)
+            if op == "steps":
+                chunk = packet["steps"]
+                widths.append(len(chunk))
+                if count == 257 and chunk[0]["order"] == 0:
+                    assert chunk[1]["content"] == json.loads(chunk[2]["content"])["example"] == "[JOINT_SAMPLE]"
+            reply = original(cli, op, data)
+            if op == "steps" and packet.get("final"):
+                assert reply["complete"]
+                replies.append((sha256(data).hexdigest(), reply["episode"]))
+                if len(replies) == 1:
+                    raise sender.Retry("offline")
+            elif op == "turn":
+                turns.append(reply)
+            return reply
+
+        def send():
+            return sender.send_one(clock=lambda: lab.now)
+
+        for count in (3, 257):
+            replies, turns, widths = [], [], []
+            if count == 257:
+                lab.start("next")
+                data = record(count)
+                data["steps"][1].update(model="fixture/two", content=cfg["sample"])
+                data["steps"][2].update(model="fixture/other", content=json.dumps(dict(example=cfg["sample"])))
+                lab.mock.return_value = data
+            with patch.object(sender.Cli, "__call__", lose_final):
+                assert send() == "retry"
+                with work.queue(read=True) as db:
+                    batch, position, attempts, reason = db.execute(
+                        "SELECT batch,position,attempts,reason FROM pending").fetchone()
+                assert batch and reason == "offline"
+                if count == 3:
+                    assert (batch, position, attempts) == (job["batch"], job["position"], job["attempts"] + 1)
+                    assert replies == [(fixture.step_hash, prior["episode"])]
+                else:
+                    assert (position, attempts) == (2, 1)
+                assert send() == "idle"
+                lab.now += 4
+                assert send() == "sent" and send() == "idle"
+            assert widths == ([3, 3] if count == 3 else [256, 1, 1])
+            assert len(replies) == 2 and replies[0] == replies[1]
+            assert len(turns) == (1 if count == 3 else 2)
+            assert all(r["episode"] == replies[0][1] and r["session_id"] == prior["session_id"] for r in turns)
+            expected[lab.turn] = dict(agent="codex", session=prior["session_id"], episode=replies[0][1], count=count)
+        for _ in range(2):
+            with work.queue() as db:
+                work.finish_session(db, lab.turn, job["target"])
+        assert send() == "sent" and send() == "idle"
+    finally:
+        fixture.doCleanups()
+
+
+def model(cfg, agent, name, args):
+    params = dict(name=name, arguments=args)
+    data = json.dumps(dict(jsonrpc="2.0", id=1, method="tools/call", params=params)).encode()
+    request = Request(cfg["url"], data, {"Content-Type": "application/json",
+                                        "Accept": "application/json, text/event-stream",
+                                        "Authorization": "Bearer fixture-" + agent})
+    with urlopen(request, context=ssl.create_default_context(cafile=cfg["ca"]), timeout=8) as response:
+        result = json.load(response)["result"]
+    assert not result.get("isError")
+    obj = json.loads(result["content"][0]["text"])
+    if name.startswith("memory_"):
+        assert obj == result["structuredContent"]
+    return obj
+
+
+def host(cfg, case, agent, client, expected):
+    lab = client.lab
+    lab.env["PATH"] = os.environ["PATH"]
+
+    def call(name, **args):
+        if name.startswith("memory_"):
+            args["repository_binding"] = binding
+        if agent == "agy":
+            event = lab.memory(name, args)
+            assert lab.event("PreToolUse", **event) == {"decision": "allow"}
+            reply = model(cfg, agent, name, args)
+            lab.event("PostToolUse", **event, result=json.dumps(reply), error="")
+            repositories.identify(lab, lab.invoke(1))
+        else:
+            lookup = name == "pantry_repository"
+            event = client.lookup() if lookup else client.envelope(name.removeprefix("memory_"), args)
+            client.pre(event, automatic=lookup)
+            assert event["tool_input"] == args
+            reply = model(cfg, agent, name, args)
+            client.post(event, reply)
+        return reply
+
+    if agent == "agy":
+        lab.oauth(cfg["url"])
+        login(cfg, lab.home)
+        assert "pantry_workspaces" in lab.invoke()
+        assert client.query["workspace"] in call("pantry_workspaces")["rules"]
+        resolved = call("pantry_repository", **client.query)
+    else:
+        lab.event("SessionStart", source="startup")
+        assert "repository=" + repositories.KEY in str(client.submit())
+        resolved = call("pantry_repository", repository=repositories.KEY)
+    binding = resolved["binding"]
+    assert binding and resolved["project"] == "alpha" and resolved["agent"] == agent
+    lab.checkpoint("begin", title="Repair search", goal="Find records", plan="Run tests")
+    grant = call("memory_brief")
+    assert grant["projects"] == ["alpha"] and grant["personal_autosave"]["state"] == "unset"
+    call("memory_brief", project="alpha", shared=False)
+    [item] = rows(lab)
+    saved = call("memory_save", project="alpha", agent=agent, device=item["device"], type="decision",
+                 basis="verified", title="Fixture " + agent, content="Verified knowledge for " + agent,
+                 request_id="save-" + agent, scope="personal", start_key=item["start_key"], refs=["pr:71"])
+    mid = saved["id"]
+    [result] = call("memory_get", project="alpha", ids=[mid], refs=["pr:71"])["items"]
+    assert result["matched_refs"] == ["pr:alpha:71"] and lab.state()["memory"]["verified"] == mid
+    paths = call("memory_trace", **trace(71))["paths"]
+    assert any(artifact == {"artifact": "pr:alpha:71"} and memory["id"] == mid
+               for artifact, memory in (path["nodes"] for path in paths))
+    event = SimpleNamespace(case=case, lab=lab, agent=agent)
+    Events.report(event, item["turn"], {"derived": [mid]})
+    assert rows(lab)[0]["model"]["derived"] == [mid]
+    if agent == "agy":
+        lab.stop()
+    else:
+        stop(lab)
+    wait_for(lambda: not rows(lab))
+    expected[item["turn"]] = dict(agent=agent, session=saved["session_id"], derived=mid)
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Assertions required")
+    cfg = json.load(sys.stdin)
+    for value in (cfg["url"], cfg["issuer"]):
+        url = urlsplit(value)
+        assert url.scheme == "https" and url.hostname == "127.0.0.1" and url.port
+    expected = {}
+    replay(cfg, expected)
+    case = unittest.TestCase()
+    try:
+        codex, claude = repositories.prepare(case, url=cfg["url"])
+        login(cfg, codex.lab.home)
+        host(cfg, case, "codex", codex, expected)
+        host(cfg, case, "claude", claude, expected)
+        agy = Workspaces()
+        case.addCleanup(agy.doCleanups)
+        agy.setUp()
+        host(cfg, case, "agy", agy, expected)
+    finally:
+        case.doCleanups()
+    print(json.dumps(expected))
+
+
+if __name__ == "__main__":
+    main()

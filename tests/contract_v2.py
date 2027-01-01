@@ -18,7 +18,7 @@ sender, work = delivery.sender, delivery.work
 class Queue(unittest.TestCase):
     """Start at the saved 3bdeb26 cursor. Resolve only the disposable test registration."""
 
-    def setUp(self):
+    def setUp(self, *, endpoint=None):
         self.lab = delivery.Delivery()
         self.addCleanup(self.lab.doCleanups)
         self.lab.setUp()
@@ -29,6 +29,11 @@ class Queue(unittest.TestCase):
         ctx = self.lab.ctx
         self.assertEqual(self.item.pop("root"), "$CHECKOUT")
         self.item["root"] = str(ctx.root)
+        self.assertEqual(self.item["connection"], work.connection(ctx))
+        if endpoint is not None:
+            # Instantiate the fixture with the ephemeral server before inserting the row.
+            ctx.url = endpoint
+            self.item["connection"] = work.connection(ctx)
         self.assertEqual(data["policy"].pop("checkout"), "$CHECKOUT_SHA256")
         data["policy"]["checkout"] = delivery.digest(str(ctx.root))
         # Replace the entire synthetic setup. Do not regenerate keys, packets or cursor.
