@@ -291,6 +291,9 @@ def observed(root, gitdir, policy, sid, *, cwd=None):
     info = inspect(root, gitdir, effective, cwd=cwd)
     require(type(row["version"]) is int and row["version"] == 1 and row["agent"] == AGENT
             and row["session"] == sid and row["local"] == info["local"])
+    if row["phase"] == "identify":
+        require(all(k not in row for k in ("binding", "repository", "anchor")))
+        return row, info, effective
     if row["phase"] in workspaces.PENDING:
         require(row["automatic"] is True and all(k not in row for k in ("repository", "binding", "workspace")))
         return row, info, effective

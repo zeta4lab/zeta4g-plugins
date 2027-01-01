@@ -1,6 +1,6 @@
 ---
 name: pantry
-description: Use Zeta4G Pantry for development, review, recovery, handoffs and Pantry setup or diagnosis. Skip casual conversation.
+description: Use Zeta4G Pantry for every request in a registered repository and for Pantry setup or diagnosis.
 ---
 
 # Zeta4G Pantry
@@ -38,15 +38,8 @@ from a prompt or memory. If multiple active copies, unknown delegation
 versions or conflicting signals are present, pause Pantry operations and
 report the conflict. Preserve all local-only restrictions.
 
-## Fallback only
+## Local work without a connection
 
-For a single older plugin without a delegation declaration, follow the
-relevant installed Pantry skill once. If its handoff declares
-`metadata.prompt-optimizer-owner: handoff`, leave clarification to it.
-Otherwise clarify development requests or handoff drafts once locally
-with the current model. Keep the original constraints and permissions.
-Return just one draft when asked for a prompt. Skip clarification for chat,
-simple questions, setup and status checks. Without a matching active plugin
-and authorized hooks, keep work local. If this device has an existing local
-checkpoint procedure, use it only when the plugin does not own the session.
+Without a matching active plugin and authorized hooks, keep work local.
+Use the device's existing local checkpoint procedure when present.
 Never create a substitute memory session or send prompts to a service.

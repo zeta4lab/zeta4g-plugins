@@ -16,10 +16,9 @@ import delegation
 import denial
 import discovery
 import memory
-import prompts
-import references
+import exclusions
+import work
 import revision
-import title_policy
 import titles
 
 TAG = "zeta4g-pantry"
@@ -38,8 +37,8 @@ ACTIONS = (
 )
 COMMAND = str(Path(__file__).resolve().with_name("checkpoint.py"))
 OFFLINE = "Zeta4G unavailable or unverified. Keep the handoff local. Report the limitation."
-BEGIN = ("For development, follow the zeta4g-pantry:handoff skill and send begin or pivot. "
-         f"{START_HINT} Write title in the user's prompt language. Skip casual chat. Checkpoint helper " + shlex.quote(COMMAND))
+BEGIN = ("For every request, follow the zeta4g-pantry:handoff skill and send begin or pivot. "
+         f"{START_HINT} Write title in the user's prompt language. Checkpoint helper " + shlex.quote(COMMAND))
 Z4 = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 
 
@@ -110,12 +109,10 @@ def parse_command(ctx, ev):
 
 
 def clear_turn(ctx, d):
-    autosave.abandon(ctx, d)
     d.pop("save_calls", None)
     memory.require_readback(d)
     d["active"] = False
     d["checks"] = {}
-    d["continued"] = False
     d.pop("review_stamp", None)
     d.pop("selected_close", None)
     d["memory"].pop("written", None)
@@ -161,9 +158,6 @@ def prepare(ctx, d, source):
     else:
         details = memory.start(ctx, d)
     if source != "compact":
-        # A pre-delegation checkpoint can still belong to a live development turn.
-        if d["active"] and d.get("turn"):
-            d["guided_turn"] = d["turn"]
         clear_turn(ctx, d)
         d.pop("turn", None)
         d["baseline"] = git_info(ctx)
@@ -184,7 +178,6 @@ def prepare(ctx, d, source):
         # A clear operation is an intentional fresh start.
         summary["last"] = {}
         d["note"] = {}
-        d.pop("guided_turn", None)
         d.pop("snapshot", None)
     else:
         summary["same_root_unfinished"] = pending(ctx)
@@ -202,17 +195,30 @@ def prepare(ctx, d, source):
         summary,
     )
     issue = None
-    if not ctx.auto and ctx.memory_scope != "local" and not memory.connection_ready(ctx, d):
+    if ctx.memory_scope != "local" and not memory.connection_ready(ctx, d):
         issue = OFFLINE
     elif d["memory"].get("health") in ("offline", "unverified"):
         issue = memory.mode_warning(ctx, d["memory"]) or OFFLINE
-    elif d["memory"].get("drain_failed"):
-        issue = "A previous session closure is pending. Retry at next start."
     return extra("SessionStart", message, issue)
 
 
 def prompt(ctx, d, event):
-    new_turn = event.get("turn_id") != d.get("turn")
+    turn = event.get("turn_id")
+    recent = d.setdefault("recent_prompts", [])
+    if turn and turn in recent:
+        raw = event.get("prompt")
+        if isinstance(raw, str) and raw.strip() and exclusions.declined(raw):
+            work.attempt(work.withdraw, ctx, d, turn)
+            if turn == d.get("turn") and exclusions.local(raw):
+                d["local"] = True
+        if turn == recent[-1] and not d.get("turn") and d.get("outcome") in ("pending", "interrupted"):
+            d.update(turn=turn, active=True)
+        hint = scope_hint(ctx).strip() if turn == d.get("turn") and not d.get("local") else ""
+        hint += work.attempt(work.retry, ctx, d, turn, raw)
+        return extra("UserPromptSubmit", hint) if hint else {}
+    if turn:
+        d["recent_prompts"] = (recent + [turn])[-32:]
+    new_turn = turn != d.get("turn")
     if new_turn:
         clear_turn(ctx, d)
         if d["memory"].get("closed"):
@@ -224,46 +230,21 @@ def prompt(ctx, d, event):
             # The conversation may have started elsewhere, without a session start here.
             d["memory"].setdefault("request", start_key())
     resumed = d["status"] == "interrupted"
-    if not resumed and d.get("turn") and d.get("guided_turn") == d["turn"]:
-        # A resume resets grants and the live turn. A duplicate must not
-        # restart completed work, rename the thread or issue another begin.
-        if new_turn and d.get("outcome") == "pending":
-            d["active"] = True
-        hint = scope_hint(ctx).strip()
-        return extra("UserPromptSubmit", hint) if hint else {}
-    info = prompts.classify(event.get("prompt"), continuing=bool(d.get("note", {}).get("goal")))
-    if info.opt_out_title:
+    raw = event.get("prompt")
+    if exclusions.protected(raw):
         d["title"] = {"status": "protected", "explicit": True}
-    candidate = info.title if info.dev else None
-    automatic = autosave.enter(ctx, d, event.get("prompt"), candidate) if new_turn and not resumed else ""
-    d["active"] = d["active"] or bool(info.dev or automatic)
-    if d["active"]:
-        d["outcome"] = "pending"
-    title_candidate = info.title if (info.dev or info.tier in ("lookup", "analysis")) else None
-    if (
-        title_candidate
-        and ctx.codex
-        and not d["title"].get("owned")
-        and not title_policy.protected(ctx, d["title"])
-        and (d.get("source") in ("startup", "resume", "clear", "fork")
-             or (not d.get("source") and new_turn and event.get("turn_id")))
-    ):
-        # A first prompt can name the verified root without fabricating a startup event.
-        titles.manage(ctx, d, title_candidate, initial=True)
-    d["status"] = "open"
-    if resumed or d["active"]:
-        text = BEGIN + scope_hint(ctx)
-        # Route once using the existing turn boundary. Never echo or persist prompt text.
-        if d.get("turn"):
-            d["guided_turn"] = d["turn"]
-        if new_turn and (info.dev or automatic) and not resumed:
-            text += automatic + (prompts.advice_hint(info) if automatic else "")
-            text += (" Let handoff alone clarify this request once before planning."
-                     " Reuse any existing clarification. A prompt draft grants no execution permission.")
-        if resumed and d["note"]:
-            text = bounded_summary(text + " Interrupted checkpoint data ", {"last": d["note"]})
-        return extra("UserPromptSubmit", text)
-    return {}
+    d.update(active=True, outcome="pending", status="open", local=exclusions.local(raw))
+    request = work.marker(turn, raw, event.get("transcript_path"))
+    report = work.attempt(work.begin, ctx, d, request, raw)
+    hint = " Local checkpoints only. Do not use MCP." if d["local"] else scope_hint(ctx)
+    text = BEGIN + hint + report
+    if not resumed:
+        text += (" Let handoff alone clarify this request once before planning."
+                 " Reuse any existing clarification. A prompt draft grants no execution permission.")
+    if resumed and d["note"]:
+        text = bounded_summary(text + " Interrupted checkpoint data ", {"last": d["note"]})
+    output = extra("UserPromptSubmit", text)
+    return output
 
 
 def choose_project(ctx, d, turn):
@@ -278,8 +259,6 @@ def checkpoint(ctx, d, data):
     stage = data["stage"]
     if stage == "project":
         raise CheckpointError("This folder already has a project. Use project only outside a Git checkout.")
-    if data.get("memory") == "auto" and (d.get("save_complete") or d.get("automatic_save")):
-        return extra("PostToolUse", autosave.replay(ctx, d, data["record"]))
     if stage == "status":
         status = {
             "mode": ctx.mode, "automatic": ctx.auto, "outcome": d.get("outcome"),
@@ -290,8 +269,6 @@ def checkpoint(ctx, d, data):
             "registration": ("account" if ctx.repository_binding else
                              "worktree" if ctx.inherited else "checkout"),
             "personal_autosave": autosave.status(ctx),
-            "account_autosave": autosave.live_status(ctx, d),
-            "autosave_pending": bool(d.get("automatic_save")),
             "unfinished": pending(ctx),
         }
         status.update(closures.status(ctx, d))
@@ -305,16 +282,10 @@ def checkpoint(ctx, d, data):
     if stage == "close":
         return extra("PostToolUse", closures.select(ctx, d, data["session_id"]))
     if stage == "cancel-save":
-        # A denied autosave can hold a reservation without a pending save.
-        if not d.get("pending_save", {}).get("id") and (d.get("pending_save") or d.get("automatic_save")):
-            autosave.abandon(ctx, d, confirmed_unsent=True)
+        if not d.get("pending_save", {}).get("id") and d.get("pending_save"):
             d.pop("pending_save", None)
             return extra("PostToolUse", "Cleared local attempt. No server record changed.")
         return extra("PostToolUse", "No unconfirmed attempt to cancel. Verify any returned ID.")
-    if stage == "chat":
-        clear_turn(ctx, d)
-        d["outcome"] = "idle"
-        return extra("PostToolUse", "Casual chat. Skip development checks.")
     if stage == "protect":
         d["title"] = {"status": "protected", "explicit": True}
         return extra("PostToolUse", "Custom title protected.")
@@ -395,14 +366,6 @@ def checkpoint(ctx, d, data):
         d["outcome"] = "blocked"
     if stage == "finish":
         d["review_stamp"] = worktree_stamp(ctx)
-        if data["memory"] == "auto":
-            try:
-                msg += " · " + autosave.prepare(ctx, d, data["record"])
-            except memory.ERRORS:
-                d["outcome"] = checks["stage"] = "blocked"
-                return extra("PostToolUse", msg + " · " + autosave.HOLD, autosave.HOLD)
-            if checks["memory"] == "auto":
-                return extra("PostToolUse", msg)
     if stage in ("finish", "blocked"):
         missing = gaps(ctx, d)
         if stage == "finish" and not missing:
@@ -418,7 +381,7 @@ def post(ctx, d, ev):
         return {}
     if tool.startswith(Z4):
         op = tool[len(Z4[0]):]
-        if (ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save")
+        if (ctx.repository_binding or op == "memory_projects" and ctx.requires_mode
                 or revision.approved(ctx, op, ev.get("tool_input"))
                 or (ev.get("tool_use_id") and call_key(ev) in d.get("save_calls", {}))):
             try:
@@ -428,22 +391,23 @@ def post(ctx, d, ev):
             if call.get("signature") != call_signature(ev):
                 return warning("Ignore the unpaired MCP result.")
         issue = memory.observe(ctx, d, op, ev.get("tool_input"), ev.get("tool_response"))
+        if op == "memory_projects" and ctx.requires_mode:
+            action = work.attempt(work.observed, ctx, d, ev.get("tool_response"))
+            if action and not issue:
+                return extra("PostToolUse", action)
         if not issue and d["memory"].get("health") == "unverified":
             issue = OFFLINE
         if issue:
             return extra("PostToolUse", issue, issue) if ctx.requires_mode else warning(issue)
-        action = autosave.observe(ctx, d, op, ev.get("tool_input"), ev.get("tool_response"))
-        if action:
-            if d["checks"].get("stage") == "finish" and not gaps(ctx, d):
-                d["outcome"] = "complete"
-            notice = references.OMITTED if op == "memory_get" and d["checks"].get("refs_omitted") else None
-            return extra("PostToolUse", action, notice)
     elif tool == "apply_patch":
         d["active"] = True
         d["outcome"] = "pending"
         d["checks"].update(stage="changed", met=False, reviewed=False, verification="pending")
         memory.require_readback(d)
     elif tool == "Bash":
+        action = work.attempt(work.record, ctx, d, ev.get("tool_input"), ev.get("tool_response"))
+        if action:
+            return extra("PostToolUse", action)
         data = parse_command(ctx, ev)
         if data:
             return checkpoint(ctx, d, data)
@@ -469,7 +433,7 @@ def gaps(ctx, d):
         missing.append("issues, next step and handoff")
     if d["title"].get("status") not in ("managed", "protected", "manual"):
         missing.append("title check")
-    if ctx.memory_scope == "local":
+    if ctx.memory_scope == "local" or d.get("local"):
         if c.get("memory") != "local":
             missing.append("local checkpoint")
         return missing
@@ -495,48 +459,28 @@ def check_review(ctx, d):
 
 
 def stop(ctx, d, ev):
-    if not d["active"] or (d.get("turn") and d["turn"] != ev.get("turn_id")):
-        return {}
-    check_review(ctx, d)
-    missing = gaps(ctx, d)
-    if d["memory"].get("health") in ("offline", "unverified"):
-        d["outcome"] = "blocked"
-        return warning(memory.mode_warning(ctx, d["memory"]) or OFFLINE)
-    if d["checks"].get("stage") == "blocked":
-        d["outcome"] = "blocked"
-        return warning("Report the blocker and next step.")
-    if missing:
-        d["outcome"] = "pending"
-        if not d.get("continued") and ev.get("stop_hook_active") is False:
-            d["continued"] = True
-            if d.get("automatic_save") and autosave.reviewed(ctx, d):
-                return {"decision": "block", "reason": TAG + " · " + autosave.instruction(ctx, d)}
-            return {
-                "decision": "block",
-                "reason": (
-                    f"{TAG} · "
-                    + ", ".join(missing)
-                    + ". Complete authorized checks and report finish. "
-                    "Use chat for casual requests or blocked for missing approval or service failures. "
-                    "Preserve existing permissions."
-                ),
-            }
-        return warning("No more retries. Outstanding checks " + ", ".join(missing))
-    d["outcome"] = "complete"
-    d["active"] = False
-    d["memory"].pop("written", None)
+    turn = ev.get("turn_id")
+    work.attempt(work.end, ctx, d, turn, "stop", ev.get("last_assistant_message"), ev.get("transcript_path"))
+    if turn and d.get("turn") == turn:
+        if d.get("review_stamp"):
+            check_review(ctx, d)
+        d["active"] = False
+        if d.get("outcome") == "complete":
+            d["memory"].pop("written", None)
+        if issue := memory.mode_warning(ctx, d["memory"]):
+            return warning(issue)
     return {}
 
 
 def call_signature(ev):
-    return autosave.fingerprint([ev["turn_id"], ev["tool_name"], ev["tool_input"]])
+    return checkout.fingerprint([ev["turn_id"], ev["tool_name"], ev["tool_input"]])
 
 
 def call_key(ev):
     tool_id = ev.get("tool_use_id")
     if not isinstance(tool_id, str) or not tool_id:
         raise ValueError
-    return autosave.fingerprint(tool_id)
+    return checkout.fingerprint(tool_id)
 
 
 def permission(ctx, d, ev):
@@ -557,19 +501,16 @@ def permission(ctx, d, ev):
         return {}
     op, args = tool[len(Z4[0]):], ev["tool_input"]
     try:
-        valid = memory.allowed(ctx, d, op, args) and (
-            autosave.matches(ctx, d, op, args) if source == "autosave" else revision.approved(ctx, op, args))
-    except memory.ERRORS:
-        valid = False
-    if not valid:
-        if source == "revision":
+        if source != "revision" or not memory.allowed(ctx, d, op, args) or not revision.approved(ctx, op, args):
             return {}
-        return {"hookSpecificOutput": {"hookEventName": "PermissionRequest",
-                                       "decision": {"behavior": "deny", "message": autosave.HOLD}}}
+    except memory.ERRORS:
+        return {}
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
 
 
 def refusal(ctx, d, op, ev):
+    if d.get("local"):
+        return "local"
     try:
         return memory.refusal(ctx, d, op, ev.get("tool_input"))
     except (TypeError, AttributeError):
@@ -596,7 +537,7 @@ def handle(ctx, d, ev):
                         or denial.message(reason))
         if not current:
             return deny(denial.message("turn"))
-        tracked = ctx.repository_binding or d.get("save_probe") or d.get("save_grant") or d.get("automatic_save") or (
+        tracked = ctx.repository_binding or op == "memory_projects" and ctx.requires_mode or (
             revision.approved(ctx, op, ev.get("tool_input")))
         if tracked:
             calls = d.setdefault("save_calls", {})
@@ -610,27 +551,18 @@ def handle(ctx, d, ev):
             memory.reset_access(d["memory"])
         recorded = tracked or (ctx.requires_mode and op == "memory_projects") or op in memory.STORES
         raw = ctx.path.read_bytes() if recorded else None
-        dispatched = d.get("automatic_save", {}).get("sent")
         try:
-            try:
-                auto_ok = autosave.pre(ctx, d, op, ev["tool_input"])
-            except TimeoutError:
-                raise
-            except memory.ERRORS:
-                raise denial.Refused("autosave") from None
-            rev_ok = revision.approved(ctx, op, ev.get("tool_input"))
-            if tracked and (auto_ok or rev_ok):
-                calls[key]["eligible"] = "autosave" if auto_ok else "revision"
+            if tracked and revision.approved(ctx, op, ev.get("tool_input")):
+                calls[key]["eligible"] = "revision"
             if op in memory.STORES:
                 memory.before_save(d, op, ev["tool_input"])
             if recorded:
                 ctx.save(d)
-                autosave.committed()
+                denial.committed()
         except BaseException:
             # This includes the deadline in run.py. The call is denied, so keep no trace of it.
             if recorded:
-                intent = d.get("automatic_save", {})
-                autosave.withdraw(ctx.path, raw, ctx, intent if intent.get("sent") and not dispatched else None)
+                denial.withdraw(ctx.path, raw)
             raise
         return {}
     ctx.count(d, name)
@@ -657,14 +589,17 @@ def handle(ctx, d, ev):
         return {}
     if name == "Stop":
         return stop(ctx, d, ev)
+    if name in ("Interrupt", "SessionEnd"):
+        turn = ev.get("turn_id") or d.get("turn")
+        work.attempt(work.end, ctx, d, turn, name, None, ev.get("transcript_path"))
+        if turn and turn != d.get("turn"):
+            return {}
     if name == "Interrupt":
-        autosave.abandon(ctx, d)
         memory.require_readback(d)
         d.update(status="interrupted", outcome="interrupted", active=False)
         ctx.cleanup()
         return {}
     if name == "SessionEnd":
-        autosave.abandon(ctx, d)
         if d["active"]:
             check_review(ctx, d)
             if d.get("outcome") != "complete":
@@ -695,7 +630,7 @@ def main(expected):
         if (
             expected == "PostToolUse"
             and ev.get("tool_name") == "Bash"
-            and b"checkpoint.py" not in raw
+            and b"checkpoint.py" not in raw and b"report.py" not in raw
         ):
             return
         if ev.get("agent_id") or ev.get("agent_type"):
@@ -749,13 +684,10 @@ def main(expected):
             elif expected == "SessionStart":
                 print(json.dumps(warning(problem)))
             return
-        with lock(ctx.directory):
+        with lock(ctx.directory, 0 if expected in ("UserPromptSubmit", "Stop", "Interrupt", "SessionEnd") else 0.35):
             d = ctx.load()
             if activation:
                 message = discovery.activate(ctx, d, row, clear_turn, BEGIN, scope_hint(ctx))
-                if (ctx.codex and row.get("title") and not d["title"].get("owned")
-                        and not title_policy.protected(ctx, d["title"])):
-                    titles.manage(ctx, d, row["title"], initial=True)
                 output = extra(expected, message)
             elif chosen:
                 output = extra(expected, choose_project(ctx, d, ev["turn_id"]))
@@ -768,6 +700,8 @@ def main(expected):
                 ctx.save(d)
                 recall.publish(ctx, d)
     except Exception as exc:
+        if isinstance(exc, TimeoutError) and expected in ("UserPromptSubmit", "Stop", "Interrupt", "SessionEnd"):
+            return
         if expected == "PreToolUse":
             output = deny(denial.explain(exc))
         elif expected == "PostToolUse" and isinstance(exc, CheckpointError):
@@ -777,7 +711,7 @@ def main(expected):
             output = {}
         elif expected == "SessionEnd":
             sys.stderr.write(TAG + " · Could not record session end. Check on resume.\n")
-            sys.exit(1)
+            return
         else:
             output = warning(
                 "Invalid hook input, policy or state. No automatic retries."

@@ -72,22 +72,21 @@ enabled, its hooks deny `my-zeta4g` memory calls from unverified and
 local-only paths. After approval repeat the same command with `--apply`.
 Review the four hook events in `/hooks` and run doctor in a new conversation.
 
-Explain that a personal autosave may include PRs, commits, branches and
-absolute paths to task files, including credential file names. Labels may
-reveal a device username. File contents and secrets stay out of references.
+## Local work records
 
-Personal autosave is enabled by default for registered personal write
-checkouts (sharing the local deduplication ledger in `~/.config/zeta4g-pantry/autosave/`).
-Shared, read-only and local checkouts never autosave. To opt out or re-enable
-for a checkout, preview and apply:
+Registered personal write checkouts follow the verified account and project
+settings. An unset account preference allows collection. Local-only requests,
+explicit refusals, disabled accounts and excluded projects take precedence.
+Shared, local and read-only checkouts never queue work.
 
-```sh
-python3 -I -B "HELPER" autosave --disable
-python3 -I -B "HELPER" autosave --enable
-```
+The queue keeps the destination, session and turn markers, available model
+reports and verified references on this device. If a session has no recording
+path, the queue can retain the original request in its private file. The hooks
+do not send this queue. A local report is never proof of a remote save.
 
-Account-wide repository registration and automatic sessions are not available
-in this client. Request individual approval for shared saves.
+Preview local changes with manage.py autosave --disable or --enable. Apply
+only the requested preference with --apply. A local preference cannot
+override an account exclusion.
 
 ## Automatic approval of record updates
 

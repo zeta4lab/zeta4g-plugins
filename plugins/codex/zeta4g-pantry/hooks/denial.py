@@ -106,3 +106,19 @@ def explain(exc):
         return message(exc.reason)
     # Only the private state lock raises this. Git and provider timeouts have another type.
     return message("busy" if isinstance(exc, TimeoutError) else None)
+
+
+def committed():
+    """The record of an approved call is complete. A later deadline must not contradict it."""
+    import signal
+    signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+def withdraw(path, raw):
+    """Roll back a call denied by the PreToolUse deadline before host dispatch."""
+    from state import atomic_bytes
+    try:
+        if path.read_bytes() != raw:
+            atomic_bytes(path, raw)
+    except BaseException:
+        raise Refused("uncleared") from None

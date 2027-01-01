@@ -5,7 +5,6 @@ import re
 
 import connection
 from state import AGENT, digest, start_key
-import account
 import artifacts
 import closures
 from closures import PUBLIC_SUMMARY
@@ -27,7 +26,7 @@ READ_ARGS = {
     "memory_projects": set(),
     "memory_context": FILTERS,
     "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "refs", "history", "autosave_request_id"},
+    "memory_get": {"project", "id", "refs", "history"},
     "memory_stats": {"project"},
     "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
@@ -83,7 +82,6 @@ def receipt(args):
     # The server compares the complete input for idempotency. Only fields
     # returned by memory_get are suitable for verifying a stored record.
     return {
-        **account.attempt(args),
         "session_id": args.get("session_id"),
         "key": digest(args["request_id"]),
         "input": digest(json.dumps(args, ensure_ascii=False, sort_keys=True)),
@@ -110,8 +108,7 @@ def before_save(d, tool, args):
             attempt["id"] = previous["id"]
         d["pending_save"] = attempt
     mem.pop("verified", None)
-    if d["checks"].get("memory") != "auto":
-        d["checks"].pop("memory", None)
+    d["checks"].pop("memory", None)
     d.update(active=True, outcome="pending")
 
 
@@ -121,8 +118,7 @@ def require_readback(d):
     if mem.get("written") and mem.get("last_save"):
         d.setdefault("pending_save", dict(mem["last_save"]))
     mem.pop("verified", None)
-    if d["checks"].get("memory") != "auto":
-        d["checks"].pop("memory", None)
+    d["checks"].pop("memory", None)
 
 
 def read_refusal(tool, args, shared=False):
@@ -158,7 +154,7 @@ def read_refusal(tool, args, shared=False):
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
     for key in ("access", "project_write", "origins", "candidates", "revisable", "topic_check",
-                "personal_references", "server_mode", "account_autosave"):
+                "personal_references", "server_mode"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -282,10 +278,6 @@ def refusal(ctx, d, tool, args):
         return "arguments" if args else None
     if tool == "memory_get" and "refs" in args and not artifacts.reference_read_allowed(ctx, d, args):
         return "arguments"
-    if "autosave_request_id" in args and (
-            tool != "memory_get" or ctx.memory_scope != "personal" or not ctx.requires_mode
-            or not args["autosave_request_id"] or args["autosave_request_id"] != account.recovery_request(d)):
-        return "autosave"
     mem = d["memory"]
     if mem.get("server_mode") != ctx.memory_scope:
         return "mode" if mem.get("server_mode") else "projects"
@@ -341,15 +333,15 @@ def refusal(ctx, d, tool, args):
         if reason := artifacts.save_refusal(ctx, d, args):
             return reason
         if (set(args) - {"agent", "device", "request_id", "type", "project", "scope", "topic", "refs",
-                         "session_id", "title", "content", "importance", "autosave_revision", "start_request_id"}
+                         "session_id", "title", "content", "importance"}
                 or not args.get("content") or not args.get("title")):
             return "arguments"
         if mem.get("closed"):
             return "closed"
         if args.get("scope") != ctx.memory_scope:
             return "scope"
-        if not account.valid_input(d, args):
-            return "autosave" if "autosave_revision" in args or "start_request_id" in args else "session"
+        if not mem.get("id") or args.get("session_id") != mem["id"]:
+            return "session"
         if args.get("type") not in TYPES:
             return "arguments"
         current = receipt(args)
@@ -451,8 +443,6 @@ def observe(ctx, d, tool, args, response):
             if (not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]
                     or obj["id"] == args.get("id")):
                 raise ValueError
-            if "autosave_revision" in args:
-                account.accept(pending, args, obj)
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
             if tool == "memory_save":
@@ -469,9 +459,6 @@ def observe(ctx, d, tool, args, response):
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
-                if pending.get("account_attempt") and not pending.get("account"):
-                    if not args.get("autosave_request_id") or not account.recover(ctx, pending, obj):
-                        return "This candidate does not verify the outstanding save."
                 if matches(ctx, pending, obj, args["id"], selected="refs" in args):
                     verified(d, args["id"])
                 elif (pending.get("references") and mem.get("personal_references") is True
@@ -552,8 +539,6 @@ def describe(ctx, d):
             details += (" Link result unknown. Recheck the original ID with memory_get. Do not resend."
                         if pending.get("link") else
                         " Save result unknown. Check existing records before retrying identical input.")
-        if request := account.recovery_request(d):
-            details += f" Use memory_get on a verified project candidate with autosave_request_id={request}. Do not save."
         if pending.get("session_id"):
             details += f" Original session {pending['session_id']}."
     if d.get("close_queue"):
@@ -567,8 +552,6 @@ def matches(ctx, pending, obj, mid, *, selected=False):
              and m.get("status") == "active" and connection.same_subject(ctx, m))
     if not artifacts.matches(pending, obj, selected=selected):
         return False
-    if "account" in pending:
-        return valid and account.matches(pending, obj, mid)
     if "link" in pending:
         return valid and m.get("id") == mid == pending.get("id", mid)
     if "revises" in pending:

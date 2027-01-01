@@ -232,7 +232,7 @@ def doctor(args):
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
                   "auto_title": bool(ctx.codex),
                   "title_mode": ctx.title_mode if ctx.codex else "off",
-                  "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
+                  "personal_autosave": autosave.status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "cross_client_recall": recall.status(ctx),
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
@@ -315,7 +315,7 @@ def main():
     entry.add_argument("--restore", action="store_true", help="Return to the pre-delegation skill.")
     enrollment.arguments(entry, commands)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
-                                    help="Preview or apply one-time personal storage approval.")
+                                    help="Review local work record settings.")
     action = automatic.add_mutually_exclusive_group(required=True)
     action.add_argument("--account", action="store_true", help="Print the account settings link without contacting the server.")
     action.add_argument("--enable", action="store_true")

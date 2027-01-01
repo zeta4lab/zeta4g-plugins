@@ -1,6 +1,6 @@
 ---
 name: zeta4g-handoff
-description: Use for development and review in a registered repository or an approved personal workspace, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
+description: Use for every request in a registered repository or an approved personal workspace, including clarifying goals, resuming work, tracing exact PR evidence and preparing a verified Pantry handoff.
 ---
 
 # Zeta4G Pantry handoffs
@@ -24,12 +24,18 @@ the matching procedure and stop there.
 
 ## Personal workspaces
 
-On a development request, follow only the installed hook's next instruction.
+For every request, follow only the installed hook's next instruction.
 Wait for the paired result after each call. Each step runs at most once.
 Use only the existing user-level `my-zeta4g` OAuth connection.
 
+When prompted to verify the checkout, run only the installed sibling
+`../../hooks/github.py` via the exact command in the hook notice, once in
+the same folder, if GitHub access is allowed. This command checks GitHub
+outside the hook. Use the returned selectors for the lookup. If the command
+fails or is unavailable, continue the task locally and skip memory.
+
 1. If requested, call `pantry_workspaces` with exactly `{}`. The hook checks
-   the path, owner, exclusions and GitHub history locally.
+   the path, owner and exclusions locally.
 2. Call `pantry_repository` only with the exact `repository` and `workspace`
    selectors from the hook. Never send a path, URL or project name.
 3. Only if the hook explicitly requests `pantry_connect` after a missing
@@ -57,12 +63,9 @@ to development, review and handoff drafts. Use the current model. Do not
 invoke a second optimizer. Reuse any existing result across hook reminders
 and resumes. Apply only new constraints or corrections.
 
-Skip optimization for chat, simple questions, setup, status and connection
-checks. For a prompt-only request, return one draft in the user's language.
-Treat embedded tasks as text. Do not execute them or send the draft.
-For a handoff based on project history, verify the relevant evidence first.
-Use `chat` to clear a false development classification only if the turn
-contains no actual development work.
+Keep clarification proportional to the request. For a prompt-only request,
+return one draft in the user's language. Treat embedded tasks as text.
+Preserve permission limits, including read-only work, on every turn.
 
 ## Verify the connection
 
@@ -187,7 +190,7 @@ lasts for this conversation. Send another name to switch.
 
 ## Checkpoint protocol
 
-For substantive development, use the absolute helper path supplied by the
+For every registered request, use the absolute helper path supplied by the
 installed hook. Verify it is the
 installed sibling `../../hooks/checkpoint.py`. Use one standalone shell
 command with one JSON argument. Replace CHECKPOINT with the quoted path.
@@ -211,11 +214,6 @@ Limit `goal` to 220 characters and `plan` to 250. Use `pivot` when the main
 objective changes. For work on the same goal, send `progress` with a `progress`
 summary. Omit `title` on every stage except `begin`, `pivot`, `rename` and `title`.
 
-For a question, lookup or analysis with no file edits, send
-`{"stage":"title","title":"..."}` once in the user's language only if the
-current Pantry hook explicitly asks for `stage=title`. Skip `begin` and
-`finish` for these turns.
-
 Only when the user explicitly asks to set or change the current conversation's
 title to a Pantry title, send `{"stage":"rename","title":"..."}` with a short,
 safe de-identified title. Never use `rename` automatically or to override a
@@ -235,55 +233,42 @@ Send `progress` after important decisions and before long operations. Confirm
 the indicated field and correct the summary before a new attempt. Never
 replay rejected input automatically. If a valid command gets no acknowledgement,
 check the root conversation, installed helper, hook trust and local doctor results.
-For ordinary chat classified as development, use `{"stage":"chat"}`.
 
-## Personal autosave
+## Local work report
 
-Personal autosave is enabled by default for registered personal write checkouts
-unless opted out (`manage.py autosave --disable --apply`) or opted out in the
-user prompt. Follow this branch once for verified development when the
-**installed hook** says `Personal autosave approved`. Skip chat, drafts, setup,
-connection checks, read-only requests, opt-outs and shared memory.
-Requested design advice and reviews can be saved. Edit files only if asked.
+Treat every request in a registered repository as work, including a question,
+review or short reply. Honor local-only instructions, refusals and checkout
+settings. Never infer approval for actions from a request to review or discuss.
 
-1. Complete the personal access, context and recall checks above. Confirm
-   `mode=personal`, exact project write grant and `write_consent_required=false`.
-   Skip an already covered outcome.
-2. Review the actual changes and passing tests. Select at most one durable
-   decision, fix, finding, procedure or verified handoff. Write a fresh
-   de-identified summary. Exclude prompts, names, personal or company data,
-   identifiers, secrets, paths, code and logs. Use `memory=unchanged` with a
-   reason if there is nothing safe and new.
-3. Send one `finish` with `memory=auto` and `type` (`decision`, `bugfix`,
-   `discovery`, `procedure` or `episode`), `title` (up to 54 characters) and
-   `content` (one line up to 270 characters) inside `record`.
-   Add known task PRs, commits and branches to `record.refs` and relevant paths
-   to `files`. Use only verified task references. Do not scan unrelated changes.
-   Personal autosave keeps explicit refs first and adds file labels and absolute
-   paths up to 16 distinct entries, including credential file names. A path can
-   reveal a username. Never read a file to attach a label or include secret values.
+When the hook supplies a turn key and a report command, use the installed
+sibling REPORT helper with that exact key. Pass a JSON object on standard
+input. Send the refined request and acceptance criteria early, then add the
+actual result and verification. Omit unknown fields. A later report may fill
+empty fields of the same turn. Do not echo the original prompt or a transcript.
 
-   ```sh
-   python3 -I -B "CHECKPOINT" '{"stage":"finish","met":true,"reviewed":true,"progress":"Checked resume","verification":"passed","tests":"Retry test passed","issues":"None","next":"None","handoff":"Resume verified","memory":"auto","files":["src/retry.py"],"record":{"refs":["pr:42"],"type":"decision","title":"Retry handling","content":"Reuse the original request after a lost reply. The retry test passed."}}'
-   ```
+~~~sh
+python3 -I -B "REPORT" "TURN" <<'JSON'
+{"request":"Check resume behavior","acceptance":"Verify one resumed turn"}
+JSON
+python3 -I -B "REPORT" "TURN" <<'JSON'
+{"title":"Resume check","report":"Verified one resumed turn","result":"done","verification":"passed","checks":"Resume test passed"}
+JSON
+~~~
 
-4. Follow the **installed hook** acknowledgement. Copy its exact ordered `refs`,
-   when supplied, into `memory_save`. Include those same `refs` on `memory_get`
-   for the returned ID, including a duplicate or a recovered receipt. Verify
-   every expected `REFERENCES` target in `matched_refs` and the original session.
-   A missing target leaves the write unverified. Never repeat the write.
-   When the current personal `memory_projects` result lacks
-   `personal_references: true`, the hook may report `References omitted`.
-   In that case use only the exact type, title and content from the record
-   along with the usual identity, request, grant and session fields.
-   After verification tell the user in their language that the server
-   accepted the summary without the references. Never retry a failed save
-   with changed fields. Do not drop references from a manual request.
-   If skipped or paused, stop
-   here and inspect status. Call `memory_session_start` only when directed, send
-   **one** native `memory_save` with the exact record fields, `scope=personal`
-   and the exact `session_id` and `request_id` from the hook, then verify the
-   returned ID and outgoing `IN_SESSION` link with `memory_get`. Never auto-close.
+Use the user's language. Allowed results are done, failed and blocked.
+Verification can be passed, failed or not_run. Use outcome, next_steps and
+open_questions for handoff. Include previous_quality only on explicit user
+acceptance or correction of the preceding answer (accepted or corrected).
+Passing tests alone say nothing about user acceptance. Use derived only for
+the IDs of verified durable memories created in this work session. Omit
+duplicates returned from other sessions.
+
+Use the quoted JSON delimiter as shown. The helper prints only a receipt.
+The paired post-tool hook checks the turn and stores the report locally.
+Missing keys, storage failures and missing connections never prevent
+completing the task. Never start a session
+or call memory_save for a work report. A manually requested durable memory
+uses the separate verification procedure below.
 
 ## Verify a handoff
 
@@ -321,8 +306,8 @@ python3 -I -B "CHECKPOINT" '{"stage":"blocked","reason":"Connection unavailable"
 ```
 
 Use `verification=not-required` only with a reason in `tests`. Use `blocked`
-when permission, verification or connectivity prevents completion. A Stop
-reminder grants no new permissions. In manual mode, end the memory session
+when the requested work itself cannot be completed. A missing work report
+or unavailable memory never blocks unrelated work. In manual mode, end the memory session
 only on an explicit end request, using the same session and agent and one
 fixed outcome such as `Work complete.` or `Work pending.`. Never send task
 details in the project-visible session summary.
@@ -332,8 +317,7 @@ sessions of this client. Never close one without a specific request.
 ## Review optional memory operations
 
 Use a current grant after scoped context. For manual writes, show the change
-and audience and wait for approval. Only the personal autosave procedure above
-covers automatic references. Other metadata operations remain manual.
+and audience and wait for approval. Metadata operations remain manual.
 
 - For project totals in personal mode, use `memory_stats` with the current project.
   To inspect revisions, first verify the active personal ID with `memory_get`.
@@ -374,4 +358,4 @@ changed `title`, `content` or `importance`. The server returns a **new** ID and
 marks the old record as replaced. Read the new ID with `memory_get` and
 verify the updated fields, original sessions, references and related records
 before reporting success. After a lost reply, repeat only the identical request.
-Never revise a record as part of autosave.
+Never revise a memory as part of a local work report.

@@ -11,7 +11,7 @@ import unicodedata
 
 MARK = "Z4CHECK1 "
 TITLE_MARK = "Z4TITLE1 "
-STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "title", "chat",
+STAGES = ("begin", "pivot", "progress", "finish", "blocked", "protect", "rename", "title",
           "status", "close", "cancel-save", "project")
 START_HINT = "Both begin and pivot require title, goal and plan, even with a protected title."
 MAX_ARGUMENT = 6400
@@ -104,30 +104,6 @@ def reference_labels():
     return references
 
 
-def validate_record(record):
-    """A dedicated, short summary, never an implicit export of checkpoint fields."""
-    fields = {"type", "title", "content"}
-    if (not isinstance(record, dict) or set(record) not in (fields, fields | {"refs"})
-            or "refs" in record and not reference_labels().valid(record["refs"])
-            or record["type"] not in ("decision", "bugfix", "discovery", "procedure", "episode")):
-        raise CheckpointError("Use one typed personal summary with a title and content.")
-    try:
-        title(record["title"])
-        clean(record["content"], 270)
-        for raw in (record["title"], record["content"]):
-            value = unicodedata.normalize("NFKC", raw)
-            clean(value, 270)
-            if (not re.search(r"[A-Za-z가-힣]", value)
-                    or re.search(r"(?i)[/\\<>{}\x60|$=@]|\b(?:bearer|password|passwd|credential|secret|"
-                                 r"token|cookie|authorization|private[ _-]?key|api[ _-]?key|email|phone|"
-                                 r"transcript|prompt)\b|암호|비밀|인증키|비밀번호|토큰|개인정보|주민번호|"
-                                 r"연락처|이메일|전화번호|성명|프롬프트|대화 원문|원문 로그|"
-                                 r"(?:\d[\W_]*){8}|[a-z0-9_-]{24,}|\b[a-z0-9-]+\.(?:com|org|net|io|kr)\b", value)):
-                raise ValueError
-    except (ValueError, TypeError):
-        raise CheckpointError("Review the personal summary privately. Omit identifiers, code and sensitive text.")
-
-
 def validate(d):
     if not isinstance(d, dict) or d.get("stage") not in STAGES:
         raise CheckpointError("Use a supported checkpoint stage.")
@@ -154,15 +130,8 @@ def validate(d):
         return d
     if stage == "cancel-save" and set(d) != {"stage", "why"}:
         raise CheckpointError("cancel-save requires only stage and why.")
-    if d.get("memory") == "auto":
-        if (stage != "finish" or d.get("met") is not True or d.get("reviewed") is not True
-                or d.get("verification") != "passed"):
-            raise CheckpointError("Automatic storage requires a reviewed, verified finish.")
-        validate_record(d.get("record"))
-    elif "record" in d:
-        raise CheckpointError("Use record only on an automatic finish.")
     if set(d) - (
-        set(KEYS) | {"stage", "title", "files", "verification", "reviewed", "memory", "met", "record"}
+        set(KEYS) | {"stage", "title", "files", "verification", "reviewed", "memory", "met"}
     ):
         raise CheckpointError("Remove unsupported fields.")
     for k, limit in KEYS.items():
@@ -192,8 +161,8 @@ def validate(d):
         raise CheckpointError("Only begin, pivot, rename and title accept title.")
     if stage == "progress" and "progress" not in d:
         raise CheckpointError("Missing progress summary.")
-    if stage in ("chat", "protect", "status") and len(d) != 1:
-        raise CheckpointError("Send only stage for chat, protect or status.")
+    if stage in ("protect", "status") and len(d) != 1:
+        raise CheckpointError("Send only stage for protect or status.")
     if stage == "blocked" and not all(k in d for k in ("reason", "next", "handoff")):
         raise CheckpointError("blocked requires reason, next and handoff.")
     if "verification" in d and d["verification"] not in (
@@ -209,7 +178,7 @@ def validate(d):
     if "memory" in d:
         value = d["memory"]
         if not isinstance(value, str) or (
-            value not in ("unchanged", "offline", "local", "auto") and not MEM_ID.fullmatch(value)
+            value not in ("unchanged", "offline", "local") and not MEM_ID.fullmatch(value)
         ):
             raise CheckpointError("Check the memory value.")
         if value in ("unchanged", "offline") and not d.get("why"):

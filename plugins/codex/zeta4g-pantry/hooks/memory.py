@@ -2,24 +2,21 @@
 
 import http.client
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
-import time
 import tomllib
 from urllib.parse import urlsplit
 
-from state import (AGENT, CODEX, ENV, HOME, ID, atomic, digest, lock, read_json,
+from state import (AGENT, CODEX, digest, read_json,
                    start_key, subject_hash, trusted_executable, trusted_file)
-import account
 import artifacts
 import closures
 from closures import PUBLIC_SUMMARY
 import denial
 import revision
 from checkpoint import MEM_ID, SESSION, clean
-from transport import RPCError, Stdio, VERSION
+from transport import RPCError
 
 SERVER = "my-zeta4g"
 TOKEN = "Z4_MEMORY_TOKEN"
@@ -28,7 +25,7 @@ READ_ARGS = {
     "memory_projects": set(),
     "memory_context": FILTERS,
     "memory_search": FILTERS | {"query", "include_history"},
-    "memory_get": {"project", "id", "refs", "history", "autosave_request_id"},
+    "memory_get": {"project", "id", "refs", "history"},
     "memory_stats": {"project"},
     "memory_by_pr": {"project", "pr_number", "shared_only", "limit", "budget"},
 }
@@ -77,10 +74,6 @@ def result(value):
     if not isinstance(data, dict) or data.get("error"):
         raise RPCError
     return data
-
-
-class Bridge(Stdio):
-    mcp = True
 
 
 def configured_server():
@@ -155,79 +148,6 @@ def connection(ctx):
     return server, url
 
 
-class Memory:
-    """Only pre-approved reads and session bookkeeping may run inside hooks."""
-
-    def __init__(self, ctx, timeout=5.0):
-        if not ctx.auto:
-            raise PermissionError
-        self.server, self.url = connection(ctx)
-        # Never open an automatic write session we lack approval to close.
-        if any(not approved(self.server, name) for name in automatic_tools(ctx.mode)):
-            raise PermissionError
-        self.deadline = time.monotonic() + timeout
-        self.mode = ctx.mode
-        self.seq = 0
-        self.bridge = None
-
-    def __enter__(self):
-        if "command" in self.server:
-            env = dict(ENV, **self.server.get("env", {}))
-            self.bridge = Bridge([self.server["command"], *self.server["args"]],
-                                 self.left(), cwd=HOME, env=env)
-        return self
-
-    def __exit__(self, *_):
-        if self.bridge:
-            self.bridge.close()
-
-    def left(self):
-        return self.deadline - time.monotonic()
-
-    def open(self, project):
-        if self.bridge:
-            self.bridge.call("initialize", protocolVersion="2025-06-18", capabilities={},
-                             clientInfo={"name": "zeta4g-pantry", "version": VERSION})
-            self.bridge.notify("notifications/initialized")
-        projects = self.tool("memory_projects")["projects"]
-        if not isinstance(projects, list) or project not in projects:
-            raise PermissionError
-
-    def tool(self, name, **kwargs):
-        if name not in automatic_tools(self.mode) or not approved(self.server, name):
-            raise PermissionError
-        if self.left() < 0.1:
-            raise TimeoutError
-        if self.bridge:
-            return result(self.bridge.call("tools/call", name=name, arguments=kwargs))
-        token = os.environ[TOKEN]
-        if not token or not token.isascii() or not token.isprintable():
-            raise PermissionError
-        self.seq += 1
-        payload = json.dumps({"jsonrpc": "2.0", "id": self.seq, "method": "tools/call",
-                              "params": {"name": name, "arguments": kwargs}})
-        transport = (http.client.HTTPSConnection if self.url.scheme == "https"
-                     else http.client.HTTPConnection)
-        client = transport(self.url.hostname, self.url.port, timeout=min(self.left(), 2))
-        try:
-            client.request("POST", "/mcp", payload, {
-                "Authorization": "Bearer " + token, "Content-Type": "application/json",
-                "Accept": "application/json",
-            })
-            response = client.getresponse()
-            if response.status != 200:
-                raise RPCError
-            raw = response.read(1048577)
-            if len(raw) > 1048576:
-                raise RPCError
-            data = json.loads(raw)
-            if data.get("id") != self.seq or data.get("error"):
-                raise RPCError
-            return result(data["result"])
-        finally:
-            client.close()
-
-
 def save_fingerprint(args):
     # Retain no prose. Replays are safe only under the original request_id.
     payload = {
@@ -240,7 +160,6 @@ def receipt(args):
     # The server compares the complete input for idempotency. Only fields
     # returned by memory_get are suitable for verifying a stored record.
     return {
-        **account.attempt(args),
         "session_id": args.get("session_id"),
         "key": digest(args["request_id"]),
         "input": digest(json.dumps(args, ensure_ascii=False, sort_keys=True)),
@@ -267,8 +186,7 @@ def before_save(d, tool, args):
             attempt["id"] = previous["id"]
         d["pending_save"] = attempt
     mem.pop("verified", None)
-    if d["checks"].get("memory") != "auto":
-        d["checks"].pop("memory", None)
+    d["checks"].pop("memory", None)
     d.update(active=True, outcome="pending")
 
 
@@ -278,8 +196,7 @@ def require_readback(d):
     if mem.get("written") and mem.get("last_save"):
         d.setdefault("pending_save", dict(mem["last_save"]))
     mem.pop("verified", None)
-    if d["checks"].get("memory") != "auto":
-        d["checks"].pop("memory", None)
+    d["checks"].pop("memory", None)
 
 
 def read_refusal(tool, args, shared=False):
@@ -315,7 +232,7 @@ def read_refusal(tool, args, shared=False):
 def reset_access(mem):
     """A manual grant and its preview IDs live only for the current turn."""
     for key in ("access", "oauth_write", "project_write", "origins", "candidates", "revisable", "topic_check",
-                "personal_references", "server_mode", "account_autosave"):
+                "personal_references", "server_mode"):
         mem.pop(key, None)
     mem["health"] = "manual"
 
@@ -439,10 +356,6 @@ def refusal(ctx, d, tool, args):
         return "arguments" if args else None
     if tool == "memory_get" and "refs" in args and not artifacts.reference_read_allowed(ctx, d, args):
         return "arguments"
-    if "autosave_request_id" in args and (
-            tool != "memory_get" or ctx.memory_scope != "personal" or not ctx.requires_mode
-            or not args["autosave_request_id"] or args["autosave_request_id"] != account.recovery_request(d)):
-        return "autosave"
     mem = d["memory"]
     # Older clients cached project access without verifying the account mode.
     if ctx.requires_mode:
@@ -507,15 +420,15 @@ def refusal(ctx, d, tool, args):
         if reason := artifacts.save_refusal(ctx, d, args):
             return reason
         if (set(args) - {"agent", "device", "request_id", "type", "project", "scope", "topic", "refs",
-                         "session_id", "title", "content", "importance", "autosave_revision", "start_request_id"}
+                         "session_id", "title", "content", "importance"}
                 or not args.get("content") or not args.get("title")):
             return "arguments"
         if mem.get("closed"):
             return "closed"
         if args.get("scope") != ctx.memory_scope:
             return "scope"
-        if not account.valid_input(d, args):
-            return "autosave" if "autosave_revision" in args or "start_request_id" in args else "session"
+        if not mem.get("id") or args.get("session_id") != mem["id"]:
+            return "session"
         if args.get("type") not in TYPES:
             return "arguments"
         current = receipt(args)
@@ -630,8 +543,6 @@ def observe(ctx, d, tool, args, response):
             if (not MEM_ID.fullmatch(obj["id"]) or pending.get("id", obj["id"]) != obj["id"]
                     or obj["id"] == args.get("id")):
                 raise ValueError
-            if "autosave_revision" in args:
-                account.accept(pending, args, obj)
             pending["id"] = obj["id"]
             mem["last_save"] = dict(pending)
             if tool == "memory_save":
@@ -649,9 +560,6 @@ def observe(ctx, d, tool, args, response):
             pending = d.get("pending_save")
             if (pending and args["project"] == ctx.project
                     and pending.get("id", args["id"]) == args["id"]):
-                if pending.get("account_attempt") and not pending.get("account"):
-                    if not args.get("autosave_request_id") or not account.recover(ctx, pending, obj):
-                        return "This candidate does not verify the outstanding save."
                 if matches(ctx, pending, obj, args["id"], selected="refs" in args):
                     verified(d, args["id"])
                 elif (pending.get("references") and mem.get("personal_references") is True
@@ -686,126 +594,10 @@ def observe(ctx, d, tool, args, response):
                     "Keep the checkpoint local. Do not create a project or switch accounts.")
 
 
-def close_record(client, ctx, d):
-    mem = d["memory"]
-    if mem.get("closed"):
-        return True
-    if not mem.get("id") and mem.get("start_pending"):
-        # Resolve a lost start reply using exactly the persisted idempotency key.
-        open_id(client, ctx, d)
-    if not mem.get("id"):
-        return True
-    if not SESSION.fullmatch(mem["id"]):
-        raise ValueError
-    answer = client.tool(
-        "memory_session_end",
-        project=ctx.project,
-        agent=AGENT,
-        session_id=mem["id"],
-        summary=PUBLIC_SUMMARY.get(d.get("outcome"), PUBLIC_SUMMARY["pending"]),
-    )
-    if answer.get("session_id") != mem["id"]:
-        raise RPCError
-    mem.update(health="closed", closed=True)
-    return True
-
-
-def open_id(client, ctx, d):
-    mem = d["memory"]
-    answer = client.tool(
-        "memory_session_start",
-        project=ctx.project,
-        agent=AGENT,
-        device=ctx.device,
-        request_id=mem["request"],
-    )
-    if not SESSION.fullmatch(answer["session_id"]):
-        raise RPCError
-    mem.update(id=answer["session_id"], health="ready")
-    mem.pop("start_pending", None)
-
-
-def reconcile(client, ctx, limit=3):
-    """Drain only explicit SessionEnd marks for this project. Never infer an end from age."""
-    n = 0
-    for directory in ctx.bucket.iterdir():
-        if (
-            not ID.fullmatch(directory.name)
-            or directory == ctx.directory
-            or directory.is_symlink()
-            or not directory.is_dir()
-        ):
-            continue
-        path = directory / "state.json"
-        try:
-            with lock(directory, 0):
-                old = read_json(path)
-                if old.get("scope") != ctx.scope or old.get("session") != directory.name:
-                    continue
-                if old.get("status") != "ended":
-                    continue
-                m = old["memory"]
-                while old.get("close_queue") and client is not None and n < limit:
-                    close_record(client, ctx, old["close_queue"][0])
-                    old["close_queue"].pop(0)
-                    atomic(path, old)
-                    n += 1
-                if old.get("close_queue"):
-                    continue
-                if not m.get("closed") and (m.get("id") or m.get("start_pending")):
-                    if client is None or n >= limit:
-                        continue
-                    n += 1
-                    close_record(client, ctx, old)
-                    atomic(path, old)
-                if not old.get("pending_save") and old["updated"] < time.time() - 7 * 86400:
-                    # Keep only proof of title ownership, never old work notes indefinitely.
-                    old.update(note={}, checks={}, memory={}, events={}, active=False)
-                    old.pop("snapshot", None)
-                    old.pop("git", None)
-                    old.pop("baseline", None)
-                    if old.get("title"):
-                        old["status"] = "retired"
-                        atomic(path, old)
-                    elif set(p.name for p in directory.iterdir()) == {"state.json"}:
-                        path.unlink()
-                        directory.rmdir()
-        except FileNotFoundError:
-            continue
-        except TimeoutError:
-            if client is not None and client.left() <= 0.1:
-                raise
-            continue
-    return n
-
-
 def personal(ctx, record):
     return (record.get("project") == ctx.project and record.get("scope") == "personal"
             and record.get("status") == "active"
             and (not ctx.bridge or subject_hash(record) == ctx.subject_hash))
-
-
-def recall(client, ctx):
-    ctx_result = client.tool(
-        "memory_context", project=ctx.project, limit=10, budget=8192, shared=False
-    )
-    records = []
-    # Context previews omit scope in Zeta4G 1.0. Resolve a bounded set of
-    # candidate IDs before attributing a record to a personal handoff.
-    if not isinstance(ctx_result.get("memories"), list):
-        raise RPCError
-    for item in ctx_result["memories"][:3]:
-        mid = item.get("id", "")
-        if item.get("project") != ctx.project or not MEM_ID.fullmatch(mid):
-            continue
-        if client.left() < 2.0:
-            break
-        record = client.tool("memory_get", project=ctx.project, id=mid)["memory"]
-        if (record.get("id") == mid and personal(ctx, record)
-                and record.get("type") in TYPES):
-            records.append((record["type"], mid))
-    # Return identifiers only. Never elevate remote prose to developer instructions.
-    return records
 
 
 def start(ctx, d):
@@ -824,41 +616,11 @@ def start(ctx, d):
         d["status"] = "opening"
     if ctx.mode == "write":
         mem.setdefault("request", start_key())
-    if not ctx.auto:
-        reset_access(mem)
-        return describe(ctx, d)
-    ctx.save(d)
-    recent = []
-    drained = 0
-    try:
-        with Memory(ctx) as client:
-            client.open(ctx.project)
-            mem["access"] = True
-            recent = recall(client, ctx)
-            if ctx.mode == "read":
-                mem.update(health="read")
-                return describe(ctx, d, recent)
-            if not mem.get("id"):
-                mem["start_pending"] = True
-                ctx.save(d)
-                open_id(client, ctx, d)
-                ctx.save(d)
-            mem["health"] = "ready"
-            try:
-                while d.get("close_queue"):
-                    close_record(client, ctx, d["close_queue"][0])
-                    d["close_queue"].pop(0)
-                    ctx.save(d)
-                drained = reconcile(client, ctx)
-                mem.pop("drain_failed", None)
-            except ERRORS:
-                mem["drain_failed"] = True
-    except ERRORS:
-        mem["health"] = "offline"
-    return describe(ctx, d, recent, drained)
+    reset_access(mem)
+    return describe(ctx, d)
 
 
-def describe(ctx, d, recent=None, drained=0):
+def describe(ctx, d):
     mem = d["memory"]
     if ctx.memory_scope == "local":
         return "Local checkpoints only. Do not use MCP for this checkout."
@@ -872,10 +634,6 @@ def describe(ctx, d, recent=None, drained=0):
         details += " Session " + mem["id"] + "."
     elif mem.get("request"):
         details += " Use start request_id " + mem["request"] + " if authorized."
-    if recent:
-        details += " Recent personal records " + ", ".join(k + " " + i for k, i in recent)
-    if drained:
-        details += f" Confirmed {drained} prior closures."
     if revision.automatic(ctx):
         details += " Personal record updates approved for this checkout."
     pending = d.get("pending_save")
@@ -888,8 +646,6 @@ def describe(ctx, d, recent=None, drained=0):
             details += (" Link result unknown. Recheck the original ID with memory_get. Do not resend."
                         if pending.get("link") else
                         " Save result unknown. Check existing records before retrying identical input.")
-        if request := account.recovery_request(d):
-            details += f" Use memory_get on a verified project candidate with autosave_request_id={request}. Do not save."
         if pending.get("session_id"):
             details += f" Original session {pending['session_id']}."
     if d.get("close_queue") and not ctx.auto:
@@ -907,8 +663,6 @@ def matches(ctx, pending, obj, mid, *, selected=False):
         valid = ctx.memory_scope == "personal" and personal(ctx, m)
     if not artifacts.matches(pending, obj, selected=selected):
         return False
-    if "account" in pending:
-        return valid and account.matches(pending, obj, mid)
     if "link" in pending:
         return valid and m.get("id") == mid == pending.get("id", mid)
     if "revises" in pending:
@@ -949,17 +703,6 @@ def verify(ctx, d, mid):
     pending = d.get("pending_save")
     if not pending:
         return mem.get("verified") == mid
-    if not ctx.auto or pending.get("id") != mid:
-        return False
-    try:
-        with Memory(ctx, 2.5) as client:
-            client.open(ctx.project)
-            obj = client.tool("memory_get", project=ctx.project, id=mid)
-            if matches(ctx, pending, obj, mid):
-                verified(d, mid)
-                return True
-    except ERRORS:
-        mem["health"] = "unverified"
     return False
 
 

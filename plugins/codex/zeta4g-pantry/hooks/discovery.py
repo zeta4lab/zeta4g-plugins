@@ -1,37 +1,26 @@
 """Pair workspace discovery and optional project creation. The host owns all OAuth traffic."""
 import os
 from pathlib import Path
-import re
 import subprocess
 
-import autosave
+import denial
+import work
 import checkout
 from checkout import PROFILE, PROFILES, RUNTIME, fingerprint, require
 import delegation
 from denial import Refused
 import github
 import memory
-import prompts
+import exclusions
 import titles
 import workspaces
-from state import AGENT, HOME, ID, POLICY, atomic, digest, lock, private_dir, read_json, repository
+from state import AGENT, HOME, ID, POLICY, atomic, lock, private_dir, read_json, repository
 
 NATIVE = ("mcp__my-zeta4g__", "mcp__my_zeta4g__")
 PRIMARY = POLICY.name == PROFILES[0]
 TURN = "turn_id" if PRIMARY else "prompt_id"
 BLOCKED = workspaces.BLOCKED
 EVENTS = ("PreToolUse", "PostToolUse", "PermissionRequest")
-
-
-def intent(ev, continuing):
-    text = ev.get("prompt")
-    if not isinstance(text, str) or not text.strip():
-        return None
-    info = prompts.classify(text, continuing=bool(continuing))
-    if info.opt_out_memory or not prompts.saves(info):
-        return None
-    key = "" if info.opt_out_autosave else autosave.prompt_key(text, info.title, continuing)
-    return key, info.title, info.opt_out_title, prompts.advice_hint(info)
 
 
 def context(name, message):
@@ -59,20 +48,6 @@ def block(path, row):
     if row.get("protect_title"):
         keep["protect_title"] = True
     atomic(path, keep)
-
-
-def identify(row, root, gitdir, effective, cwd=None):
-    proof, _, _ = github.verify(root, gitdir, effective, cwd=cwd)
-    row.update(**proof, phase="ready")
-    fields = "repository=" + row["repository"]
-    if row.get("automatic"):
-        fields += " workspace=" + row["workspace"]
-    gate = "Check the global path gate if installed. " if PRIMARY else ""
-    return ("Trusted personal workspace. For development only. " + gate +
-            "Use native my-zeta4g pantry_repository once with " + fields +
-            ". This checks the account registration only. Wait for the paired hook before any memory or "
-            "checkpoint call. Follow a paired folder or project creation request if supplied. "
-            "On failure keep work local. Do not repeat discovery.")
 
 
 def check_creation(root, row, policy):
@@ -108,9 +83,9 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
         try:
             row.update(phase=sent, call=fingerprint(key), tool=tool, eligible=PRIMARY)
             atomic(path, row)
-            autosave.committed()
+            denial.committed()
         except BaseException:
-            autosave.withdraw(path, raw)
+            denial.withdraw(path, raw)
             raise
         if PRIMARY:
             return {}
@@ -132,7 +107,7 @@ def resolve(path, row, info, ev, name, op, root, gitdir, policy, cwd=None):
             else:
                 effective = workspaces.accept(root, gitdir, policy, row, data, cwd=cwd)
                 check_runtime(checkout.profile(effective), Path(row["base"]), True, cwd=cwd)
-                notice = identify(row, root, gitdir, effective, cwd=cwd)
+                notice = github.prepare(row, root, gitdir, effective, cwd=cwd)
                 require(memory.repository_connection(root, True) == row["connection"])
             require(checkout.device_policy() == policy)
         except (subprocess.SubprocessError, SystemExit, *memory.ERRORS):
@@ -185,37 +160,6 @@ def protect_title(ctx, turn):
         atomic(path, row)
 
 
-def attach_title(reply, ev, previous, row):
-    if PRIMARY or not row.get("title") or row.get("protect_title"):
-        return
-    existing = ev.get("session_title")
-    if existing is not None and not isinstance(existing, str):
-        return
-    row["title_local"] = row["local"]
-    if not previous or previous.get("phase") == "blocked":
-        # The host accepts sessionTitle on this event, before any account call.
-        # Use only the local fixed vocabulary. Never label a pending checkout
-        # with a repository, folder, account or guessed project.
-        reply["hookSpecificOutput"]["sessionTitle"] = row["title"]
-        row["titled"] = digest(row["title"])
-        return
-    if (previous.get("phase") != "active" or previous.get("title_local") != row["local"]
-            or not checkout.NAME.fullmatch(previous.get("project", ""))):
-        return
-    project = previous["project"]
-    generated = project == workspaces.project_id(previous)
-    owned = previous.get("titled")
-    # Only a manually named project can refine the initial task with a prefix.
-    if owned and (generated or owned != digest(previous.get("title", ""))) and (
-            not isinstance(existing, str) or owned == digest(existing)):
-        return
-    if not isinstance(owned, str) and existing and existing.startswith(f"[{project}] "):
-        return
-    wanted = row["title"] if generated else f"[{project}] {row['title']}"
-    reply["hookSpecificOutput"]["sessionTitle"] = wanted
-    row["titled"] = digest(wanted)
-
-
 def route(ctx, ev, base):
     """Return a finished hook response, or the exact per-thread context to continue."""
     name = ev["hook_event_name"]
@@ -237,12 +181,11 @@ def route(ctx, ev, base):
     require(not base.is_relative_to(root) and base.is_absolute() and base.resolve() == base)
     path = checkout.record_path(root, sid)
     turn = ev.get(TURN)
-    start = first_intent = None
+    start = None
     if not os.path.lexists(path):
         if name != "UserPromptSubmit":
             return None
-        first_intent = intent(ev, False)
-        if first_intent is None:
+        if exclusions.declined(ev.get("prompt")):
             return None
         if automatic:
             # Do not create settings or records for ineligible or unconfigured checkouts.
@@ -253,8 +196,7 @@ def route(ctx, ev, base):
     require(POLICY.parent.resolve() == POLICY.parent)
     private_dir(POLICY.parent)
     private_dir(RUNTIME)
-    # Slow provider I/O for one session must not block a different checkout or client.
-    with lock(private_dir(path.parent)):
+    with lock(private_dir(path.parent), 0):
         if name == "SessionStart" and ev.get("source") != "compact":
             block(path, read_json(path))
             return None
@@ -269,27 +211,21 @@ def route(ctx, ev, base):
             if previous.get("protect_title"):
                 row["protect_title"] = True
             block(path, row)
-            request = first_intent if first_intent and not previous else intent(ev, previous.get("phase") == "active")
-            if request is None:
+            text = ev.get("prompt")
+            if exclusions.declined(text):
                 return {}
-            key, candidate, keep, hint = request
-            row.update(prompt=key)
+            row["request"] = work.marker(turn, text, ev.get("transcript_path"))
             if previous.get("phase") == "active" and "workspace" not in previous:
                 row["previous_binding"] = True
-            if keep:
+            if exclusions.protected(text):
                 row["protect_title"] = True
-            elif candidate:
-                row["title"] = candidate
-            if previous.get("titled"):
-                row["titled"] = previous["titled"]
         elif not os.path.lexists(path) or read_json(path).get("phase") == "blocked":
             return None
         try:
             if name == "UserPromptSubmit" and automatic:
                 row.update(start or prepare_workspace(ctx, policy, base))
                 require(checkout.device_policy() == policy)
-                reply = context(name, workspaces.NOTICE + hint)
-                attach_title(reply, ev, previous, row)
+                reply = context(name, workspaces.NOTICE)
                 atomic(path, row)
                 return reply
             root2, gitdir = repository(ctx.cwd)
@@ -299,10 +235,9 @@ def route(ctx, ev, base):
                 p = checkout.profile(policy)
                 require(p["connection"] == connection)
                 check_runtime(p, base, False, cwd=ctx.cwd)
-                notice = identify(row, root, gitdir, policy, cwd=ctx.cwd)
+                notice = github.prepare(row, root, gitdir, policy, cwd=ctx.cwd)
                 require(checkout.device_policy() == policy)
-                reply = context(name, notice + hint)
-                attach_title(reply, ev, previous, row)
+                reply = context(name, notice)
                 atomic(path, row)
                 return reply
             row, info, effective = checkout.observed(root, gitdir, policy, sid, cwd=ctx.cwd)
@@ -363,16 +298,14 @@ def activate(ctx, d, row, clear_turn, begin, hint):
         d["title"] = {"status": "protected", "explicit": True}
     elif not PRIMARY and d["title"].get("explicit"):
         protect_title(ctx, row["turn"])
-    elif not PRIMARY and isinstance(row.get("titled"), str):
-        d["title"] = {"status": "managed", "owned": row["titled"]}
     ctx.count(d, "UserPromptSubmit")
     details = memory.start(ctx, d)
-    d.update(turn=row["turn"], repository_binding=row["binding"], status="open",
-             outcome="pending", active=True, guided_turn=row["turn"])
-    automatic = autosave.activate(ctx, d, row["prompt"], True)
+    d.update(turn=row["turn"], repository_binding=row["binding"], repository=row["repository"],
+             status="open", outcome="pending", active=True, local=False)
+    report = work.attempt(work.begin, ctx, d, row.get("request"))
     owner = ("Global Pantry delegates once." if delegation.status() == "linked"
              else "The installed Pantry hook owns this turn.")
     return (begin + hint + " " + owner + " Recheck local status now. "
             "Use the current account project " + ctx.project + " and device " + ctx.device +
             ". Do not repeat discovery. "
-            + details + automatic + " Let handoff alone clarify this request once before planning.")
+            + details + report + " Let handoff alone clarify this request once before planning.")

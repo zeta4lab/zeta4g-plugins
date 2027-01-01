@@ -79,8 +79,6 @@ def save_refusal(ctx, d, args):
         return None
     if not ctx.requires_mode:
         return "arguments"
-    if "topic" in args and (d.get("automatic_save") or "autosave_revision" in args or "start_request_id" in args):
-        return "arguments"
     if "refs" in args and not valid_refs(ctx, args["refs"]):
         return "arguments"
     if "topic" not in args:
@@ -167,7 +165,7 @@ def link_receipt(mem, args):
 
 
 def history_allowed(ctx, d, args):
-    return (ctx.memory_scope == "personal" and not d.get("pending_save") and not d.get("automatic_save")
+    return (ctx.memory_scope == "personal" and not d.get("pending_save")
             and "autosave_request_id" not in args and revision.original(d["memory"], args["id"]))
 
 

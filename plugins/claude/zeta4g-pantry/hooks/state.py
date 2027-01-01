@@ -25,6 +25,8 @@ ID = re.compile("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 NAME = re.compile("[a-z][a-z0-9_-]{0,48}")
 MANUAL_SCOPES = ("personal", "shared", "local")
 AGENT = "claude"
+SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
+ROOT_ENV = "CLAUDE_CODE_SESSION_ID"
 
 
 def digest(s):

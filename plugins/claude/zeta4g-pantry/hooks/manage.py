@@ -129,7 +129,7 @@ def doctor(args):
     ctx = binding(policy)
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
-                  memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), account_autosave=autosave.account_status(ctx),
+                  memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx),
                   cross_client_recall=recall.status(ctx),
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   automatic_sessions=False, auto_title=ctx.auto_title,
@@ -180,7 +180,7 @@ def main():
     personal.add_argument("--restore", action="store_true")
     enrollment.arguments(personal, commands)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
-                                    help="Preview or apply one-time personal storage approval.")
+                                    help="Review local work record settings.")
     action = automatic.add_mutually_exclusive_group(required=True)
     action.add_argument("--account", action="store_true", help="Print the account settings link without contacting the server.")
     action.add_argument("--enable", action="store_true")

@@ -108,8 +108,7 @@ def before_save(d, tool, args):
             attempt["id"] = previous["id"]
         d["pending_save"] = attempt
     mem.pop("verified", None)
-    if d["checks"].get("memory") != "auto":
-        d["checks"].pop("memory", None)
+    d["checks"].pop("memory", None)
     d.update(active=True, outcome="pending")
 
 
@@ -119,8 +118,7 @@ def require_readback(d):
     if mem.get("written") and mem.get("last_save"):
         d.setdefault("pending_save", dict(mem["last_save"]))
     mem.pop("verified", None)
-    if d["checks"].get("memory") != "auto":
-        d["checks"].pop("memory", None)
+    d["checks"].pop("memory", None)
 
 
 def read_refusal(tool, args, shared=False):

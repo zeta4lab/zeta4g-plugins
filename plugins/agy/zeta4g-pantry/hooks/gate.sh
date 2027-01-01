@@ -11,7 +11,18 @@ if [ "$event" != "PreToolUse" ]; then
     exit 0
 fi
 input=$(cat)
-if output=$(printf '%s' "$input" | python3 -I -B ./hooks/run.py "$event" 2>/dev/null) && [ -n "$output" ]; then
+# Guard startup too. The host runs the tool after 10 s, even if Python never starts.
+# Leave the independent shell/file guard and non-MCP invocations untouched.
+check_mcp() {
+    if [ -x /usr/bin/timeout ]; then
+        /usr/bin/timeout -k 1 8 python3 -I -B ./hooks/run.py PreToolUse
+    elif [ -x /usr/bin/perl ]; then
+        /usr/bin/perl -e 'alarm 8; exec @ARGV or exit 1' python3 -I -B ./hooks/run.py PreToolUse
+    else
+        return 1
+    fi
+}
+if output=$(printf '%s' "$input" | check_mcp 2>/dev/null) && [ -n "$output" ]; then
     printf '%s\n' "$output"
     exit 0
 fi

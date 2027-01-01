@@ -123,7 +123,7 @@ After approval repeat the same command with `--apply`. Review the eight
 commands in `/hooks` and run doctor in a new session. Do not copy credentials
 or a session from another installation.
 
-Once registered, recognized development requests route to handoff automatically.
+Once registered, all requests route to handoff automatically.
 An existing global link remains valid. Never install a second prompt hook or
 run another optimizer. An already registered checkout needs no extra setup.
 
@@ -142,61 +142,25 @@ configuration directory. After approval repeat with `--apply`. Use
 Leave custom skills untouched. Reload the plugin and check doctor. The entry
 follows compatible upgrades without copying a version, hooks or credentials.
 
-## Account-wide personal autosave
+## Local work records
 
-Explain that a personal autosave may include PRs, commits, branches and
-absolute paths to task files, including credential file names. Labels may
-reveal a device username. File contents and secrets stay out of references.
+Registered personal write checkouts follow the verified account and project
+settings. An unset account preference allows collection. Local-only requests,
+explicit refusals, disabled accounts and excluded projects take precedence.
+Shared, local and read-only checkouts never queue work.
 
-On the owner's request, use the installed helper in a registered version 2
-personal write checkout or an approved personal workspace with native OAuth. Display the settings link locally.
+The queue keeps the destination, session and turn markers, available model
+reports and verified references on this device. If a session has no recording
+path, the queue can retain the original request in its private file. The hooks
+do not send this queue. A local report is never proof of a remote save.
 
-```sh
-python3 -I -B "HELPER" autosave --account
-```
+Preview local changes with manage.py autosave --disable or --enable. Apply
+only the requested preference with --apply. A local preference cannot
+override an account exclusion.
 
-The command only shows the link. The owner checks the expected service and
-issuer, signs in and saves the decision in a browser. It covers both clients
-on every device for current and future registered personal write projects,
-except the listed project IDs. The same page can revoke it. Never submit the
-form for the owner or infer approval from a prompt. No new OAuth grant,
-local enable command, session copy or blanket tool permission is needed
-for an already configured client. Installation, hook trust, login and safe
-workspace checks remain local. Do not register unknown paths.
-
-Use `memory_projects` only when authorized. Verify personal mode, the exact
-write row with no pending consent, the current agent, enabled account policy
-and `autosave=true` for the project. A setup or connection test stays read-only.
-An explicit account decision supersedes older local grants. To block inheritance
-here, preview `autosave --disable`. To clear the local override, preview
-`autosave --inherit`. Add `--both` for both default profiles and `--apply` only
-after review. Keep pending receipts intact.
-
-## Optional checkout-only approval
-
-Use only on the owner's request, from the intended registered checkout.
-Confirm version 2 personal write access, one active plugin and trusted
-hooks. Check the existing user connection and current project privately.
-Confirm the same owner, project, HTTPS OAuth endpoint and distinct device
-aliases for both default clients. To cover both in **one** approval run
-
-```sh
-python3 -I -B "HELPER" autosave --enable --both
-```
-
-Omit `--both` for this client alone. Explain the selected checkout, project,
-clients and personal audience. The standing approval covers the necessary
-native checks, optional session start, one de-identified decision, fix,
-finding, procedure or handoff after verified development, and readback.
-It excludes shared writes, raw material and session closure. Check any
-stricter instructions with the owner before enabling. Never change such
-instructions, hook trust or tool permissions implicitly.
-
-Only after this approval repeat the same command with `--apply`. Check
-`personal_autosave` with doctor in each selected client. The preference
-starts on the next recognized development prompt. It survives compatible
-plugin upgrades. To revoke, preview `autosave --disable` with the same
-client selection and apply on request. Preserve outstanding receipts.
+Use manage.py autosave --account to show the existing account settings link.
+Use --inherit to clear the local override and --both only for both default
+profiles. Never change account settings or sign-in from the plugin.
 
 ## Automatic approval of record updates
 
