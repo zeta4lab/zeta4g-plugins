@@ -56,9 +56,12 @@ class Lifecycle(unittest.TestCase):
         lab.setup()
         before = lab.policy.read_bytes()
         self.assertIn("Preview only", lab.manage("setup-global"))
-        self.assertFalse(lab.entry.exists())
+        self.assertFalse(lab.entry.parent.exists())
         with ThreadPoolExecutor(3) as pool:
-            list(pool.map(lambda _: lab.manage("setup-global", "--apply"), range(3)))
+            results = list(pool.map(lambda _: lab.manage("setup-global", "--apply"), range(3)))
+        self.assertEqual(sum("Global Pantry linked" in r for r in results), 1)
+        self.assertEqual(sum("already linked" in r for r in results), 2)
+        self.assertEqual(list(lab.entry.parent.iterdir()), [lab.entry])
         original = lab.entry.read_bytes(), lab.entry.stat().st_ino, lab.entry.stat().st_mtime_ns
         self.assertEqual(original[0].count(b"zeta4g-pantry:handoff"), 1)
         self.assertNotIn(str(lab.plugin).encode(), original[0])
@@ -78,6 +81,48 @@ class Lifecycle(unittest.TestCase):
         lab.manage("setup-global", "--restore", "--apply", ok=False)
         self.assertEqual(lab.entry.read_text(), "My custom entry")
         self.assertEqual(lab.policy.read_bytes(), before)
+
+    def test_setup_global_waits_for_skill_publication(self):
+        lab = self.lab
+        lab.setup()
+        lab.manage("setup-global", "--apply")
+        body = lab.entry.read_bytes()
+        # Pause a writer on either side of link(). Finish when the next setup
+        # requests the directory lock, without relying on process timing.
+        publish = """
+import fcntl, os, runpy, sys
+from pathlib import Path
+entry = Path(sys.argv.pop(1))
+pending = entry.with_name(".zp-fixture")
+writer = os.open(entry.parent, os.O_RDONLY | os.O_DIRECTORY)
+fcntl.flock(writer, fcntl.LOCK_EX)
+def finish(event, args):
+    if event == "fcntl.flock" and os.path.samefile(args[0], entry.parent) and pending.exists():
+        if not entry.exists():
+            entry.hardlink_to(pending)
+        pending.unlink()
+        os.close(writer)
+sys.addaudithook(finish)
+sys.argv.pop(0)
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        pending = lab.entry.with_name(".zp-fixture")
+        for stage in ("before link", "after link"):
+            with self.subTest(stage=stage):
+                lab.entry.unlink(missing_ok=True)
+                pending.write_bytes(body)
+                pending.chmod(0o600)
+                inode = pending.stat().st_ino
+                if stage == "after link":
+                    lab.entry.hardlink_to(pending)
+                # Without an active publisher, neither a stray file nor a second link is safe.
+                lab.manage("setup-global", "--apply", ok=False)
+                self.assertEqual(lab.entry.exists(), stage == "after link")
+                result = lab.run("python3", "-I", "-B", "-c", publish, lab.entry,
+                                 lab.plugin / "hooks/manage.py", "setup-global", "--apply")
+                self.assertIn("already linked", result)
+                self.assertFalse(pending.exists())
+                self.assertEqual((lab.entry.stat().st_ino, lab.entry.read_bytes()), (inode, body))
 
     def test_tampered_link_untrusted_helper_and_duplicate_plugins(self):
         lab = self.lab

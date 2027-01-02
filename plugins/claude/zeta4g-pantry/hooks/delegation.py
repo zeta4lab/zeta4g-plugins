@@ -185,7 +185,13 @@ def check_runtime(profile, base, automatic=False, cwd=None):
 
 def setup(args):
     check_installation()
-    current = inspect()
+    # The publisher briefly exposes a staged file, then two names for one inode.
+    # Inspect an existing directory under its write lock. Preview must not create it.
+    if check_directory():
+        with lock(DIRECTORY):
+            current = inspect()
+    else:
+        current = "absent", None
     state, _ = current
     if args.restore:
         if state != "linked":
