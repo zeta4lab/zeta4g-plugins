@@ -1,13 +1,20 @@
 # Zeta4G Pantry
 
-[한국어](README.ko.md) · **Claude Code · Codex · Antigravity CLI `0.6.2`**
+[한국어](README.ko.md) · **Claude Code · Codex · Antigravity CLI `0.7.0`**
 
 Keep a development checkpoint per checkout. Resume after interruptions and
 verify approved handoffs against your own Zeta4G memory service.
 
-Choose the package for the CLI you use. Codex and Claude Code install
-`zeta4g-pantry@zeta4g` from their own marketplace at the repository root.
-Antigravity CLI installs its package folder directly.
+## Installation source
+
+For remote memory, switch to Base, MCP and `z4g` 2.0.0 first. Once Pantry
+`v0.7.0` is published, use a separate clean checkout pinned to that tag.
+Compare `git rev-parse HEAD` with the published release commit and keep the
+checkout read-only. The default branch can contain newer hooks under an
+older version label. Avoid updating a marketplace that follows `main`.
+
+Codex and Claude Code install `zeta4g-pantry@zeta4g` from their respective
+local marketplaces at that root. Antigravity CLI installs a verified folder.
 
 | CLI | Install and configure | Package | Marketplace | Tests |
 | --- | --- | --- | --- | --- |
@@ -44,17 +51,17 @@ first request. That request can set the session title too.
 Keep one installed plugin, reviewed hooks and your existing
 OAuth and GitHub logins on each client. Explicit local limits take priority.
 
-## Work records in this development checkout
+## Work records in 0.7.0
 
-**The published 0.6.2 package still saves summaries.** The next version
-treats every request in a registered repository as development work,
-including questions and short replies. It respects the requested scope.
+Pantry 0.6.2 saved summaries. **Pantry 0.7.0** treats every request in a
+registered repository as development work, including questions and short
+replies. It respects the requested scope.
 Asking for a review or a prompt draft gives no permission to edit or run it.
 
-Switch the MCP server, `z4g` and all three clients' Pantry packages together.
-This checkout uses [memory v2](docs/memory.md). Resolve unconfirmed knowledge
-writes under their original contract first. Preserve the work queue. The sender
-checks the current account and binding with `z4g memory brief --stdin`.
+Pause delivery while switching to [memory v2](docs/memory.md). Resolve
+unconfirmed writes under their original contract and keep queued work
+with its original keys. The sender checks the current account and
+binding with `z4g memory brief --stdin`.
 If the CLI or server is older, keep working locally and check delivery.
 
 On eligible personal write projects, Pantry records the original request,

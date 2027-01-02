@@ -2,7 +2,7 @@
 
 [English](README.md) · [플러그인](../../plugins/claude/zeta4g-pantry/) · [저장소 안내](../../README.ko.md)
 
-**버전 `0.6.2`** · Claude Code 2.1.357+, Git, Python 3.11 이상
+**버전 `0.7.0`** · Claude Code 2.1.357+, Git, Python 3.11 이상
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하세요.
@@ -11,12 +11,13 @@
 
 [다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [작업 기록과 저장 제외](../personal-autosave.ko.md)
 
-**이 개발본은 [기억 도구 v2](../memory.ko.md)와 작업 기록을 사용합니다.**
-서버와 `z4g`, Pantry를 함께 전환하세요. 공개된 0.6.2는 요약을 저장합니다.
+**Pantry 0.7.0은 [기억 도구 v2](../memory.ko.md)와 작업 기록을 사용합니다.**
+0.6.2는 요약을 저장했습니다. 원격 메모리를 쓴다면 Pantry를 갱신하기 전에
+Base·MCP·`z4g`를 2.0.0으로 맞추세요.
 
 ## 설치하기
 
-설치를 시험할 때는 새 프로필에서 신뢰하는 저장소 루트로 이동하세요.
+새 프로필에서는 [검증한 `v0.7.0` 원본](../../README.ko.md#설치-원본)의 루트로 이동하세요.
 로컬 마켓플레이스는 저장소의 코드를 직접 읽을 수 있습니다.
 기존 프로필에 같은 이름의 `zeta4g` 마켓플레이스를 중복 등록하지 마세요.
 
@@ -147,7 +148,8 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 
 ## 갱신과 제거
 
-호환 버전은 `claude plugin update zeta4g-pantry@zeta4g --scope user`로 갱신하고
+마켓플레이스가 검증한 릴리스 커밋을 가리키는지 확인하세요.
+`claude plugin update zeta4g-pantry@zeta4g --scope user`로 갱신하고
 훅을 검토한 뒤 다시 여세요. 전역 연결을 다시 실행할 필요가 없습니다.
 제거 전에는 미확인 작업을 정리하고 설정 스킬에서 전역 연결 복원을 요청하세요.
 데이터를 남기려면 `claude plugin uninstall zeta4g-pantry@zeta4g --scope user --keep-data`를

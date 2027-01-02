@@ -6,9 +6,9 @@ Save a decision in Codex and pick up the work in your next session. Pantry
 pairs a local development checkpoint with a handoff you can verify against
 your own Zeta4G memory service.
 
-**Version `0.6.2`** · Codex CLI · Git · Python 3.11+
+**Version `0.7.0`** · Codex CLI · Git · Python 3.11+
 Linux and Apple Silicon macOS are the test targets. See [verification](testing.md)
-for what has run. This checkout is under development.
+for what has run.
 
 > **[License](../../LICENSE)** — Personal and internal organizational use on
 > infrastructure you control is permitted. Providing the software or its
@@ -23,8 +23,9 @@ the manual instructions below for local, read-only, shared or individual grants.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
 
-**This checkout uses [memory v2](../memory.md) and work records.** Switch
-the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
+**Pantry 0.7.0 uses [memory v2](../memory.md) and work records.**
+Pantry 0.6.2 saved summaries. For remote memory, switch to Base, MCP
+and `z4g` 2.0.0 before updating Pantry.
 
 ## How a handoff works
 
@@ -56,24 +57,22 @@ For direct memory calls, [choose a scope per checkout](connections.md#manual-mem
 One person can use the same project on multiple devices with
 `--memory-scope personal`. Give each device its own alias and session.
 Use `shared` only for a separately approved audience, or `local` to keep
-checkpoints without MCP. Version 2 requires a matching server mode and
+checkpoints without MCP. Policy version 2 requires a matching server mode and
 current project access before recall or storage. On each request use
 `memory_brief` without `project`, then with the project and explicit scope
 flag. Use the v2 server, CLI and plugin together. An upgrade leaves existing records and permissions intact.
 
-## Install the GitHub preview
+## Install from a pinned release
 
-Use the checkout containing `plugins/codex/zeta4g-pantry`. From the repository root
-run the following in a trusted shell.
+In a fresh profile, run these commands at the root of the
+[verified `v0.7.0` checkout](../../README.md#installation-source).
 
 ```sh
 codex plugin marketplace add "$PWD"
 codex plugin add zeta4g-pantry@zeta4g
 ```
 
-Once your chosen GitHub branch contains this package, you can use
-`codex plugin marketplace add zeta4lab/zeta4g-plugins` in place of the first
-command for the default branch. Use one source named `zeta4g` per profile. If a development copy such as
+Use one source named `zeta4g` per profile. If a development copy such as
 `zeta4g-local` is also installed, leave only the intended Pantry copy enabled.
 The source name does not decide where memory is stored. Keep any pending
 handoff in the old copy until it is reconciled; switching the enabled copy
@@ -89,11 +88,10 @@ already registered device. Review the proposed change before applying it.
 The global skill keeps existing device checks and delegates the workflow
 to one active `zeta4g-pantry:handoff`. It adds no hooks.
 
-For most compatible releases, update only the plugin. Version `0.6.2` adds a
-`PreToolUse` guard for Bash commands that name the `z4g` login file.
-After updating, Codex asks you to trust the hooks again. Review them in
-`/hooks` before reopening Codex. The guard cannot block calls until you
-trust it. The global file stays in place. The
+Version `0.6.2` introduced a `PreToolUse` guard for Bash commands that
+name the `z4g` login file. After updating, review all 10 commands in
+`/hooks` on each device, renew trust and reopen Codex. The guard cannot
+block calls until you trust it. The global file stays in place. The
 [doctor skill](lifecycle.md#global-delegation) checks the link and
 flags duplicate enabled plugins. Each device keeps its own permissions,
 credentials and checkpoint data.
@@ -106,9 +104,10 @@ to pick up the new linked worktree rules. An older checker can still report
 ## Move from the Workflow preview
 
 Back up your private policy and finish or reconcile pending memory saves before
-switching. Remove `zeta4g-workflow@zeta4g`, refresh the GitHub marketplace, then
-install Pantry. Reuse the existing approved `my-zeta4g` connection and verify
-your exact project and checkout with the setup and doctor skills. Review the
+switching. Remove `zeta4g-workflow@zeta4g` and install Pantry from the
+[verified release](#install-from-a-pinned-release). Reuse the existing
+approved `my-zeta4g` connection and verify your exact project and checkout
+with the setup and doctor skills. Review the
 Pantry hooks anew. Do not delete your Zeta4G data or old pending checkpoints
 to force a clean installation.
 

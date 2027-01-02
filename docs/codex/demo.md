@@ -16,9 +16,8 @@ temporary directory, sets a fresh HOME and CODEX_HOME, and runs the installed
 Codex CLI. It asks the local App Server for the skill and hook lists. It
 does not trust hooks or make a model request.
 
-아래는 표본 스킬이 추가되기 전 Linux ARM64와 Codex CLI 0.180.0에서 실행한
-결과입니다. 이번 후보의 설치 시험은 기존 훅 수를 유지하고 `sample`을 포함한
-스킬 다섯 개를 확인하도록 바뀌었습니다.
+아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 **0.6.2의 결과**입니다.
+0.7.0 설치 시험은 훅 명령 10개와 `sample`을 포함한 스킬 5개를 확인합니다.
 
 ```text
 Installed zeta4g-pantry@zeta4g 0.6.2
@@ -34,7 +33,7 @@ Removed the plugin and marketplace from the test profile
 
 ## Install in your own profile
 
-Use one set of commands in the [installation guide](README.md#install-the-github-preview).
+Use the [pinned release instructions](README.md#install-from-a-pinned-release).
 Then configure the [memory connection](connections.md). From the **target Git
 checkout** ask Codex to run the Pantry setup skill. You can also run the
 same helper yourself. Set `PANTRY_ROOT` to the absolute installed plugin
@@ -111,15 +110,14 @@ created a new skill, restore removes just that entry. The backup stays private.
 
 ## Update or remove
 
-For a GitHub marketplace refresh the snapshot and install the reviewed version.
-For a local marketplace, switch the checkout to the reviewed version first and
-use just the second command. If pinned to a Git ref, update that pin to the
-intended release first. After updating, review `/hooks` and reopen Codex.
-The new Bash guard in 0.6.2 cannot block access to the `z4g` login file
-until you trust it.
+Resolve outstanding writes and keep the queue. Confirm that the one
+`zeta4g` marketplace points at the [verified release commit](../../README.md#installation-source)
+before running the command below. If it follows `main`, stop and check the
+source first. After updating, review all 10 commands in `/hooks` on each
+device, renew trust and reopen Codex. The Bash guard introduced in 0.6.2
+cannot block access to the `z4g` login file until you trust it.
 
 ```sh
-codex plugin marketplace upgrade zeta4g
 codex plugin add zeta4g-pantry@zeta4g
 ```
 
