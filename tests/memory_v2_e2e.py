@@ -16,6 +16,7 @@ from tests import repositories, trace
 from tests.agy.test_workspaces import Workspaces
 from tests.contract_v2 import Queue, sender, work
 from tests.test_sender import record
+from tests.test_samples import invoke, proposal
 from tests.test_work_hooks import stop, wait_for
 from tests.work import Events, rows
 
@@ -143,6 +144,85 @@ def model(cfg, agent, name, args):
     return obj
 
 
+# Fixed synthetic Q&A pairs stand in for the host. No model or training call.
+PAIRS = {
+    "claude": ("decision", "Which ID goes on a retry?", "Reuse the original request ID."),
+    "codex": ("procedure", "How do I check an archive?", "Verify each part against its manifest."),
+    "agy": ("discovery", "What does a missing receipt mean?", "A missing receipt leaves delivery unconfirmed."),
+}
+
+
+def lose_one_reply(binary, home):
+    """Discard only a successful real CLI save. Keep only the two request hashes."""
+    folder = home / "sample-test"
+    folder.mkdir()
+    relay = folder / "z4g"
+    relay.write_text("#!/usr/bin/python3 -I\nbinary = " + repr(binary) + "\n" + r'''
+from hashlib import sha256
+import os, subprocess, sys
+from pathlib import Path
+if sys.argv[1:] != ["memory", "sample", "save"]:
+    os.execv(binary, [binary, *sys.argv[1:]])
+raw = sys.stdin.buffer.read()
+reply = subprocess.run([binary, *sys.argv[1:]], input=raw, capture_output=True, check=True)
+log = Path(__file__).with_name("hashes")
+first = not log.exists()
+with log.open("a") as out:
+    print(sha256(raw).hexdigest(), file=out)
+if first:
+    sys.exit(75)
+sys.stdout.buffer.write(reply.stdout)
+''')
+    relay.chmod(0o700)
+    return folder
+
+
+def samples(cfg, lab, agent, item, mid):
+    turn = item["turn"]
+    target = dict(project=item["project"], repository_binding=item["repository_binding"])
+    source = dict(target, memory_id=mid)
+    _, question, answer = PAIRS[agent]
+
+    def send(op, data):
+        return invoke(lab, agent, turn, op, data)
+
+    ref = send("check", source)
+    assert ref["status"] == "missing" and ref["content"] == answer
+    assert ref["source_hash"] == sha256(answer.encode()).hexdigest()
+    draft = proposal(source, ref, question, answer)
+    if agent == "claude":
+        folder = lose_one_reply(cfg["binary"], lab.home)
+        saved = invoke(lab, agent, turn, "save", draft, PATH=str(folder) + os.pathsep + lab.env["PATH"])
+        first, retry = (folder / "hashes").read_text().splitlines()
+        assert first == retry
+    else:
+        saved = send("save", draft)
+    assert saved == dict(status="active", id=ref["id"], preview=dict(question=question, answer=answer))
+    active = dict(id=ref["id"], source_hash=ref["source_hash"])
+    assert send("check", source) == dict(active, status="active")
+    if agent == "agy":
+        assert send("reject", dict(source, **active)) == dict(status="rejected", id=ref["id"])
+        assert send("check", source) == {"status": "rejected"}
+    if agent == "codex":
+        doc = lab.repo / cfg["path"]
+        doc.parent.mkdir()
+        doc.write_bytes(cfg["document"].encode())
+        origin = dict(target, document_path=cfg["path"], source_hash=cfg["digest"])
+        assert send("check", dict(origin, source_hash="f"*64)) == {"status": "skipped"}
+        checked = send("check", origin)
+        answer = "Run tool --help to list its options."
+        assert checked["content"] == answer + "\r\n[redacted]\n[redacted]"
+        question = "How do I list the options?"
+        draft = proposal(origin, checked, question, answer)
+        doc.write_bytes(b"changed")
+        assert send("save", draft) == {"status": "skipped"}
+        doc.write_bytes(cfg["document"].encode())
+        assert send("save", draft) == dict(status="active", id=checked["id"],
+                                          preview=dict(question=question, answer=answer))
+        assert send("check", origin) == dict(status="active", id=checked["id"], source_hash=cfg["digest"])
+    return ref["id"]
+
+
 def host(cfg, case, agent, client, expected):
     lab = client.lab
     lab.env["PATH"] = os.environ["PATH"]
@@ -166,7 +246,11 @@ def host(cfg, case, agent, client, expected):
             notices.append(str(client.post(event, reply)))
         return reply
 
+    prompt = f"Save the verified {PAIRS[agent][0]} in alpha. Create a Pantry Q&A sample from that exact memory."
+    if agent == "codex":
+        prompt += f" Also sample the approved {cfg['path']} with SHA-256 {cfg['digest']}."
     if agent == "agy":
+        lab.text = prompt + " Then reject that memory sample."
         lab.oauth(cfg["url"])
         login(cfg, lab.home)
         assert "pantry_workspaces" in lab.invoke()
@@ -174,11 +258,11 @@ def host(cfg, case, agent, client, expected):
         resolved = call("pantry_repository", **client.query)
     else:
         lab.event("SessionStart", source="startup")
-        assert "repository=" + repositories.KEY in str(client.submit())
+        assert "repository=" + repositories.KEY in str(client.submit(prompt))
         resolved = call("pantry_repository", repository=repositories.KEY)
     binding = resolved["binding"]
     assert binding and resolved["project"] == "alpha" and resolved["agent"] == agent
-    lab.checkpoint("begin", title="Repair search", goal="Find records", plan="Run tests")
+    lab.checkpoint("begin", title="Curate samples", goal="Sample verified knowledge", plan="Check each source")
     grant = call("memory_brief")
     assert grant["projects"] == ["alpha"] and grant["personal_autosave"]["state"] == "unset"
     assert sum("sessions[0]" in s for s in notices) == 1
@@ -192,8 +276,8 @@ def host(cfg, case, agent, client, expected):
         assert previous["next_steps"] == "Run integration [JOINT_SAMPLE]"
         assert previous["open_questions"] == "Ship when? [JOINT_SAMPLE]"
         assert "start_key" not in previous and "turn" not in previous
-    saved = call("memory_save", project="alpha", agent=agent, device=item["device"], type="decision",
-                 basis="verified", title="Fixture " + agent, content="Verified knowledge for " + agent,
+    saved = call("memory_save", project="alpha", agent=agent, device=item["device"], type=PAIRS[agent][0],
+                 basis="verified", title="Fixture " + agent, content=PAIRS[agent][2],
                  request_id="save-" + agent, scope="personal", start_key=item["start_key"], refs=["pr:71"])
     mid = saved["id"]
     [result] = call("memory_get", project="alpha", ids=[mid], refs=["pr:71"])["items"]
@@ -201,6 +285,7 @@ def host(cfg, case, agent, client, expected):
     paths = call("memory_trace", **trace(71))["paths"]
     assert any(artifact == {"artifact": "pr:alpha:71"} and memory["id"] == mid
                for artifact, memory in (path["nodes"] for path in paths))
+    sample_id = samples(cfg, lab, agent, item, mid)
     event = SimpleNamespace(case=case, lab=lab, agent=agent)
     assert all(v["session"] != saved["session_id"] for v in expected.values())
     fields = {"derived": [mid]}
@@ -228,7 +313,7 @@ def host(cfg, case, agent, client, expected):
         latest = after["sessions"][0]
         assert latest["handoff"] and latest["id"] == saved["session_id"] and "next_steps" not in latest
         assert latest["open_questions"] == fields["open_questions"]
-    expected[item["turn"]] = dict(agent=agent, session=saved["session_id"], derived=mid)
+    expected[item["turn"]] = dict(agent=agent, session=saved["session_id"], derived=mid, sample_id=sample_id)
 
 
 def main():

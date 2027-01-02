@@ -1,4 +1,4 @@
-"""Preview and apply Antigravity checkout bindings without starting an MCP client."""
+"""Manage Pantry for a checkout. Only explicit sample operations use the memory CLI."""
 import argparse
 import json
 import os
@@ -15,6 +15,7 @@ import memory
 import registrations
 import recall
 import revision
+import sample
 from state import (AGY, Binding, MANUAL_SCOPES, POLICY, atomic, check_installation_files, device_policy,
                    lock, private_dir, repository)
 
@@ -216,6 +217,7 @@ def main():
     automatic.add_argument("--apply", action="store_true")
     automatic.set_defaults(run=configure_autosave)
     revision.arguments(commands, configure_updates)
+    sample.arguments(commands)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
     recall.arguments(commands, binding, guard=check_installation)

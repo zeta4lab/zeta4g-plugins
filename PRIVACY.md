@@ -122,6 +122,22 @@ Pantry stores only digests of the records it read. `updates --auto` stores the
 checkout path, project name and a digest of the server connection locally until
 `updates --ask`.
 
+## Requested Q&A samples
+
+The sample skill uses the current registered checkout and personal CLI login.
+It checks one selected memory ID or approved relative path and SHA-256.
+Only a missing sample allows reading that source. The installed helper uses
+the project's existing secret masking access before returning evidence to
+the host agent and before sending Q&A. Unknown values can remain visible.
+An unavailable check stops sampling. No new permissions are requested.
+
+The sample service stores Q&A, source ID or path and hash, project, owner,
+agent, device, actual model ID, time and status. Rejection preserves a veto.
+The agent can show a short preview after confirmation. Host conversations
+and ordinary work records can include the tool inputs, masked evidence
+and examples. Consider that exposure before requesting samples. Pantry
+adds no separate provider call, local draft store or training job.
+
 ## Work records and local retention
 
 - The hook takes request and stop markers. A separate sender can read the

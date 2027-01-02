@@ -28,6 +28,11 @@ and stop there. For all other requests, continue below.
 If active copies conflict, pause Pantry operations and resolve the conflict
 before using memory or running a second workflow.
 
+Only when the user explicitly requests Pantry Q&A samples, follow
+`zeta4g-pantry:sample` with this turn's existing registration and access
+brief. Skip project recall, ordinary knowledge writes and new links for
+that task. Keep one checkpoint and report workflow.
+
 ## Account-linked checkouts
 
 Use only the current installed hook. A local-only instruction, storage

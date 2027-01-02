@@ -1,4 +1,4 @@
-"""Set up or diagnose Pantry from a checkout. Never print connection values."""
+"""Manage Pantry for a checkout. Never print connection values."""
 import argparse
 import json
 import os
@@ -19,6 +19,7 @@ import connection
 import registrations
 import recall
 import revision
+import sample
 import titles
 from state import (Binding, CODEX, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
@@ -326,6 +327,7 @@ def main():
     automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
     automatic.set_defaults(run=configure_autosave)
     revision.arguments(commands, configure_updates)
+    sample.arguments(commands)
     check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
     output = check.add_mutually_exclusive_group()
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")

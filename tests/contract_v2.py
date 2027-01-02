@@ -170,9 +170,9 @@ class Native(unittest.TestCase):
             return any(re.fullmatch(group["matcher"], name) for group in hooks[phase])
 
         # Pre/post must still handle calls omitted from the narrower permission matcher.
-        for op in ("get", "save", "link", "work_turn", "work_export", "secret_get"):
+        for op in ("get", "save", "link", "work_turn", "work_export", "secret_get", "sample"):
             self.assertTrue(matches("PreToolUse", op) and matches("PostToolUse", op))
-        for op in ("work_turn", "work_export", "secret_get", "link", "supersede"):
+        for op in ("work_turn", "work_export", "secret_get", "sample", "link", "supersede"):
             self.assertFalse(matches("PermissionRequest", op))
         self.assertTrue(matches("PermissionRequest", "get"))
         self.assertFalse(matches("PermissionRequest", "update"))
@@ -212,6 +212,7 @@ class Native(unittest.TestCase):
                 policy = delivery.grant(agent=agent, binding=None)
                 self.call(e, "brief", {}, policy)
                 self.call(e, "projects", {}, deny=True)
+                self.call(e, "sample", dict(project="alpha", agent=agent, mode="check", memory_id=knowledge.MID), deny=True)
                 [item] = rows(e.lab)
                 project = dict(project="alpha")
                 own = dict(project, shared=False)

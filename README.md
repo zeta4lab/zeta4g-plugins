@@ -75,8 +75,10 @@ If it cannot deliver, continue working and check `doctor --json`.
 
 ## One workflow per request
 
-Each package provides setup, doctor, status and handoff skills. The optional
-personal `pantry` entry delegates to handoff once. On resume, reuse the
+Each package provides setup, doctor, status, handoff and sample skills.
+The [sample skill](docs/memory.md#pantry-qa-samples) runs only when you
+request Q&A from specific personal sources or reject a sample.
+The optional personal `pantry` entry delegates to handoff once. On resume, reuse the
 existing goal and evidence. Give each client its own device alias and session.
 
 | Host | Hook commands | Events | Separate login file guard |

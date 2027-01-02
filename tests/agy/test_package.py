@@ -5,7 +5,7 @@ import unittest
 
 from .lab import PACKAGE, ROOT, VERSION
 
-SKILLS = ("handoff", "setup", "doctor", "status")
+SKILLS = ("handoff", "setup", "doctor", "status", "sample")
 
 
 class Package(unittest.TestCase):
@@ -19,7 +19,8 @@ class Package(unittest.TestCase):
 
     def test_exact_package_no_cross_host_or_absolute_paths(self):
         files = {"LICENSE", "LICENSE-APACHE", "README.md", "plugin.json", "hooks.json", "assets/logo.svg",
-                 "hooks/gate.sh", "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
+                 "hooks/gate.sh", "hooks/sample.py",
+                 "skills/zeta4g-handoff/contract.py", "skills/zeta4g-handoff/GOAL-CONTRACT.md"}
         files.update(f"skills/zeta4g-{name}/SKILL.md" for name in SKILLS)
         files.update(f"hooks/{name}.py" for name in ("autosave", "checkpoint", "connection", "artifacts", "away", "denial", "exclusions", "work", "report", "capture", "transcript", "sender", "wire", "recall", "references", "registrations", "revision", "lifecycle", "manage",
                                                      "memory", "run", "state", "title_policy", "titles",

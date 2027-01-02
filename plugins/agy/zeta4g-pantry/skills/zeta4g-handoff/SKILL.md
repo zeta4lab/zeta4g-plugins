@@ -22,6 +22,11 @@ For setup use `zeta4g-setup`. For configuration diagnostics use
 `zeta4g-doctor`. For a status-only request use `zeta4g-status`. Follow only
 the matching procedure and stop there.
 
+Only when the user explicitly requests Pantry Q&A samples, follow
+`zeta4g-sample` with this turn's existing registration and access
+brief. Skip project recall, ordinary knowledge writes and new links for
+that task. Keep one checkpoint and report workflow.
+
 ## Personal workspaces
 
 For every request, follow only the installed hook's next instruction.

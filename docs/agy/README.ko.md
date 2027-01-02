@@ -104,6 +104,7 @@ agy CLI 1.6.5는 첫 훅에 로컬 제목 서비스 정보를 전달하지 않�
 | --- | --- |
 | `/zeta4g-setup` | 등록 미리보기와 적용 |
 | `/zeta4g-doctor` | 설치와 연결을 오프라인으로 진단 |
+| `/zeta4g-sample` | 지정한 근거의 [질문·답변 표본](../memory.ko.md#pantry-질문답변-표본) 생성·거절 |
 | `/zeta4g-status` | 진행 기록과 미확인 저장 보기 |
 | `/zeta4g-handoff` | 요청을 한 번 정리하고 인수인계 검증 |
 

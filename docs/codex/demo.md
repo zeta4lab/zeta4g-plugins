@@ -16,7 +16,9 @@ temporary directory, sets a fresh HOME and CODEX_HOME, and runs the installed
 Codex CLI. It asks the local App Server for the skill and hook lists. It
 does not trust hooks or make a model request.
 
-아래는 Linux ARM64와 Codex CLI 0.180.0에서 실행한 결과입니다.
+아래는 표본 스킬이 추가되기 전 Linux ARM64와 Codex CLI 0.180.0에서 실행한
+결과입니다. 이번 후보의 설치 시험은 기존 훅 수를 유지하고 `sample`을 포함한
+스킬 다섯 개를 확인하도록 바뀌었습니다.
 
 ```text
 Installed zeta4g-pantry@zeta4g 0.6.2

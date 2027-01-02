@@ -136,6 +136,7 @@ flowchart LR
 | --- | --- |
 | `zeta4g-pantry:setup` | “이 작업 트리만 별도로 등록할 설정을 보여줘.” |
 | `zeta4g-pantry:doctor` | “서버에 접속하지 말고 설정이 맞는지 확인해 줘.” |
+| `zeta4g-pantry:sample` | “이 절차 ID로 [질문·답변 표본](../memory.ko.md#pantry-질문답변-표본) 하나를 만들어 줘.” |
 | `zeta4g-pantry:status` | “확인이 덜 된 저장이나 이전에 하던 작업이 있어?” |
 | `zeta4g-pantry:handoff` | “지난번에 결정한 내용과 남은 테스트를 확인하고 이어서 작업해 줘.” |
 

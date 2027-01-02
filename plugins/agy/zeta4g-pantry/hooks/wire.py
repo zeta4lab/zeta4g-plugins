@@ -169,11 +169,16 @@ def packets(item, record, values, *, review=False, close=False):
 
 if __name__ == "__main__":
     # Run only as the isolated child of 'memory secret exec'. Its stdin comes from
-    # the worker. The worker never receives the injected environment or secret values.
+    # the sender or the explicit sample skill. Neither receives the injected values.
     try:
         names = sys.argv[1:]
         data = json.load(sys.stdin)
-        for op, payload in packets(values={name: os.environ[name] for name in names}, **data):
+        values = {name: os.environ[name] for name in names}
+        if set(data) == {"sample"}:
+            mask = masker(values.values())
+            print(encode([mask(field) for field in data["sample"]]))
+            sys.exit(0)
+        for op, payload in packets(values=values, **data):
             sys.stdout.buffer.write(op.encode() + b" " + payload + b"\n")
     except Reject:
         sys.exit(2)

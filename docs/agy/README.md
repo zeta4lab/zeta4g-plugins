@@ -109,6 +109,7 @@ closed.
 | --- | --- |
 | `/zeta4g-setup` | Preview or apply a registration |
 | `/zeta4g-doctor` | Check the installation and binding offline |
+| `/zeta4g-sample` | Create or reject a selected [Q&A sample](../memory.md#pantry-qa-samples) |
 | `/zeta4g-status` | Inspect checkpoints and pending saves |
 | `/zeta4g-handoff` | Clarify a request once and verify a handoff |
 

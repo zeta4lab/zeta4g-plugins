@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = {client: Path("plugins") / client / "zeta4g-pantry"
             for client in ("codex", "claude", "agy")}
 COMMON = ("artifacts", "away", "checkout", "memory", "denial", "github", "guard", "exclusions", "work", "report", "recall", "references",
-          "capture", "sender", "wire", "registrations", "revision", "title_policy", "workspaces")
+          "capture", "sample", "sender", "wire", "registrations", "revision", "title_policy", "workspaces")
 ACCOUNT_CLIENTS = ("autosave", "discovery", "enrollment")
 
 
@@ -26,6 +26,8 @@ def copies():
         skill = "zeta4g-handoff" if client == "agy" else "handoff"
         for name in ("contract.py", "GOAL-CONTRACT.md"):
             yield source / "skills/handoff" / name, package / "skills" / skill / name
+        sample = "zeta4g-sample" if client == "agy" else "sample"
+        yield source / "skills/sample/SKILL.md", package / "skills" / sample / "SKILL.md"
 
 
 def differences(root):
@@ -35,6 +37,8 @@ def differences(root):
                     or path.exists() and not path.is_file()):
                 raise ValueError(f"Expected a regular packaged file: {path.relative_to(root)}")
         data = (root / source).read_bytes()
+        if target.parts[-2:] == ("zeta4g-sample", "SKILL.md"):
+            data = data.replace(b"\nname: sample\n", b"\nname: zeta4g-sample\n", 1)
         dest = root / target
         if not dest.exists() or dest.read_bytes() != data:
             yield source, target, data

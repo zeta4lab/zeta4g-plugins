@@ -78,8 +78,8 @@ class Cli:
         except (OSError, subprocess.SubprocessError):
             raise Retry("offline") from None
 
-    def protected(self, ctx, item, record, **options):
-        """Secret lookups only after a bound brief. An empty list differs from a failed lookup."""
+    def mask_command(self, ctx):
+        """After a bound brief, return the isolated masker or None for an empty registry."""
         base = ["--project", ctx.project, "secret"]
         result = self.run([*base, "list"])
         if result.returncode:
@@ -93,13 +93,19 @@ class Cli:
         except (KeyError, TypeError, ValueError):
             raise Retry("masking") from None
         if not names:
-            return list(packets(item, record, {}, **options))
+            return None
         args = [*base, "exec"]
         for name in names:
             args.extend(["--name", name])
         child = [sys.executable, "-I", "-B", str(Path(__file__).resolve().with_name("wire.py"))]
+        return [*args, "--", *child, *names]
+
+    def protected(self, ctx, item, record, **options):
+        command = self.mask_command(ctx)
+        if not command:
+            return list(packets(item, record, {}, **options))
         raw = work.encode(dict(item=item, record=record, **options)).encode()
-        result = self.run([*args, "--", *child, *names], raw)
+        result = self.run(command, raw)
         if result.returncode == 2:
             raise Reject("invalid")
         if result.returncode or not result.stdout:

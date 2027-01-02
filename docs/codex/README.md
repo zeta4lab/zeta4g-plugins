@@ -133,6 +133,7 @@ to force a clean installation.
 | --- | --- |
 | `zeta4g-pantry:setup` | “Preview read access for project alpha on this checkout. Use Example and workstation as aliases.” |
 | `zeta4g-pantry:doctor` | “Check Pantry settings without contacting MCP.” |
+| `zeta4g-pantry:sample` | “Create one [Q&A sample](../memory.md#pantry-qa-samples) from this procedure ID.” |
 | `zeta4g-pantry:status` | “Which project is active, and which handoffs still need verification?” |
 | `zeta4g-pantry:handoff` | “Resume the last verified decision and list the checks still to run.” |
 

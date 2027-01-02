@@ -16,7 +16,7 @@ jobs:
   shared:
     name: Shared Pantry files
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -24,7 +24,8 @@ jobs:
       - run: python3 -B scripts/sync_shared.py --check
       - run: >-
           python3 -B -m unittest tests.test_sync_shared tests.test_registrations tests.test_references
-          tests.test_recall tests.test_guard tests.test_delivery tests.test_knowledge tests.test_sender tests.test_work_hooks
+          tests.test_recall tests.test_guard tests.test_delivery tests.test_knowledge tests.test_samples
+          tests.test_sender tests.test_work_hooks
 
   preview:
     name: Codex on ${{ matrix.os }} with Python ${{ matrix.python }}

@@ -12,6 +12,7 @@ defaults to local checkpoints. Use a separate device alias for each client.
 | [zeta4g-setup](skills/zeta4g-setup/SKILL.md) | Register a checkout |
 | [zeta4g-doctor](skills/zeta4g-doctor/SKILL.md) | Check the local registration and installation |
 | [zeta4g-status](skills/zeta4g-status/SKILL.md) | Inspect the current checkpoint and pending work |
+| [zeta4g-sample](skills/zeta4g-sample/SKILL.md) | Create or reject a requested personal Q&A sample |
 | [zeta4g-handoff](skills/zeta4g-handoff/SKILL.md) | Clarify a request once, recover work and verify a handoff |
 
 Remote memory requires your own user-level `my-zeta4g` MCP server and an

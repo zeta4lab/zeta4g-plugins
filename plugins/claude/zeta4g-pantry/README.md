@@ -20,6 +20,7 @@ shortcut is optional. A compatible upgrade keeps the existing link.
 | [setup](skills/setup/SKILL.md) | Bind a checkout or link the optional personal `/pantry` shortcut |
 | [doctor](skills/doctor/SKILL.md) | Check the local binding, conflicts and personal skill |
 | [status](skills/status/SKILL.md) | Inspect the current checkpoint and pending work |
+| [sample](skills/sample/SKILL.md) | Create or reject a requested personal Q&A sample |
 | [handoff](skills/handoff/SKILL.md) | Clarify a request once, recover work and verify a handoff |
 
 Remote memory requires your own `my-zeta4g` user MCP server and an explicit

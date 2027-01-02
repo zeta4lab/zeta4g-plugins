@@ -26,7 +26,7 @@ claude plugin install zeta4g-pantry@zeta4g --scope user
 claude plugin details zeta4g-pantry@zeta4g
 ```
 
-Check that one copy provides four skills and nine hook commands across eight events. Review `/hooks`
+Check that one copy provides five skills and nine hook commands across eight events. Review `/hooks`
 and restart Claude Code. This package does not install an MCP server.
 
 ## Bind one checkout
@@ -66,6 +66,7 @@ in the default profile. It delegates to the active `zeta4g-pantry:handoff`
 without pinning a cache path. Existing custom skills are preserved. Inspect
 `/zeta4g-pantry:doctor` for the local binding, duplicates and link status.
 Use `/zeta4g-pantry:status` to inspect pending work.
+Use `/zeta4g-pantry:sample` for an explicit [Q&A sample request](../memory.md#pantry-qa-samples).
 
 ## Reuse an existing OAuth connection
 

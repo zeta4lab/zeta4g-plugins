@@ -28,7 +28,7 @@ claude plugin install zeta4g-pantry@zeta4g --scope user
 claude plugin details zeta4g-pantry@zeta4g
 ```
 
-활성 설치본 하나에 스킬 4개와 이벤트 8종의 훅 명령 9개가 있는지 확인하세요. `/hooks`에서
+활성 설치본 하나에 스킬 5개와 이벤트 8종의 훅 명령 9개가 있는지 확인하세요. `/hooks`에서
 명령을 검토하고 Claude Code를 다시 여세요. MCP 서버는 별도로 관리합니다.
 
 ## 작업 경로와 전역 스킬 연결하기
@@ -66,6 +66,7 @@ claude plugin details zeta4g-pantry@zeta4g
 `zeta4g-pantry:handoff`에 한 번만 위임합니다. `/zeta4g-pantry:doctor`에서
 `global_skill=linked`와 `duplicate_plugins=false`를 확인하세요.
 `/zeta4g-pantry:status`로 미확인 작업을 볼 수 있습니다.
+`/zeta4g-pantry:sample`로 [질문·답변 표본](../memory.ko.md#pantry-질문답변-표본)을 직접 요청할 수 있습니다.
 
 ## 기존 OAuth 연결 사용하기
 
