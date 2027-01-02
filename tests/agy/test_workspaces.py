@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 from tests import briefing
 import unittest
+import uuid
 
 from tests.codex.test_workspaces import PROJECT, REVISION, selector
 from tests.repositories import BINDING, KEY, clone, git, identify
@@ -40,7 +41,7 @@ class Workspaces(unittest.TestCase):
     def denied(self, op, args):
         self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory(op, args)).get("decision"), "deny")
 
-    def send_after_unset(self, mode, *, handoff=False):
+    def setup_sender(self, mode):
         lab = self.lab
         root = lab.home / "fixture"
         root.mkdir()
@@ -49,6 +50,11 @@ class Workspaces(unittest.TestCase):
         cli.chmod(0o700)
         (root / "mode").write_text(mode)
         lab.env["PATH"] = f"{root}:/usr/bin:/bin"
+        return root
+
+    def send_after_unset(self, mode, *, handoff=False):
+        lab = self.lab
+        root = self.setup_sender(mode)
         self.assertIn("pantry_workspaces", lab.invoke())
         self.call("pantry_workspaces", {}, self.policy)
         self.call("pantry_repository", self.query, self.resolved)
@@ -81,6 +87,99 @@ class Workspaces(unittest.TestCase):
 
     def test_explicit_handoff_still_checks_the_current_cli_policy(self):
         self.assertEqual(self.send_after_unset("excluded", handoff=True), ["status", "brief"])
+
+    def prepare_continuation(self, mode):
+        lab = self.lab
+        root = self.setup_sender("normal")
+
+        def start(text):
+            lab.text = text
+            self.assertIn("pantry_workspaces", lab.invoke())
+            self.call("pantry_workspaces", {}, self.policy)
+            self.call("pantry_repository", self.query, self.resolved)
+            self.call("memory_brief", self.bound, self.grant)
+
+        start("Design synthetic storage")
+        lab.checkpoint("pivot", title="Storage", goal="Review", plan="Transfer")
+        item, = rows(lab)
+        self.source = "ses-" + item["start_key"][3:] + "/" + item["turn"]
+        signal = dict(handoff=True, outcome="Previous design finished", next_steps="Check constraints")
+        event = SimpleNamespace(case=self, lab=lab, agent="agy")
+        notice = Events.report(event, item["turn"], signal)
+        self.assertRegex(notice, r"pc-[a-f0-9]{20}")
+        lab.stop(fullyIdle=False)
+        self.assertNotIn("end", rows(lab)[0])
+        lab.stop()
+        wait_for(lambda: not rows(lab))
+        (root / "mode").write_text(mode)
+        lab.sid = str(uuid.uuid4())
+        start("이어서")
+        return root
+
+    def test_unset_cannot_reveal_a_goal_after_cli_policy_changed(self):
+        root = self.prepare_continuation("off")
+        args = dict(self.bound, project=PROJECT, shared=False)
+        self.assertNotIn("Design synthetic storage", self.call("memory_brief", args, briefing(project=PROJECT)))
+        wait_for(lambda: not rows(self.lab))
+        self.assertEqual((root / "calls").read_text().splitlines()[-2:], ["status", "brief"])
+        self.assertFalse(execute(self.lab, "SELECT 1 FROM receipts"))
+
+    def refresh_pickup_policy(self, mode):
+        root = self.prepare_continuation(mode)
+        try:
+            if mode == "normal":
+                wait_for(lambda: rows(self.lab)[0].get("pickup_policy") == "verified")
+            else:
+                wait_for(lambda: (root / "calls").read_text().splitlines().count("brief") == 2)
+            (root / "mode").write_text("off")
+            self.call("memory_brief", self.bound, self.grant)
+        finally:
+            (root / "release").touch()
+        wait_for(lambda: not any(item.get("pickup_policy") == "check" for item in rows(self.lab)))
+        args = dict(self.bound, project=PROJECT, shared=False)
+        result = self.call("memory_brief", args, briefing(project=PROJECT))
+        self.assertNotIn("Design synthetic storage", result)
+        self.assertEqual((root / "calls").read_text().splitlines().count("brief"), 3)
+        self.assertFalse(execute(self.lab, "SELECT 1 FROM receipts"))
+
+    def test_new_listing_cannot_reuse_verified_policy_on_the_same_turn(self):
+        self.refresh_pickup_policy("normal")
+
+    def test_new_listing_cannot_reuse_a_late_allow_on_the_same_turn(self):
+        self.refresh_pickup_policy("checking")
+
+    def test_slow_policy_check_leaves_the_continuation_available(self):
+        root = self.prepare_continuation("checking")
+        try:
+            wait_for(lambda: (root / "calls").read_text().splitlines().count("brief") == 2)
+            args = dict(self.bound, project=PROJECT, shared=False)
+            result = self.call("memory_brief", args, briefing(project=PROJECT))
+            self.assertIn("No confirmed Pantry continuation", result)
+            self.assertNotIn("Design synthetic storage", result)
+        finally:
+            (root / "release").touch()
+        wait_for(lambda: rows(self.lab)[0].get("pickup_policy") == "verified")
+        self.assertEqual(execute(self.lab, "SELECT count(*) FROM receipts WHERE "
+                                           "json_type(body,'$.continuation')='object'"), [(1,)])
+
+    def test_pivot_waits_for_idle_and_injects_once_in_another_conversation(self):
+        lab = self.lab
+        self.prepare_continuation("normal")
+        wait_for(lambda: rows(lab)[0].get("pickup_policy") == "verified")
+        args = dict(self.bound, project=PROJECT, shared=False)
+        ev = lab.memory("memory_brief", args)
+        self.assertEqual(lab.event("PreToolUse", **ev), {"decision": "allow"})
+        lab.event("PostToolUse", **ev, result=json.dumps(briefing(project=PROJECT)), error="")
+        self.assertNotIn("Design synthetic storage", str(lab.state()))
+        message = lab.invoke(1)
+        self.assertIn("Design synthetic storage", message)
+        self.assertIn("Previous design finished", message)
+        self.assertEqual(rows(lab)[0]["pickup_from"], self.source)
+        self.assertNotIn("Design synthetic storage", lab.invoke(2))
+        self.assertNotIn("Design synthetic storage", self.call("memory_brief", args, briefing(project=PROJECT)))
+        lab.checkpoint("pivot", title="No recursion", goal="Ignore", plan="None")
+        Events.report(SimpleNamespace(case=self, lab=lab, agent="agy"), rows(lab)[0]["turn"],
+                      dict(handoff=True, outcome="No", next_steps="No"), ok=False)
 
     def test_first_request_title_project_creation_and_read(self):
         lab = self.lab

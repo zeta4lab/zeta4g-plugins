@@ -491,8 +491,45 @@ subprocess.check_output = ps
         e.stop(terminationReason="USER_CANCELED")
         self.assertEqual(rows(e.lab)[1]["end"]["kind"], "USER_CANCELED")
 
-    def test_git_references_only(self):
+    def reference_events(self):
         e = Events(self, "codex")
+        # Real Git with state.git's normal timeout in this disposable copy only.
+        # Exercise the optional metadata deadline separately from path selection.
+        module = e.lab.plugin / "hooks/work.py"
+        self.assertTrue(module.resolve().is_relative_to(e.lab.home))
+        with module.open("a") as hook:
+            hook.write('''
+_real_git = git
+def git(cwd, *args, timeout):
+    if (HOME / "git-timeout").exists():
+        raise subprocess.TimeoutExpired(args, timeout)
+    return _real_git(cwd, *args)
+''')
+        return e
+
+    def test_git_reference_timeout_keeps_turn(self):
+        for phase in ("start", "stop"):
+            with self.subTest(phase=phase):
+                e = self.reference_events()
+                slow = e.lab.home / "git-timeout"
+                if phase == "start":
+                    slow.touch()
+                first = e.start()
+                self.assertEqual("files" in first["baseline"], phase == "stop")
+                (e.lab.repo / "new.md").touch()
+                if phase == "stop":
+                    slow.touch()
+                else:
+                    slow.unlink()
+                e.stop()
+                item, = rows(e.lab)
+                self.assertEqual(item["turn"], first["turn"])
+                self.assertEqual(item["end"]["kind"], "stop")
+                self.assertNotIn("refs", item)
+                self.assertNotIn("baseline", item)
+
+    def test_git_references_only(self):
+        e = self.reference_events()
         path = e.lab.repo / "example.md"
         path.write_text("synthetic")
         def git(*args):

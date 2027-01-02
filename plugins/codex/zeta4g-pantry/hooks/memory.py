@@ -513,6 +513,8 @@ def observe(ctx, d, tool, args, response):
             remember_candidates(ctx, mem, obj["memories"])
             artifacts.remember_topic(mem, args, obj)
             mem["health"] = "read"
+            if d.get("work", {}).get("pickup") and args.get("shared") is False:
+                d["work"]["briefed"] = True
         elif tool == "memory_search":
             remember_candidates(ctx, mem, obj["memories"])
         elif tool == "memory_trace":

@@ -50,6 +50,7 @@ def stamp(sid, root, turn, fields):
 
 def supplement(item, fields):
     """Only a session close can carry handoff fields. Wait for it without calling the CLI."""
+    item.pop("continuation", None)
     item["model"] = fields
     if fields.keys() - CLOSE_FIELDS:
         item.pop("close_only", None)
@@ -86,7 +87,8 @@ def receive(ctx, d, command, output):
         if handoff:
             grant = d.get("memory", {})
             latest = work.head(db, item["start_key"])
-            if (not ctx.repository_binding or ctx.repository_binding != item.get("repository_binding")
+            if (d["work"].get("pickup") or not ctx.repository_binding
+                    or ctx.repository_binding != item.get("repository_binding")
                     or item.get("repository") != d.get("repository") or item["connection"] != work.connection(ctx)
                     or item.get("subject_hash") != work.subject(ctx)
                     or grant.get("server_mode") != "personal" or not grant.get("access")
@@ -116,6 +118,9 @@ def receive(ctx, d, command, output):
                 supplement(item, {**known, **fields})
             else:
                 item.setdefault("later" if frozen else "model", {}).update(fields)
+            if fields.get("handoff") and d.get("checks", {}).get("pivot") and not item.get("end"):
+                item["continuation"] = dict(id="pc-" + fingerprint([key, turn])[:20],
+                                            scope=work.handoff_scope(ctx, d))
             if resumed:
                 if not work.resume(db, item, key):
                     return ""
@@ -123,6 +128,12 @@ def receive(ctx, d, command, output):
                 work.update(db, item)
             if handoff:
                 work.finish_session(db, turn, key)
+    if fields.get("handoff") and "continuation" in item:
+        d["handoff_advised"] = True
+        return ("Local report recorded. Do not begin the new task here. Tell the user to open a new conversation "
+                "in this checkout and send 이어서 or Pantry continue. Give the one-time ID "
+                + item["continuation"]["id"] + " for exact selection. Delivery is pending. Never close the chat "
+                "or claim a switch.")
     if fields.get("handoff") and not d.get("handoff_advised"):
         d["handoff_advised"] = True
         return ("Local report recorded. Suggest a new conversation once for the next topic. "

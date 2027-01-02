@@ -184,8 +184,18 @@ adds no separate provider call, local draft store or training job.
   `*.cancel` files use hashed identifiers to carry a withdrawal through
   a lock. They are removed when the deletion commits.
 - Successful delivery drops queued content. A handoff can wait until
-  session end. Short receipts and session markers support late events.
-  Entries expire after seven days, with cleanup on subsequent activity.
+  session end. Receipts and session markers support late events.
+  A goal change paired with an explicit handoff can also leave a
+  **plaintext** continuation in the receipt. It holds the original request
+  and handoff notes after registered-value masking, the confirmed session
+  ID, a matching fingerprint and a one-use ID. Hooks remove that content
+  on pickup in another chat. The receiving host can retain hook context
+  in its own history. An ID alone grants no access. The receiving work
+  record includes the source session ID and turn key in `capture_reason`.
+  The user's literal message and native steps retain their own content.
+  The seven-day window starts when the original turn enters the queue.
+  Expired receipts cannot be picked up. Rows are removed on subsequent
+  queue activity, so an idle device can retain expired rows.
   Registration checks and aggregate diagnostics can remain longer. Row
   removal does not guarantee erasure of database pages or backups.
   Checkout preferences live under `~/.config/zeta4g-pantry/autosave/`

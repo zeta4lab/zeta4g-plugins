@@ -5,6 +5,7 @@ from contextlib import closing
 import fcntl
 import json
 import os
+import re
 import sqlite3
 import sys
 from threading import Barrier
@@ -14,7 +15,7 @@ import subprocess
 import time
 import unittest
 
-from tests.repositories import BINDING, approval, prepare
+from tests.repositories import BINDING, CONTEXT, approval, prepare
 from tests.work import CLIENTS, Events, rows, report_command
 
 # This program receives the same stdin as z4g but records only operation names.
@@ -93,7 +94,10 @@ else:
         if mode=="retry":
             print('{"status":"retry"}')
             sys.exit(75)
-        print(json.dumps(dict(ok=True,complete=data.get("final",False))))
+        if op=="session":
+            print(json.dumps(dict(ended=True,session_id="ses-"+data["start_key"][3:])))
+        else:
+            print(json.dumps(dict(ok=True,complete=data.get("final",False))))
 '''
 
 
@@ -336,8 +340,13 @@ sys.addaudithook(started)
     def test_missing_cli_does_not_wait_and_only_one_advisory(self):
         for agent in CLIENTS:
             with self.subTest(agent=agent):
-                e = Events(self,agent)
+                e = Events(self, agent)
                 e.lab.env["PATH"] = "/usr/bin:/bin"
+                # The disposable package must not discover the developer's Homebrew fallback.
+                guard = e.lab.plugin / "hooks/guard.py"
+                self.assertTrue(guard.resolve().is_relative_to(e.lab.home))
+                with guard.open("a") as module:
+                    module.write("\nHOMEBREW = ()\n")
                 e.prompt("Check first")
                 first = e.projects()
                 self.assertIn("Work delivery unavailable", first)
@@ -468,6 +477,71 @@ sys.addaudithook(started)
             Events.report(event, item["turn"], signal, ok=False)
             self.assertNotIn("session_end", current)
             self.assertNotIn("new conversation", Events.report(event, current["turn"], signal))
+
+    def test_changed_goal_moves_once_between_real_package_hooks(self):
+        for index in (1, 0):
+            clients = self.fixture("ok")
+            source, target = clients[index], clients[1 - index]
+            with self.subTest(source=source.identity["agent"]):
+                lab = source.lab
+                lab.sid = str(uuid.uuid4())
+                source.work()
+                stop(lab)
+                wait_for(lambda: not rows(lab))
+                goal = 'Design the next export.\nKeep "β" unchanged.'
+                source.resolve(goal)
+                lab.checkpoint("pivot", title="Export", goal="A summary only", plan="Hand off")
+                source.call("brief", {}, dict(approval(source), repository_binding=BINDING))
+                item, = rows(lab)
+                signal = dict(handoff=True, outcome="Previous tests passed", next_steps="Read specs",
+                              open_questions="Which format?")
+                event = SimpleNamespace(case=self, lab=lab, agent=item["agent"])
+                notice = Events.report(event, item["turn"], signal)
+                self.assertNotIn(goal, notice)
+                self.assertRegex(notice, r"pc-[a-f0-9]{20}")
+                token = re.search(r"pc-[a-f0-9]{20}", notice)[0]
+                self.assertNotIn(token, Events.report(event, item["turn"], signal))
+                lab.event("Stop", stop_hook_active=False, prompt=goal)
+                wait_for(lambda: not rows(lab))
+
+                def receive(prompt):
+                    target.lab.sid = str(uuid.uuid4())
+                    target.resolve(prompt)
+                    target.lab.checkpoint("begin", title="Resume", goal="Verify", plan="Read")
+                    listing = target.call("brief", {}, dict(approval(target), repository_binding=BINDING))
+                    self.assertNotIn("Previous tests passed", listing)
+                    other = dict(id="ses-" + "f"*32, handoff=dict(outcome="Other device"))
+                    response = target.call("brief", CONTEXT, briefing(sessions=[other]))
+                    repeated = target.call("brief", CONTEXT, briefing())
+                    self.assertNotIn("Previous tests passed", repeated)
+                    self.assertNotIn("No confirmed Pantry continuation", repeated)
+                    self.assertNotIn("Previous tests passed", str(target.lab.state()))
+                    self.assertNotIn("Previous tests passed", target.last_notice)
+                    received, = rows(lab)
+                    self.assertNotEqual(received["start_key"], item["start_key"])
+                    if "Previous tests passed" in response:
+                        self.assertEqual(received["pickup_from"], "ses-" + item["start_key"][3:] + "/" + item["turn"])
+                    else:
+                        self.assertNotIn("pickup_from", received)
+                    stop(target.lab)
+                    wait_for(lambda: not rows(lab))
+                    return response
+
+                self.assertNotIn("Previous tests passed", receive("Separate question"))
+                target.resolve("이어서")
+                listing = target.call("brief", {}, dict(approval(target), repository_binding=BINDING))
+                self.assertNotIn("matched Pantry continuation", listing)
+                self.assertNotIn("Previous tests passed", target.call("brief", CONTEXT, briefing()))
+                stop(target.lab)
+                wait_for(lambda: not rows(lab))
+                got = receive("이어서" if index else token)
+                for value in (json.dumps(goal, ensure_ascii=False), token, "Previous tests passed",
+                              "Read specs", "Which format?", "ses-" + item["start_key"][3:]):
+                    self.assertEqual(got.count(value), 1, got)
+                self.assertNotIn("Other device", got)
+                self.assertNotIn("A summary only", got)
+                self.assertNotIn("Previous tests passed", receive(token))
+                self.assertNotIn("Previous tests passed", str(execute(lab, "SELECT body FROM receipts")))
 
     def test_declared_end_and_late_report_use_the_original_turn(self):
         x, _ = self.fixture("ok")

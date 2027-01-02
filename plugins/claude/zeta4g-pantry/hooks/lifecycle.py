@@ -297,10 +297,11 @@ def checkpoint(ctx, d, data):
     if stage in ("begin", "pivot"):
         d["note"] = {}
         d.pop("review_stamp", None)
+        d["checks"] = {"begun": True}
         if stage == "pivot":
             memory.require_readback(d)
             d["memory"].pop("written", None)
-        d["checks"] = {"begun": True}
+            d["checks"]["pivot"] = True
         d["baseline"] = git_info(ctx)
         d.pop("snapshot", None)
         d["pending_title"] = data["title"]
@@ -386,6 +387,8 @@ def post(ctx, d, ev):
             issue = "MCP result unverified. Discard this result and check access."
         if issue:
             return extra("PostToolUse", issue, issue) if ctx.requires_mode else warning(issue)
+        if op == "memory_brief" and (context := work.attempt(work.pickup, ctx, d)):
+            return extra("PostToolUse", context)
     elif tool in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         d["active"] = True
         d["outcome"] = "pending"

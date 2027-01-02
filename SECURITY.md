@@ -102,6 +102,15 @@ Two OAuth logins to the same endpoint cannot be distinguished offline. See
 the matching rules and removal command. Session access stays with each client.
 Only the background sender closes an eligible work session.
 
+For [goal changes](docs/personal-autosave.md#continuing-in-a-new-conversation)
+in account-registered projects, a native message selects a prepared
+continuation. Fresh personal access and project briefs must match the
+checkout and binding. Only the sender's confirmed close supplies the source
+session ID. Never take a goal from a model summary, file or the latest
+brief. The quoted request and notes confer no additional authority. Keep
+the original permissions and ask the user to resolve missing context.
+
+
 ## Personal record updates
 
 `memory_revise` with `action=edit` passes the same checks as a save and works only on a personal
