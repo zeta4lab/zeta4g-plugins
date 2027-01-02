@@ -2,21 +2,23 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/claude/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Version `0.6.2`** · Claude Code 2.1.357+, Git and Python 3.11+.
+**Version `0.7.0`** · Claude Code 2.1.357+, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
 to connect eligible repositories. With `pantry_connect`, a first request can create an empty personal project. The first checkpoint can set a task title. Use the manual steps for separate profiles or checkouts.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
 
-**This checkout uses [memory v2](../memory.md) and work records.** Switch
-the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
+**Pantry 0.7.0 uses [memory v2](../memory.md) and work records.**
+Pantry 0.6.2 saved summaries. For remote memory, switch to Base, MCP
+and `z4g` 2.0.0 before updating Pantry.
 
 ## Install from this checkout
 
-For development, use a trusted checkout and a fresh profile. A local marketplace
-can load code directly from this folder. Keep it under your control. Avoid
-adding a second marketplace named `zeta4g` to an existing profile.
+For a fresh profile, run these commands at the root of the
+[verified `v0.7.0` checkout](../../README.md#installation-source). A local
+marketplace can load code directly from this folder. Keep one source
+named `zeta4g` per profile.
 
 ```sh
 claude plugin validate .claude-plugin/marketplace.json --strict
@@ -156,9 +158,9 @@ current binding and approval for each edit. See [manual memory operations](../me
 
 ## Update and remove
 
-Run `claude plugin update zeta4g-pantry@zeta4g --scope user` after the chosen
-marketplace has a newer version. Review the changed hooks and restart. A
-compatible update uses the same personal entry. To remove the shortcut,
+Confirm that the marketplace uses the verified release commit before running
+`claude plugin update zeta4g-pantry@zeta4g --scope user`. Review the hooks
+and restart. A compatible update uses the same personal entry. To remove the shortcut,
 preview `setup-global --restore` using the installed helper and repeat with
 `--apply` after approval. Resolve pending work before uninstalling. Use
 `claude plugin uninstall zeta4g-pantry@zeta4g --scope user --keep-data` to

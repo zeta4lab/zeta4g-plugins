@@ -5,7 +5,7 @@ hosted service or telemetry. You choose the local bridge or HTTPS endpoint,
 project, identity and access mode. The separate Base registration and renewal
 process is described in the [Homebrew guide](docs/codex/homebrew.md).
 
-This development version changes what Pantry reads. In a registered
+Pantry 0.7.0 changes what Pantry reads. In a registered
 personal write checkout, every request can become a **work record**,
 including questions, drafts and interrupted work. Collection is on by default
 when the personal project and its policy have been verified. Your Zeta4G
@@ -35,7 +35,7 @@ account for the same project. A device alias identifies the writer. It
 does not isolate users. Shared records may reach other readers across
 authorized projects. Obtain separate approval for each audience.
 
-In version 2, local mode keeps checkpoints without MCP. Both networked
+In policy version 2, local mode keeps checkpoints without MCP. Both networked
 modes require fresh grants each turn. The checkpoint stores a fixed mode
 label and hashes of eligible projects and recent candidate project/ID pairs.
 It omits preview prose. Previews can omit scope or include other scopes.

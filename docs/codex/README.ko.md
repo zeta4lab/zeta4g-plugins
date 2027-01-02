@@ -6,9 +6,9 @@
 작업했고 어떤 테스트가 남았는지 기록하고, 다음 세션에서 프로젝트별로
 확인할 수 있습니다.
 
-**버전 `0.6.2`** · Codex CLI · Git · Python 3.11 이상
+**버전 `0.7.0`** · Codex CLI · Git · Python 3.11 이상
 
-Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
+시험 대상은 Linux와 Apple Silicon macOS입니다.
 [검증 범위](testing.md)를 확인하세요. 장기 기억을 사용하려면 본인이
 관리하는 Zeta4G가 필요합니다. 플러그인에는 데이터베이스, 서비스 계정,
 기본 접속 주소나 라이선스 키가 들어 있지 않습니다.
@@ -20,8 +20,9 @@ Linux와 Apple Silicon macOS를 대상으로 개발 중입니다.
 
 [다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [작업 기록과 저장 제외](../personal-autosave.ko.md)
 
-**이 개발본은 [기억 도구 v2](../memory.ko.md)와 작업 기록을 사용합니다.**
-서버와 `z4g`, Pantry를 함께 전환하세요. 공개된 0.6.2는 요약을 저장합니다.
+**Pantry 0.7.0은 [기억 도구 v2](../memory.ko.md)와 작업 기록을 사용합니다.**
+0.6.2는 요약을 저장했습니다. 원격 메모리를 쓴다면 Pantry를 갱신하기 전에
+Base·MCP·`z4g`를 2.0.0으로 맞추세요.
 
 ## 한 세션에서 다음 세션까지
 
@@ -66,8 +67,8 @@ flowchart LR
 
 ## 처음 설치하기
 
-1. **플러그인을 설치합니다.** `plugins/codex/zeta4g-pantry`가 있는 저장소의
-   최상위 폴더에서 실행하세요. 먼저 시험하려면 `python3 -B -m tests.codex.install`로
+1. **플러그인을 설치합니다.** 새 프로필에서 [검증한 `v0.7.0` 원본](../../README.ko.md#설치-원본)의
+   루트로 이동하세요. 먼저 시험하려면 `python3 -B -m tests.codex.install`로
    임시 프로필에 설치해 볼 수 있습니다.
 
    ```sh
@@ -75,9 +76,7 @@ flowchart LR
    codex plugin add zeta4g-pantry@zeta4g
    ```
 
-   GitHub 기본 브랜치에 이 버전이 반영된 뒤에는 첫 줄 대신
-   `codex plugin marketplace add zeta4lab/zeta4g-plugins`를 사용할 수 있습니다.
-   한 프로필에서는 GitHub 배포본 `zeta4g-pantry@zeta4g` 한 개만 켜세요.
+   한 프로필에는 `zeta4g` 원본 하나만 등록하고 `zeta4g-pantry@zeta4g` 한 개만 켜세요.
    `zeta4g-local`은 별도의 개발 사본이며 메모리 저장 위치를 뜻하지 않습니다.
    기존 사본에서 끝내지 못한 인수인계가 있다면 확인하고, 사용 중인 정책과
    체크포인트를 백업한 뒤 전환하세요. 설치 전환이 로컬 기록을 옮기지는 않습니다.
@@ -118,10 +117,9 @@ flowchart LR
 `zeta4g-pantry:handoff` 한 곳에 작업을 맡깁니다. 기존에 지원하던 전역
 스킬은 복구용으로 보관합니다. 별도 훅이나 세션을 만들지 않습니다.
 
-이후 호환 버전에서는 보통 플러그인만 업데이트하면 됩니다. `0.6.2`에는 `z4g` 로그인
-파일을 지정한 Bash 명령을 차단하는 `PreToolUse` 훅이 추가됐습니다. 업데이트 후
-`/hooks`에서 명령을 검토하고 허용할 항목을 다시 신뢰하세요. 새 훅을 신뢰하기
-전에는 차단이 작동하지 않습니다. Codex를 다시 여세요. 전역 파일을
+`0.6.2`에서 `z4g` 로그인 파일을 지정한 Bash 명령을 차단하는 `PreToolUse` 훅이
+추가됐습니다. 업데이트 후 각 기기의 `/hooks`에서 명령 10개를 검토하고 다시
+신뢰한 뒤 Codex를 다시 여세요. 신뢰하기 전에는 차단이 작동하지 않습니다. 전역 파일을
 복사하거나 저장소를 다시 등록할 필요가 없습니다. `zeta4g-pantry:doctor`로
 전역 연결 상태와 중복 활성화 여부를 확인할 수 있습니다.
 
@@ -155,12 +153,10 @@ flowchart LR
 `REFERENCES`를 확인하고 해당 기록을 `memory_get`의 `ids`로 다시 읽습니다.
 
 기존 Workflow 미리보기 사용자는 비공개 정책을 백업하고 진행 중인 메모리 저장을
-정리한 뒤, `zeta4g-workflow@zeta4g`를 제거하고 Pantry를 설치하세요.
+정리한 뒤, `zeta4g-workflow@zeta4g`를 제거하고 [검증한 원본](#처음-설치하기)에서 Pantry를 설치하세요.
 기존 `my-zeta4g` 연결은 유지하고 정확한 프로젝트·작업 트리와 새 훅을 다시 확인하세요.
 
 ## 배포와 이용 조건
-
-이 베타는 GitHub에서 설치합니다.
 
 [라이선스](../../LICENSE)는 개인 사용과 직접 관리하는 인프라에서의 조직 내부
 사용을 허용합니다. 제3자에게 SaaS, 호스팅, 관리형 서비스나 클라우드 서비스로

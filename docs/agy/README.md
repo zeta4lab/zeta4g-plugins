@@ -2,27 +2,28 @@
 
 [한국어](README.ko.md) · [Package](../../plugins/agy/zeta4g-pantry/) · [Repository](../../README.md)
 
-**Version `0.6.2`** · Antigravity CLI (`agy`) 1.6.5, Git, a POSIX shell and Python 3.11+.
+**Version `0.7.0`** · Antigravity CLI (`agy`) 1.6.5, Git, a POSIX shell and Python 3.11+.
 This package uses the [native plugin format](https://antigravity.google/docs/build-plugins)
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
 
 [Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
 
-**This checkout uses [memory v2](../memory.md) and work records.** Switch
-the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
+**Pantry 0.7.0 uses [memory v2](../memory.md) and work records.**
+Pantry 0.6.2 saved summaries. For remote memory, switch to Base, MCP
+and `z4g` 2.0.0 before updating Pantry.
 
 ## Install the release
 
-Download `zeta4g-pantry-agy-0.6.2.zip` and `SHA256SUMS` from the
-[0.6.2 release](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.6.2)
-into a new directory. In that directory, verify the archive and install the
+Once the [0.7.0 release](https://github.com/zeta4lab/zeta4g-plugins/releases/tag/v0.7.0)
+is published, download `zeta4g-pantry-agy-0.7.0.zip` and `SHA256SUMS` into
+a new directory. In that directory, verify the archive and install the
 extracted folder. Existing checkout settings stay in place.
 
 ```sh
 umask 022
 shasum -a 256 -c SHA256SUMS &&
-  unzip -q zeta4g-pantry-agy-0.6.2.zip &&
+  unzip -q zeta4g-pantry-agy-0.7.0.zip &&
   agy plugin validate zeta4g-pantry --strict &&
   agy plugin install zeta4g-pantry &&
   agy plugin list
@@ -30,7 +31,7 @@ shasum -a 256 -c SHA256SUMS &&
 
 ## Install from this checkout
 
-There is no documented custom marketplace for this CLI. Install the folder.
+Install the folder from the [verified `v0.7.0` checkout](../../README.md#installation-source).
 The CLI keeps source file modes, so use `umask 022` before cloning and
 installing. The plugin refuses files that other local users can change.
 
@@ -150,7 +151,7 @@ Continue the task if delivery fails.
 
 ## Update and remove
 
-Run the install command again from the newer checkout and review the hooks.
+Reinstall from the verified release folder and review the hooks.
 Use `agy plugin uninstall zeta4g-pantry` to remove it. The policy and
 checkpoints remain until you delete them. Resolve pending saves first.
 

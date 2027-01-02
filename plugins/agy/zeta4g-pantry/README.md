@@ -1,9 +1,10 @@
 # Zeta4G Pantry for Antigravity CLI
 
-Version `0.6.2`. Requires Git, Python 3.11+, a POSIX shell and Antigravity CLI.
+Version `0.7.0`. Requires Git, Python 3.11+, a POSIX shell and Antigravity CLI.
 The first-prompt title checks use `agy` 1.6.5.
 
-Install this folder with `agy plugin install`. Review the five hook commands across four events in
+After release, verify the `v0.7.0` ZIP against `SHA256SUMS` before installing
+its folder with `agy plugin install`. Review the five commands across four events in
 `/hooks`. In the desired Git checkout ask `/zeta4g-setup` for a preview. Setup
 defaults to local checkpoints. Use a separate device alias for each client.
 
@@ -35,7 +36,7 @@ existing titles and later edits. Use `--preserve` to keep both or `--replace`
 to switch back. Explicit `protect` requests apply in either mode.
 Only explicit user requests permit `rename`.
 
-This development version can record **every request** for a registered
+Pantry 0.7.0 can record **every request** for a registered
 personal write project by default. Original prompts, assistant messages,
 tool inputs and results, and reports can become training material in your
 own Zeta4G service. Only known registered values are masked before sending.
@@ -43,7 +44,7 @@ Say “do not save” or “local only” for one turn. Run the trusted
 `manage.py autosave --disable --apply` in the checkout to stop collection
 here. Account disable and project exclusions apply too.
 
-Use the matching memory v2 server and CLI. Verify `memory_brief` without
+Use Base, MCP and `z4g` 2.0.0 for memory v2. Verify `memory_brief` without
 a project, then with the approved project. Resolve any earlier unconfirmed
 writes under their original contract before switching.
 

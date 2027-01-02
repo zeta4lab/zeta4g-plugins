@@ -2,11 +2,11 @@
 
 [한국어](personal-autosave.ko.md) · [Codex](codex/README.md) · [Claude Code](claude/README.md) · [Antigravity](agy/README.md)
 
-This guide describes the development checkout. Published 0.6.2 still
-saves task summaries. With the new workflow, every registered request
-follows the same path, including questions, reviews, drafts and short
-replies. Work records can become training material on your Zeta4G service
-with ontology 2.2.0. This workflow does no training or dataset export.
+Pantry 0.6.2 saved task summaries. **Pantry 0.7.0** uses Base, MCP and
+`z4g` 2.0.0 with memory ontology 2.3.0. Every registered request follows
+the same path, including questions, reviews, drafts and short replies.
+Work records can become training material on your Zeta4G service.
+Pantry does no training or dataset export.
 
 ## Exclusions and revocation
 
