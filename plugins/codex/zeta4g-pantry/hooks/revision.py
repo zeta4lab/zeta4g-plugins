@@ -9,9 +9,9 @@ import os
 from checkpoint import MEM_ID
 from state import AGENT, POLICY, atomic, digest, lock, private_dir, read_json
 
-TOOL = "memory_update"
+TOOL = "memory_revise"
 CHANGES = ("title", "content", "importance")
-FIELDS = {"project", "agent", "device", "id", "request_id", *CHANGES}
+FIELDS = {"project", "agent", "device", "id", "request_id", "action", *CHANGES}
 LIMIT = 20
 APPROVALS = POLICY.parent / "updates.json"
 
@@ -29,7 +29,7 @@ def targets(obj, relation):
 def facts(obj, *, links=True):
     """Fields that a revision keeps unless the caller changes them."""
     record = obj["memory"]
-    result = dict({key: seal(record.get(key)) for key in ("type", *CHANGES)},
+    result = dict({key: seal(record.get(key)) for key in ("type", "basis", *CHANGES)},
                   sessions=seal(targets(obj, "IN_SESSION")))
     if "topic_key" in record:
         result["topic_key"] = seal(record["topic_key"])
@@ -53,7 +53,7 @@ def original(mem, mid):
 
 def refusal(d, args):
     """Return a fixed reason key, or None. The caller checks access, identity and prose."""
-    if (set(args) - FIELDS or not set(args) & set(CHANGES)
+    if (args.get("action") != "edit" or set(args) - FIELDS or not set(args) & set(CHANGES)
             or any(key in args and not args[key] for key in ("title", "content"))
             or "importance" in args and (type(args["importance"]) is not int or not 1 <= args["importance"] <= 5)
             or not MEM_ID.fullmatch(args.get("id", ""))):
@@ -71,6 +71,11 @@ def refusal(d, args):
 
 def receipt(d, args):
     expected = dict(original(d["memory"], args["id"]), **{key: seal(args[key]) for key in CHANGES if key in args})
+    # An edit to verified text removes that verification. Changing only the
+    # importance keeps it. A record predating basis receives the server default.
+    if (expected["basis"] == seal(None)
+            or expected["basis"] == seal("verified") and ("title" in args or "content" in args)):
+        expected["basis"] = seal("inferred")
     return dict(key=digest(args["request_id"]), input=seal(args), revises=digest(args["id"]), expected=expected)
 
 
@@ -78,10 +83,7 @@ def matches(pending, obj, mid, agent, device):
     """Compare the new record, its writer and its link to the replaced ID with the receipt."""
     record = obj["memory"]
     expected = pending["expected"]
-    # Receipts created before link verification contain only the original fields.
-    current = facts(obj, links="links" in expected)
-    if "links" not in expected:
-        current.pop("topic_key", None)
+    current = facts(obj)
     return bool(MEM_ID.fullmatch(mid) and digest(mid) != pending["revises"]
                 and record.get("id") == mid == pending.get("id", mid)
                 and record.get("agent") == agent and record.get("device") == device
@@ -125,9 +127,16 @@ def automatic(ctx):
         return False
 
 
-def approved(ctx, op, args):
-    """Skip only the host's question. The caller has already applied every check to this call."""
-    return (op == TOOL or op == "memory_get" and not {"history", "refs"}.intersection(args or {})) and automatic(ctx)
+def approved(ctx, d, op, args):
+    """Require a matching allowed edit or a single read of that edit's receipt."""
+    if not isinstance(args, dict):
+        return False
+    pending = d.get("pending_save", {})
+    edit = op == TOOL and args.get("action") == "edit"
+    readback = (op == "memory_get" and pending.get("contract") == 2
+                and pending.get("revises") and pending.get("id")
+                and set(args) == {"project", "ids"} and args["ids"] == [pending["id"]])
+    return bool((edit or readback) and automatic(ctx))
 
 
 def configure(ctx, args):

@@ -30,23 +30,20 @@ class FirstTitle(unittest.TestCase):
     def annotation(self):
         return self.annotations / (self.lab.sid + ".pbtxt")
 
-    def test_first_question_and_handoff_use_only_the_classified_title(self):
+    def test_first_title_uses_the_registered_label_only(self):
         self.lab.setup("local", "--auto-title")
-        for prompt, title in [("릴리스 계획 확인해 줘", "릴리스 계획 확인"),
-                              ("이전 담당자에게 인수인계 받아서 진행해.", "인수인계 작업 재개"),
-                              ("첫 요청에서 제목이 자동으로 바뀌게 해 줘.", "자동제목 변경"),
-                              ("Fix the auth bug. PRIVATE-TOKEN", "Auth Bug Fix")]:
+        for prompt in ("릴리스 계획 확인해 줘", "Fix the auth bug. PRIVATE"):
             with self.subTest(prompt=prompt):
                 self.lab.sid = str(uuid.uuid4())
                 cue = self.start(prompt)
                 self.assertNotIn("stage=title", cue)
-                expected = "[Example] " + title
+                expected = "[Example] alpha"
                 self.assertEqual(self.annotation.read_text(), 'title:"' + expected + '"')
                 self.assertEqual(self.annotation.stat().st_mode & 0o777, 0o600)
                 self.assertEqual(self.lab.state()["title"], {
                     "owned": hashlib.sha256(expected.encode()).hexdigest(), "status": "managed", "initial": True})
                 self.assertNotIn("PRIVATE", json.dumps(self.lab.state()))
-                self.assertFalse(self.lab.state()["active"])
+                self.assertTrue(self.lab.state()["active"])
 
     def test_worktree_inherits_first_prompt_routing(self):
         lab = self.lab
@@ -58,22 +55,12 @@ class FirstTitle(unittest.TestCase):
         lab.run("/usr/bin/git", "worktree", "add", "-q", "--detach", str(tree))
         lab.run("/usr/bin/git", "config", "extensions.worktreeConfig", "true")
         lab.run("/usr/bin/git", "config", "--worktree", "core.untrackedCache", "true", cwd=tree)
-        for prompt, title, dev in (("리뷰후, 수정진행해.", "변경", True),
-                                   ("리뷰 후 고쳐줘", "오류 수정", True),
-                                   ("핸드오프해.", "핸드오프 작성", True),
-                                   ("핸드오프를 저장해줘", "핸드오프 작성", True),
-                                   ("핸드오프 받고 진행해", "인수인계 작업 재개", True),
-                                   ("Prepare a handoff", "Prepare Handoff", True),
-                                   ("핸드오프 내용을 확인해 줘", "세션 확인", False),
-                                   ("리뷰해줘. 수정은 하지 마", None, False)):
+        for prompt in ("리뷰해줘. 수정은 하지 마", "Prepare a handoff", "ok"):
             with self.subTest(prompt=prompt):
                 lab.sid = str(uuid.uuid4())
                 cue = self.start(prompt, cwd=tree)
-                self.assertEqual("Personal autosave approved" in cue, dev)
-                if title:
-                    self.assertEqual(self.annotation.read_text(), f'title:"[Example] {title}"')
-                else:
-                    self.assertFalse(self.annotation.exists())
+                self.assertIn("handoff", cue)
+                self.assertEqual(self.annotation.read_text(), 'title:"[Example] alpha"')
 
     def native_title(self, content='title:"Host title"', *, age=0, offset=0):
         self.lab.sid = str(uuid.uuid4())
@@ -92,7 +79,7 @@ class FirstTitle(unittest.TestCase):
         self.native_title()
         self.annotation.chmod(0o644)
         self.assertNotIn("stage=title", self.start())
-        self.assertEqual(self.annotation.read_text(), 'title:"[Example] 릴리스 계획 확인"')
+        self.assertEqual(self.annotation.read_text(), 'title:"[Example] alpha"')
         self.assertEqual(self.annotation.stat().st_mode & 0o777, 0o600)
         self.assertTrue(self.lab.state()["title"]["initial"])
         self.assertNotIn("Host title", json.dumps(self.lab.state()))
@@ -171,7 +158,7 @@ os.fsync = rename_once
         self.assertFalse(self.annotations.exists())
         self.lab.manage("titles", "--auto", "--apply")
         for kwargs in [
-            dict(prompt="안녕"), dict(prompt="인수인계 받고 진행해. 기존 제목 유지."),
+            dict(prompt="인수인계 받고 진행해. 기존 제목 유지."),
             dict(prompt="설정이 바뀌게 해 줘. 제목은 그대로 둬."),
             dict(step=5), dict(number=1), dict(rootConversationId=str(uuid.uuid4())),
             dict(artifactDirectoryPath=str(self.lab.repo)),

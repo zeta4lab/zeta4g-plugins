@@ -1,6 +1,6 @@
 ---
 name: pantry
-description: Use the installed Zeta4G Pantry workflow for development, review, handoffs, setup and recovery in Claude Code.
+description: Use the installed Zeta4G Pantry workflow for every request in a registered repository and for Pantry setup or diagnosis in Claude Code.
 disable-model-invocation: true
 ---
 

@@ -21,7 +21,6 @@ import urllib.error
 import urllib.request
 
 import away
-import prompts
 import title_policy
 from checkpoint import title
 from state import AGY, Context, atomic_bytes, device_policy, digest, lock, trusted_file
@@ -237,12 +236,6 @@ def _cli_title(ctx, d, requested, event):
         return
 
 
-def _title_wording(text):
-    # Treat the indirect Korean request "바뀌게 해 줘" like "바꿔 줘"
-    # for the fixed-vocabulary title only. Never change the autosave intent.
-    return re.sub(r"바뀌(?:게|도록)\s*(?:해|만들어)(?=\s*(?:줘|주세|주실))", "바꿔", text)
-
-
 def initial(ctx, d, requested, event):
     """Set a first title without a model action."""
     t = d.get("title", {})
@@ -250,10 +243,7 @@ def initial(ctx, d, requested, event):
             or not installed() or type(event.get("invocationNum")) is not int or event["invocationNum"] != 0):
         return
     if not requested:
-        text = event["lastUserInput"]
-        wording = _title_wording(text)
-        if wording == text or not (requested := prompts.classify(wording).title):
-            return
+        return
     if endpoint():
         manage(ctx, d, requested, initial=True)
     else:
@@ -264,7 +254,7 @@ def outside(ctx, policy, event):
     """Use the named project's title policy without opening memory."""
     if not installed() or not isinstance(event.get("lastUserInput"), str):
         return
-    match = away.named_title(policy, _title_wording(event["lastUserInput"]))
+    match = away.named_title(policy, event["lastUserInput"])
     if not match:
         return
     _, entry, candidate = match

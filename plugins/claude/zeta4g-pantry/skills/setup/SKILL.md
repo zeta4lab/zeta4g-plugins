@@ -34,7 +34,7 @@ Have the owner verify the issuer, sign in and review **Personal folders and
 GitHub owners**. Each line pairs a parent folder under the user's home with
 a GitHub login, for example `~/github/example example`. Use
 `!~/github/example/private` to exclude an entire subtree. All devices use
-the same pairs. Explain that a matching development checkout sends its
+the same pairs. Explain that a matching checkout sends its
 owner and repository name to GitHub for verification before registration is
 known. Only the owner can check the approval box and select **Save personal
 workspaces**. Saving replaces the list. **Clear personal workspaces** stops
@@ -42,7 +42,7 @@ this route. A change affects the next check. Reopen the page to make any
 other change. Never submit a browser decision from a tool.
 
 A verified repository in an approved account folder can connect on its
-first development request. If no link exists, the hook can request
+first request. If no link exists, the hook can request
 `pantry_connect` for one empty personal project. This does not authorize
 a memory save. Keep the current OAuth scopes and tool restrictions.
 Use the following optional preview only to map a repository to a specific
@@ -119,11 +119,11 @@ Explain the private policy change at `~/.config/zeta4g-pantry/claude-policy.json
 A separate Claude profile uses `$CLAUDE_CONFIG_DIR/zeta4g-pantry/claude-policy.json`.
 After the first registration, the hooks deny `my-zeta4g` access from
 unregistered and local-only paths. Review the intended checkout with the user.
-After approval repeat the same command with `--apply`. Review the eight
-commands in `/hooks` and run doctor in a new session. Do not copy credentials
+After approval repeat the same command with `--apply`. Review the nine
+commands across eight events in `/hooks` and run doctor in a new session. Do not copy credentials
 or a session from another installation.
 
-Once registered, recognized development requests route to handoff automatically.
+Once registered, all requests route to handoff automatically.
 An existing global link remains valid. Never install a second prompt hook or
 run another optimizer. An already registered checkout needs no extra setup.
 
@@ -142,65 +142,41 @@ configuration directory. After approval repeat with `--apply`. Use
 Leave custom skills untouched. Reload the plugin and check doctor. The entry
 follows compatible upgrades without copying a version, hooks or credentials.
 
-## Account-wide personal autosave
+## Personal work records
 
-Explain that a personal autosave may include PRs, commits, branches and
-absolute paths to task files, including credential file names. Labels may
-reveal a device username. File contents and secrets stay out of references.
+Explain that all requests in an eligible personal write checkout can become
+training material in the owner's service. Records can include the original
+prompt, assistant messages, tool input and output, Git references and
+reports. The sender masks only known registered values before sending.
+An unset preference permits records. Honor “do not save”, “local only”,
+account disable and project exclusions. Shared, read-only, outside, local
+and unregistered work stays out of the queue.
 
-On the owner's request, use the installed helper in a registered version 2
-personal write checkout or an approved personal workspace with native OAuth. Display the settings link locally.
+Use matching memory v2 builds on every device. The general command
+`z4g memory brief` must be available. Only the sender checks the bound
+project with `brief --stdin` before delivery. A missing binding, an
+account mismatch or a failed check stops uploads. The agy model can see
+`unset` even if its owner disabled saving. The personal CLI checks again.
 
-```sh
-python3 -I -B "HELPER" autosave --account
-```
+Use a separate `z4g` OAuth login on each device. Delivery requires a
+verified account repository binding, matching write access, `records` for
+the agent and project secret access. Never ask for credentials. The private
+plaintext queue can hold a report or a fallback prompt after a policy check.
+It expires work on later activity after seven days. Missing CLI, login or
+service access must not interrupt the task.
 
-The command only shows the link. The owner checks the expected service and
-issuer, signs in and saves the decision in a browser. It covers both clients
-on every device for current and future registered personal write projects,
-except the listed project IDs. The same page can revoke it. Never submit the
-form for the owner or infer approval from a prompt. No new OAuth grant,
-local enable command, session copy or blanket tool permission is needed
-for an already configured client. Installation, hook trust, login and safe
-workspace checks remain local. Do not register unknown paths.
+Preview `autosave --disable` in the affected checkout. Add `--apply` only
+when requested. This clears pending work here for the selected profile.
+Use `--inherit` to remove an override. A local `--enable` never overrides
+an account exclusion.
 
-Use `memory_projects` only when authorized. Verify personal mode, the exact
-write row with no pending consent, the current agent, enabled account policy
-and `autosave=true` for the project. A setup or connection test stays read-only.
-An explicit account decision supersedes older local grants. To block inheritance
-here, preview `autosave --disable`. To clear the local override, preview
-`autosave --inherit`. Add `--both` for both default profiles and `--apply` only
-after review. Keep pending receipts intact.
-
-## Optional checkout-only approval
-
-Use only on the owner's request, from the intended registered checkout.
-Confirm version 2 personal write access, one active plugin and trusted
-hooks. Check the existing user connection and current project privately.
-Confirm the same owner, project, HTTPS OAuth endpoint and distinct device
-aliases for both default clients. To cover both in **one** approval run
-
-```sh
-python3 -I -B "HELPER" autosave --enable --both
-```
-
-Omit `--both` for this client alone. Explain the selected checkout, project,
-clients and personal audience. The standing approval covers the necessary
-native checks, optional session start, one de-identified decision, fix,
-finding, procedure or handoff after verified development, and readback.
-It excludes shared writes, raw material and session closure. Check any
-stricter instructions with the owner before enabling. Never change such
-instructions, hook trust or tool permissions implicitly.
-
-Only after this approval repeat the same command with `--apply`. Check
-`personal_autosave` with doctor in each selected client. The preference
-starts on the next recognized development prompt. It survives compatible
-plugin upgrades. To revoke, preview `autosave --disable` with the same
-client selection and apply on request. Preserve outstanding receipts.
+Use `autosave --account` to show the account settings link. Use `--both`
+only for a local change to both default profiles in one home. Never change
+an account setting or login from the plugin.
 
 ## Automatic approval of record updates
 
-When the owner asks to stop the question before each `memory_update`, run this
+When the owner asks to stop the question before each personal `memory_revise` edit, run this
 once in the checkout. It covers every Pantry client that uses this server there
 and in linked worktrees that follow the checkout, not conversations elsewhere.
 Run it again after the server changes. `--ask` undoes it. In a worktree, either

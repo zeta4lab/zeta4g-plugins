@@ -44,6 +44,7 @@ class TitleTests(unittest.TestCase):
             creation = client.lookup(tool_name=CONNECT)
             client.pre(creation)
             client.post(creation, client.response(project=PROJECT))
+            lab.checkpoint("begin", title="핸드오프 작성", goal="Prepare handoff", plan="Review files")
             with connect() as reader:
                 reader.initialize()
                 actual = reader.call("thread/read", threadId=lab.sid, includeTurns=False)["thread"]["name"]
@@ -85,12 +86,10 @@ class TitleTests(unittest.TestCase):
             # The host can generate a second name between the first prompt and begin.
             rpc.call("thread/name/set", threadId=lab.sid, name="Auto English Title")
             lab.event("SessionStart", source="startup")
-            self.assertEqual(
-                lab.event("UserPromptSubmit", prompt="현재 자동제목이 기존 제목을 못 바꾸도록 고정되어 있니?"),
-                {},
-            )
-            self.assertEqual(read(), "[Example] 자동제목 확인")
-            self.assertFalse(lab.state()["active"])
+            cue = lab.event("UserPromptSubmit", prompt="현재 자동제목이 기존 제목을 못 바꾸도록 고정되어 있니?")
+            self.assertIn("handoff", str(cue))
+            self.assertEqual(read(), "Auto English Title")
+            self.assertTrue(lab.state()["active"])
             rpc.call("thread/name/set", threadId=lab.sid, name="Later host title")
             lab.begin()
             self.assertEqual(read(), "[Example] Repair memory")
@@ -132,6 +131,7 @@ class TitleTests(unittest.TestCase):
             rpc.call("thread/name/set", threadId=lab.sid, name="Automatic host title")
             lab.event("SessionStart", source="startup")
             lab.event("UserPromptSubmit", prompt="이전 담당자에게 인수인계 받아서 진행해.")
+            lab.checkpoint("begin", title="인수인계 작업 재개", goal="Resume", plan="Review")
             self.assertEqual(read(), "[Example] 인수인계 작업 재개")
             self.assertTrue(lab.state()["active"])
             self.assertIs(start_seen(), True)
@@ -146,6 +146,7 @@ class TitleTests(unittest.TestCase):
 
             fresh(lab.repo)
             lab.event("UserPromptSubmit", prompt="agy 에게 인수인계 받아서 진행해.")
+            lab.checkpoint("begin", title="인수인계 작업 재개", goal="Resume", plan="Review")
             self.assertEqual(read(), "[Example] 인수인계 작업 재개")
             self.assertNotIn("SessionStart", lab.state()["events"])
             self.assertNotIn("id", lab.state()["memory"])
@@ -153,6 +154,7 @@ class TitleTests(unittest.TestCase):
             fresh(lab.repo)
             rpc.call("thread/name/set", threadId=lab.sid, name="User choice")
             lab.event("UserPromptSubmit", prompt="Check the release plan")
+            lab.checkpoint("begin", title="Release Plan Check", goal="Plan", plan="Review")
             self.assertEqual(read(), "[Example] Release Plan Check")
             self.assertIs(start_seen(), False)
 
@@ -166,12 +168,12 @@ class TitleTests(unittest.TestCase):
             fresh(lab.home)
             outside = dict(cwd=lab.home, prompt="alpha의 업그레이드 계획 확인해서 보고해")
             self.assertEqual(lab.event("UserPromptSubmit", **outside), {})
-            self.assertEqual(read(), "[Example] 업그레이드 계획 확인")
+            self.assertEqual(read(), "[Example] alpha")
             self.assertFalse(list(lab.data.glob(f"sessions/*/{lab.sid}/state.json")))
             self.assertFalse((lab.policy.parent / "away").exists())
             rpc.call("thread/name/set", threadId=lab.sid, name="My title")
             lab.event("UserPromptSubmit", **outside)
-            self.assertEqual(read(), "[Example] 업그레이드 계획 확인")
+            self.assertEqual(read(), "[Example] alpha")
             policy["repositories"][str(lab.repo)]["title_mode"] = "preserve"
             lab.policy.write_text(json.dumps(policy))
             rpc.call("thread/name/set", threadId=lab.sid, name="My title")
@@ -182,7 +184,7 @@ class TitleTests(unittest.TestCase):
             policy["repositories"][str(lab.repo)]["title_mode"] = "replace"
             lab.policy.write_text(json.dumps(policy))
             lab.event("UserPromptSubmit", **outside)
-            self.assertEqual(read(), "[Example] 업그레이드 계획 확인")
+            self.assertEqual(read(), "[Example] alpha")
             repo, lab.repo = lab.repo, lab.home
             try:
                 lab.checkpoint("project", project="alpha")
@@ -207,6 +209,7 @@ class TitleTests(unittest.TestCase):
             lab.manage("titles", "--auto", "--cli", codex, "--replace", "--apply")
             lab.turn = "next-turn"
             lab.event("UserPromptSubmit", prompt="Check the release plan")
+            lab.checkpoint("begin", title="Release Plan Check", goal="Plan", plan="Review")
             self.assertEqual(read(), "[Example] Release Plan Check")
 
 

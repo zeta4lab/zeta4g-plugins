@@ -14,10 +14,10 @@ register another checkout or change a connection as a side effect.
 ## Approved personal folders
 
 With an existing user-level `my-zeta4g` HTTPS OAuth connection, trusted GitHub
-CLI and a current account rule for a folder and GitHub owner, a development
+CLI and a current account rule for a folder and GitHub owner, a
 request can connect a fresh repository to an empty personal project. The
-hook can set a task title on that first request. No checkout registration,
-autosave consent or session is created by this process. The account owner
+first checkpoint can set a title. Discovery itself creates no local
+registration or work session. The account owner
 can review **Personal folders and GitHub owners** in the issuer's settings.
 Keep company, shared, excluded and ambiguous folders out of discovery.
 Never run discovery or call `pantry_connect` during setup.
@@ -70,28 +70,39 @@ privately. Do not remove options or change scopes to retry.
 The policy is `~/.config/zeta4g-pantry/agy-policy.json`. Once the plugin is
 enabled, its hooks deny `my-zeta4g` memory calls from unverified and
 local-only paths. After approval repeat the same command with `--apply`.
-Review the four hook events in `/hooks` and run doctor in a new conversation.
+Review the five commands across four events in `/hooks` and run doctor in a new conversation.
 
-Explain that a personal autosave may include PRs, commits, branches and
-absolute paths to task files, including credential file names. Labels may
-reveal a device username. File contents and secrets stay out of references.
+## Personal work records
 
-Personal autosave is enabled by default for registered personal write
-checkouts (sharing the local deduplication ledger in `~/.config/zeta4g-pantry/autosave/`).
-Shared, read-only and local checkouts never autosave. To opt out or re-enable
-for a checkout, preview and apply:
+Explain that all requests in an eligible personal write checkout can become
+training material in the owner's service. Records can include the original
+prompt, assistant messages, tool input and output, Git references and
+reports. The sender masks only known registered values before sending.
+An unset preference permits records. Honor “do not save”, “local only”,
+account disable and project exclusions. Shared, read-only, outside, local
+and unregistered work stays out of the queue.
 
-```sh
-python3 -I -B "HELPER" autosave --disable
-python3 -I -B "HELPER" autosave --enable
-```
+Use matching memory v2 builds on every device. The general command
+`z4g memory brief` must be available. Only the sender checks the bound
+project with `brief --stdin` before delivery. A missing binding, an
+account mismatch or a failed check stops uploads. The agy model can see
+`unset` even if its owner disabled saving. The personal CLI checks again.
 
-Account-wide repository registration and automatic sessions are not available
-in this client. Request individual approval for shared saves.
+Use a separate `z4g` OAuth login on each device. Delivery requires a
+verified account repository binding, matching write access, `records` for
+the agent and project secret access. Never ask for credentials. The private
+plaintext queue can hold a report or a fallback prompt after a policy check.
+It expires work on later activity after seven days. Missing CLI, login or
+service access must not interrupt the task.
+
+Preview `autosave --disable` in the affected checkout. Add `--apply` only
+when requested. This clears pending work here for the selected profile.
+Use `--inherit` to remove an override. A local `--enable` never overrides
+an account exclusion.
 
 ## Automatic approval of record updates
 
-When the owner asks to stop the question before each `memory_update`, run this
+When the owner asks to stop the question before each personal `memory_revise` edit, run this
 once in the checkout. It covers every Pantry client that uses this server there
 and in linked worktrees that follow the checkout, not conversations elsewhere.
 Run it again after the server changes. `--ask` undoes it. In a worktree, either
@@ -101,8 +112,8 @@ option changes that worktree only.
 python3 -I -B "$HOME/.gemini/config/plugins/zeta4g-pantry/hooks/manage.py" updates --auto
 ```
 
-This CLI also applies its own permission setting. The user can allow
-`mcp(my-zeta4g/memory_update)` there.
+This CLI also applies its own permission setting. Keep host prompts in
+place. A tool-wide rule would cover more than approved edits.
 
 ## Manage explicit registrations
 

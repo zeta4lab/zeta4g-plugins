@@ -7,7 +7,10 @@ This package uses the [native plugin format](https://antigravity.google/docs/bui
 with a root `plugin.json` and `hooks.json`. The Codex and Claude Code packages
 do not run here. Do not convert the Claude package with `agy plugin import`.
 
-[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)
+[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
+
+**This checkout uses [memory v2](../memory.md) and work records.** Switch
+the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
 
 ## Install the release
 
@@ -39,15 +42,14 @@ agy plugin list
 ```
 
 The files are copied to `~/.gemini/config/plugins/zeta4g-pantry`. Review the
-four hook events in `/hooks` and open a new conversation. No MCP server is
+five hook commands across four events in `/hooks` and open a new conversation. No MCP server is
 installed.
 
 ## Connect from an approved personal folder
 
 [Approve a folder and GitHub owner](../account-repositories.md) and keep the
-existing user-level OAuth connection. With `pantry_connect`, a development
-prompt can connect a new repository to an empty personal project. The first
-invocation can set the task title before the account check. Offline
+existing user-level OAuth connection. With `pantry_connect`, the first request
+can connect a new repository to an empty personal project. Offline
 `registration=check-at-runtime` means the account check is still pending.
 
 ## Bind one checkout
@@ -62,12 +64,10 @@ python3 -I -B "$PANTRY/hooks/manage.py" doctor
 ```
 
 Repeat with `--apply` after review. Add `--auto-title` or run
-`manage.py titles --auto --apply` on an existing checkout. When the first
-prompt in a new conversation describes a recognizable task or question,
-Pantry sets `[<label>] <title>` in the prompt language before the model
-responds. This needs no extra command or tool call.
-For example, start a new conversation with `Check the release plan` and
-look for `[Example] Release Plan Check` in `/resume` if your label is `Example`.
+`manage.py titles --auto --apply` on an existing checkout. When the local title service is missing, the first prompt of a
+verified new conversation can use the registered project ID as a
+placeholder. A checkout with the label `Example` and project `alpha`
+can appear as `[Example] alpha` in `/resume`.
 
 agy CLI 1.6.5 can omit the local title service details from the first hook.
 In that case, Pantry verifies the new conversation ID and artifact directory
@@ -109,42 +109,44 @@ closed.
 | --- | --- |
 | `/zeta4g-setup` | Preview or apply a registration |
 | `/zeta4g-doctor` | Check the installation and binding offline |
+| `/zeta4g-sample` | Create or reject a selected [Q&A sample](../memory.md#pantry-qa-samples) |
 | `/zeta4g-status` | Inspect checkpoints and pending saves |
 | `/zeta4g-handoff` | Clarify a request once and verify a handoff |
 
-Each user prompt needs `memory_projects` and `memory_context` before other
-memory calls. A denial [names its cause](../denial-reasons.md). Registered
-personal write checkouts enable verified personal autosave by default (sharing
-the local deduplication ledger in `~/.config/zeta4g-pantry/autosave/`; opt out
-with `manage.py autosave --disable --apply`). Shared writes and opted-out
-checkouts still ask for individual approval. You can also correct a personal
-record after reading it. The update creates a new ID that Pantry reads back.
-To approve updates for one checkout, run `manage.py updates --auto` once. It
-also covers linked worktrees that follow the checkout. It does not apply
-elsewhere or after the server changes. This CLI also applies its own permission
-setting.
+Call `memory_brief` without `project` and then with the approved project on
+each request. Include the exact binding for an account link. The agy
+`unset` reply alone cannot authorize sending. The separate CLI checks
+current policy before delivery. A denial [names its cause](../denial-reasons.md).
+Keep shared writes and direct memory saves under individual review. Read a
+personal record before correcting it and verify the new ID afterwards.
+`manage.py updates --auto` applies only to the same server and checkout
+and linked worktrees that follow it. The host retains its own permissions.
 
-Older servers receive only the summary and the hook reports omitted references.
-For [personal references](../memory.md) include PR numbers in `record.refs`
-and relevant files in `files`. Autosave adds absolute paths too. A credential
-file name may identify a local account. Keep file contents and secrets out.
+On registered personal write projects all requests can produce
+[work records](../personal-autosave.md) by default. These can include
+the original prompt, responses, tool inputs and results, and a report.
+Say “do not save” or “local only” for a single turn. Run
+`manage.py autosave --disable --apply` to exclude the checkout and use
+`--inherit` to clear the override. The sender checks the original account
+repository binding and policy through a separate `z4g` OAuth login with
+records and secret access. Check `doctor --json` for delivery counts.
+Continue the task if delivery fails.
 
 ## Limits of this host
 
-- The host has no prompt-submit event. Pantry records a prompt at its first
-  model invocation. The host sends no turn ID, so Pantry matches the prompt
-  text and step number. If you send the same text twice and the hook misses the
-  second one, the checks from the first still apply.
-- The host permits a tool call when a hook crashes or exceeds its 10 second
-  limit. The hook command stops after 7 seconds and turns a failure into a
-  denial. A host that skips hooks entirely is outside this protection. Keep
-  server permissions narrow.
-- Results of a memory call reach the model as a hook message on its next step.
-- The host reports no session end. After seven idle days, status can show
-  a previous session for explicit manual closure. Check the exact ID first.
-- Account discovery grants no autosave. Personal autosave uses an explicit
-  checkout registration and the shared local ledger. The global `pantry`
-  shortcut is unavailable in this host.
+- The first invocation identifies a request by conversation, step and
+  prompt fingerprint. When available, file markers distinguish a rewind.
+  Identical input at the same step without a changed recording can look
+  like a replay.
+- A host timeout can allow the tool after ten seconds. An eight-second
+  timeout around the reserved MCP check lets the hook deny a stalled
+  call. A host that skips hooks is outside this protection. The separate
+  `run_command` and `read_file` guard lets ordinary work continue if it fails.
+- A memory result reaches the model via the next invocation.
+- Stop marks an idle turn. There is no session end event. A later invocation
+  for the same target can close a prior idle work session when its host
+  process is gone. Without that evidence it stays open. Manual and shared saves
+  need no session. The global `pantry` shortcut is unavailable.
 
 ## Update and remove
 
@@ -159,9 +161,13 @@ umask 022
 python3 -B -m unittest discover -s tests/agy -t . -v
 python3 -B -m tests.agy.install
 python3 -B -m tests.agy.session
+# In a separate network namespace with only loopback
+python3 -B -m tests.agy.guard_session
 ```
 
-The last two need `agy`. The session test drives the real CLI against a
+The last three need `agy`. The guard test checks a normal MCP call, startup
+failure and timeout, and confirms that ordinary shell and file operations
+can continue. The session test drives the real CLI against a
 scripted loopback model and a synthetic stdio memory peer. It saves one record,
 reads it back by its original ID and completes a handoff. It uses no account
 and skips the browser sign-in. A production OAuth connection with this client,

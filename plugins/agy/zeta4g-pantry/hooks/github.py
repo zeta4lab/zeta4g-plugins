@@ -2,8 +2,13 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import stat
+import sys
 import subprocess
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import checkout
 from checkout import OID, require
@@ -59,3 +64,46 @@ def verify(root, gitdir, policy, *, registering=False, cwd=None):
     anchor = next((oid for oid in commits if oid in history), None)
     require(anchor and checkout.inspect(root, gitdir, policy, registering=registering, cwd=cwd) == info)
     return dict(local=info["local"], repository=digest(f"github.com:{owner}:{repo}"), anchor=anchor), owner, repo
+
+
+def prepare(row, root, gitdir, policy, *, cwd):
+    """Only the explicit command may contact the provider. No grant until it succeeds."""
+    info = checkout.inspect(root, gitdir, policy, cwd=cwd)
+    row.update(phase="identify", local=info["local"])
+    return ("Check this checkout once with python3 -I -B " + shlex.quote(str(Path(__file__).resolve())) +
+            " from the current folder if GitHub access is authorized. Wait for a verified repository "
+            "before calling pantry_repository. Otherwise keep working locally.")
+
+
+def identify():
+    import workspaces
+    from state import AGENT, ROOT_ENV, SESSION_ENV, atomic, lock, read_json, repository
+    sid = os.environ[SESSION_ENV]
+    require(os.environ.get(ROOT_ENV, sid) == sid and os.environ.get("ZETA4G_PANTRY_CHILD") != "1")
+    cwd = Path.cwd()
+    root, gitdir = repository(cwd)
+    require(root and gitdir)
+    path = checkout.record_path(root, sid)
+    row = read_json(path)
+    require(row.get("phase") == "identify" and row["session"] == sid and row["agent"] == AGENT)
+    policy = checkout.device_policy()
+    effective = workspaces.effective(root, gitdir, policy, row, cwd=cwd)
+    require(checkout.inspect(root, gitdir, effective, cwd=cwd)["local"] == row["local"])
+    proof, _, _ = verify(root, gitdir, effective, cwd=cwd)
+    with lock(path.parent):
+        require(read_json(path) == row and proof["local"] == row["local"] and policy == checkout.device_policy())
+        row.update(proof, phase="ready")
+        atomic(path, row)
+    fields = "repository=" + row["repository"]
+    if row.get("automatic"):
+        fields += " workspace=" + row["workspace"]
+    print("Verified checkout. Check the global path gate if installed. Use native my-zeta4g "
+          "pantry_repository once with " + fields + ". Wait for the paired hook before any memory "
+          "call. Follow a paired folder or project creation request if supplied. On failure keep work local.")
+
+
+if __name__ == "__main__":
+    try:
+        identify()
+    except Exception:
+        sys.exit("Could not verify this checkout. Keep work local.")

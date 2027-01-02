@@ -35,14 +35,14 @@ def verify(lab):
             if path.is_file() and path.read_bytes() != (cache / path.relative_to(source)).read_bytes():
                 raise AssertionError("Stale file in plugin cache")
         inventory = plugin("details", PLUGIN)
-        for component in ("Skills (4)", "Hooks (8)", "MCP servers (0)", "handoff", "setup", "status", "doctor"):
+        for component in ("Skills (5)", "Hooks (8)", "MCP servers (0)", "handoff", "setup", "status", "doctor", "sample"):
             if component not in inventory:
                 raise AssertionError("Missing Claude component " + component)
 
     plugin("marketplace", "add", str(catalog))
     plugin("install", PLUGIN, "--scope", "user")
     select(VERSION)
-    print("Discovered", PLUGIN, VERSION, "with 4 skills and 8 hooks")
+    print("Discovered", PLUGIN, VERSION, "with 5 skills and 8 hook events")
     lab.setup("local", "--auto-title")
     lab.manage("setup-global")
     if lab.entry.exists():

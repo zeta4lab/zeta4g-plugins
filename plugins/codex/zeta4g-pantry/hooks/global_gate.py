@@ -141,12 +141,9 @@ def observe(report, base, bucket, sid, binding=None, turn=None):
         return dict(report, session_status="mode_mismatch")
     if state.get("pending_save") or mem.get("start_pending"):
         return dict(report, session_status="pending_verification")
-    if mem.get("id"):
-        require(re.fullmatch("ses-[0-9a-f]{32}", mem["id"]))
-        report["session_id"] = mem["id"]
-    elif report["mode"] == "write" and mem.get("request"):
-        require(re.fullmatch("zp-[0-9a-f]{32}", mem["request"]))
-        report["start_request_id"] = mem["request"]
+    if key := state.get("work", {}).get("start_key"):
+        require(re.fullmatch("zs-[0-9a-f]{32}", key))
+        report["start_key"] = key
     return report
 
 

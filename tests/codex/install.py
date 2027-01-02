@@ -154,10 +154,10 @@ def verify(home):
             if matches or items:
                 raise RuntimeError("Removed plugin is still active")
             return
-        expected = {"zeta4g-pantry:" + name for name in ("setup", "doctor", "status", "handoff")}
-        if (len(matches) != 4 or {s["name"] for s in matches} != expected
+        expected = {"zeta4g-pantry:" + name for name in ("setup", "doctor", "status", "handoff", "sample")}
+        if (len(matches) != len(expected) or {s["name"] for s in matches} != expected
                 or not all(s["enabled"] and Path(s["path"]).is_relative_to(active) for s in matches)):
-            raise RuntimeError("Expected four enabled Pantry skills")
+            raise RuntimeError("Expected five enabled Pantry skills")
         handoff, = [Path(s["path"]) for s in matches if s["name"] == "zeta4g-pantry:handoff"]
         if ("pantry-delegation: v1" not in handoff.read_text().split("---\n")[1]
                 or handoff.read_bytes() != (manifest.parent / "skills/handoff/SKILL.md").read_bytes()):
@@ -171,7 +171,7 @@ def verify(home):
             raise RuntimeError("Expected exactly ten hooks pending review")
 
     asyncio.run(check(path))
-    print("Discovered setup, doctor, status and handoff with 10 hooks awaiting review")
+    print("Discovered setup, doctor, status, handoff and sample with 10 hooks awaiting review")
     check_helpers(path)
     check_installed_contract(path, scratch)
     print("Checked the installed helpers in an isolated checkout")

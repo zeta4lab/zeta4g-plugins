@@ -21,8 +21,9 @@ editing the policy, check for intervening changes and restore the matching
 backup with owner-only permissions. Reopen the checkout and run `doctor`.
 Removing a registration does not revoke server access, remove approval files
 or delete a checkout. For local-only use, choose `edit --memory-scope local`.
-This selects read mode. Review automatic saving before choosing personal write
-access. A changed binding may require new approval.
+This selects read mode. Review [work records](personal-autosave.md)
+before choosing personal write access. `doctor --json` reports local
+`work_delivery` counts. A registration change cannot redirect queued work.
 
 ## Pick up work in another client
 
@@ -59,15 +60,14 @@ this checkout and delete its previews, use the installed helper.
 python3 -I -B "$HELPER" recall --disable --apply
 ```
 
-## Review a previous session
+## Resume earlier work
 
-Ask status in the original client. `ended` means the host reported an end.
-`stale` means a version 2 session has been inactive for at least seven days.
-An idle session may still be needed. Active tasks and pending saves are
-excluded. Only request closure for a specific ID you have finished with.
-The helper rechecks the selection and fixed summary in the current turn.
-A change to the original state invalidates the idle selection. A mismatched
-receipt leaves the original open locally. Check access and status again.
+Resume the original conversation in its own client. Check status and any
+pending knowledge writes before saving. Resolve older unverified writes
+under the original contract before the switch. Leave existing records,
+links and queued turns intact. The CLI sender handles work session endings,
+including late events. Save approved manual and shared knowledge independently
+without opening or closing a remote session.
 
 ## Codex version 1 policies
 
@@ -86,9 +86,9 @@ requires a matching server mode for any remote call.
 ## Codex starts without a checkpoint
 
 On Linux, `doctor --hooks --json` checks the running local App Server for the
-nine hooks from this installation. It never changes trust. A saved configuration
+ten hook commands across nine events, including the separate Bash guard. It never changes trust. A saved configuration
 can still refer to an older package. If a hook is modified or untrusted, review
-the installed version and its commands in `/hooks`, then reopen the checkout.
+the installed commands in `/hooks`, renew trust on this device and reopen the checkout.
 If the daemon is unavailable, use `/hooks` directly. Confirm a new session
 actually receives the Pantry startup context. Trust alone cannot establish that
 a hook ran or that memory is reachable.

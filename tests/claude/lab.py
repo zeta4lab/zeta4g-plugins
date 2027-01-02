@@ -49,7 +49,8 @@ class Lab:
         location = self.config / "plugins/cache/zeta4g/zeta4g-pantry" / version
         copy_tree(PACKAGE, location)
         manifest = location / ".claude-plugin/plugin.json"
-        write_json(manifest, dict(json.loads(manifest.read_text()), version=version))
+        if version != VERSION:
+            write_json(manifest, dict(json.loads(manifest.read_text()), version=version))
         write_json(self.config / "settings.json", {"enabledPlugins": {PLUGIN: True}})
         write_json(self.config / "plugins/installed_plugins.json", {"version": 2, "plugins": {
             PLUGIN: [dict(scope="user", installPath=str(location), version=version)]}})

@@ -4,31 +4,31 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shlex
-import shutil
 import ssl
+import subprocess
 import sys
-from threading import Thread
+from threading import Thread, Timer
 
-from tests import copy_tree
+from tests import briefing, copy_tree
 from .lab import CONSENT, OAUTH, Lab, PLUGIN, ROOT, SERVER, write_json
 from .peer import response
-from tests.autosave import ACCESS, CONTEXT, LINK, MID, SESSION, native_step
+from tests.autosave import CONTEXT, REPORT, approval, native_step
+from tests.work import report_command, rows
 
-TOOLS = ["mcp__my-zeta4g__memory_projects", "mcp__my-zeta4g__memory_context"]
+TOOLS = ["mcp__my-zeta4g__memory_brief"]
 
 
 class Personal:
-    """Script a native save through the installed plugin without allowing any MCP tool globally."""
+    """Script a local report with only two brief calls on the synthetic memory peer."""
     def __init__(self, lab, barrier=None):
         self.barrier = barrier
         self.helper = lab.home / "marketplace/plugins/claude/zeta4g-pantry/hooks/checkpoint.py"
         self.identity = dict(project="alpha", agent="claude", device="workstation")
-        self.written = None
         self.completed = False
         self.expected = None
 
     def step(self, number, payload):
-        self.completed = b"Personal autosave verified" in payload
+        self.completed |= b"Local report recorded" in payload
         self.expected = native_step(self.helper, self.identity, number, payload, self.barrier)
         if self.expected:
             name, args = self.expected
@@ -39,17 +39,10 @@ class Personal:
     def respond(self, name, args):
         if not self.barrier and self.expected != (name, args):
             raise AssertionError("Unexpected MCP call")
-        if name == "memory_projects":
-            return ACCESS
-        if name == "memory_context":
-            return {"memories": []}
-        if name == "memory_session_start":
-            return dict(session_id=SESSION)
-        if name == "memory_save" and not self.written:
-            self.written = dict(args, status="active", id=MID)
-            return dict(id=MID)
-        if name == "memory_get" and self.written:
-            return dict(memory=self.written, links=[LINK])
+        if name == "memory_brief" and not args:
+            return approval(self, state="unset", revision=None, eligible=False)
+        if name == "memory_brief" and args == CONTEXT:
+            return briefing()
         raise AssertionError("Unexpected synthetic MCP call")
 
 
@@ -68,7 +61,7 @@ class Fixture(BaseHTTPRequestHandler):
             return
         request = json.loads(payload)
         route = next((tag for tag in (b"pantry_workspaces once with no arguments",
-                                     b"pantry_repository once with repository=") if tag in payload),
+                                     b"Check this checkout once with python3") if tag in payload),
                      b"Let handoff alone clarify")
         primary = route in payload
         number = len(self.server.counts) if primary else 2
@@ -78,7 +71,7 @@ class Fixture(BaseHTTPRequestHandler):
         if primary and self.server.personal:
             step = self.server.personal.step(number, payload)
         elif primary and number < 2:
-            step = TOOLS[number], {} if number == 0 else CONTEXT
+            step = TOOLS[0], {} if number == 0 else CONTEXT
         call = step is not None
         if call:
             name, args = step
@@ -203,33 +196,83 @@ def install(lab, write):
     lab.manage("setup-global", "--apply")
 
 
+def run_with_report(lab, argv, env, helper):
+    """Answer Claude's heredoc permission prompt only for this fixture's exact report."""
+    with subprocess.Popen([*argv, "--permission-mode", "manual", "--permission-prompt-tool", "stdio",
+                           "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"],
+                          cwd=lab.repo, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as host:
+        def send(message):
+            host.stdin.write(json.dumps(message) + "\n")
+            host.stdin.flush()
+
+        timer = Timer(60, host.kill)
+        timer.start()
+        answered = False
+        try:
+            send(dict(type="user", message=dict(role="user", content="Fix the memory tests")))
+            for line in host.stdout:
+                event = json.loads(line)
+                if event["type"] == "control_request":
+                    request = event["request"]
+                    turns = [item["turn"] for item in rows(lab)
+                             if item["agent"] == "claude" and item["session"] == lab.sid]
+                    if len(turns) != 1:
+                        raise AssertionError("Expected one pending report for this Claude session")
+                    expected = report_command(helper, turns[0], REPORT)
+                    if (answered or request["subtype"] != "can_use_tool" or request["tool_name"] != "Bash"
+                            or request["input"] != dict(command=expected)):
+                        raise AssertionError("Unexpected permission request")
+                    answered = True
+                    reply = dict(behavior="allow", updatedInput=request["input"])
+                    send(dict(type="control_response", response=dict(
+                        subtype="success", request_id=event["request_id"], response=reply)))
+                elif event["type"] == "result":
+                    host.stdin.close()
+                    if not host.wait(timeout=15):
+                        return line
+                    break
+            raise AssertionError("Claude did not complete the local report")
+        finally:
+            timer.cancel()
+            if host.poll() is None:
+                host.kill()
+
+
 def native(lab, server):
     doctor = json.loads(lab.manage("doctor", "--json"))
     if doctor["global_skill"] != "linked" or doctor["duplicate_plugins"] or doctor["automatic_sessions"]:
-        raise AssertionError("Expected a single handoff owner with manual memory sessions")
+        raise AssertionError("Expected a single handoff owner without automatic session tools")
     env = dict(lab.env, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{server.server_port}",
                ANTHROPIC_API_KEY="synthetic-local-only", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
                CLAUDE_CODE_DISABLE_BACKGROUND_TASKS="1", CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL="1",
                ENABLE_TOOL_SEARCH="false")
-    if server.personal:
-        permission = f"Bash(python3 -I -B {shlex.quote(str(server.personal.helper))}:*)"
-        tools = ["--tools", "Bash", "--allowedTools", permission]
-    else:
-        tools = ["--tools", "", "--allowedTools", *TOOLS]
+    argv = ["claude", "-p", "--session-id", lab.sid]
     named = getattr(server.personal, "check_first_title", False)
-    run = lab.run("claude", "-p", "--session-id", lab.sid, *tools,
-                  *(["--name", "Host title"] if named else []),
-                  "--permission-mode", "dontAsk", "--output-format", "json", "Fix the memory tests",
-                  env=env, timeout=45)
+    if named:
+        argv.extend(["--name", "Host title"])
+    if server.personal:
+        # Directory marketplaces run their source hooks, even when a cache exists.
+        helper = server.personal.helper
+        commands = [helper, helper.with_name("github.py")]
+        permissions = [f"Bash(python3 -I -B {shlex.quote(str(path))}:*)" for path in commands]
+        argv.extend(["--tools", "Bash", "--allowedTools", *permissions, *TOOLS])
+        run = run_with_report(lab, argv, env, helper)
+    else:
+        run = lab.run(*argv, "--tools", "", "--allowedTools", *TOOLS, "--permission-mode", "dontAsk",
+                      "--output-format", "json", "Fix the memory tests", env=env, timeout=45)
     state = lab.state()
     events = state["events"]
     account = doctor.get("registration") == "check-at-runtime"
     if (events.get("UserPromptSubmit") != 1 or events.get("SessionEnd") != 1
-            or (not account and (events.get("SessionStart") != 1 or state["title"].get("status") != "managed"))
+            or (not account and events.get("SessionStart") != 1)
             or (account and not state.get("repository_binding"))
-            or named and state["title"].get("status") != "managed"
             or not server.counts or set(server.counts) != {1}):
         raise AssertionError(("Unexpected delivery", events, server.counts))
+    # Account discovery finishes after UserPromptSubmit, the only title proposal event.
+    expected_title = "manual" if account else "managed"
+    if state["title"].get("status") != expected_title:
+        raise AssertionError(("Unexpected title status", state["title"].get("status"), expected_title))
     if json.loads(run).get("permission_denials"):
         raise AssertionError("Unexpected Claude permission prompt")
     return state, doctor["transport"]
@@ -241,15 +284,15 @@ def verify(lab, server, record):
         lab.manage("autosave", "--enable", "--apply")
     state, transport = native(lab, server)
     if server.personal:
-        expected = ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_get"]
-        if (not server.personal.completed or record.read_text().splitlines() != expected
-                or state.get("outcome") != "complete" or state["memory"].get("verified") != MID
-                or state["checks"].get("memory") != MID or "pending_save" in state or "automatic_save" in state):
-            raise AssertionError(("Check native autosave", state["events"], record.read_text(),
-                                  state.get("outcome"), state.get("checks")))
-        print("Claude verified one native personal save through OAuth without per-call MCP approvals")
+        item, = rows(lab)
+        if (not server.personal.completed or record.read_text().splitlines() != ["memory_brief", "memory_brief"]
+                or state.get("outcome") != "complete" or state["checks"].get("memory") != "unchanged"
+                or item.get("model") != REPORT or not item.get("end") or not item.get("session_end")
+                or "pending_save" in state):
+            raise AssertionError(("Check local report", state["events"], state.get("outcome")))
+        print("Claude recorded a local work report with two scoped reads and no native writes")
         return
-    if record.read_text().splitlines() != ["memory_projects", "memory_context"] or state["memory"].get("health") != "read":
+    if record.read_text().splitlines() != ["memory_brief", "memory_brief"] or state["memory"].get("health") != "read":
         raise AssertionError(("Check native tool events", state["events"], record.read_text(), state["memory"].get("health")))
     print("Claude delivered one prompt, one title and one scoped read through", transport)
 

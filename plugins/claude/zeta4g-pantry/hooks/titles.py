@@ -1,8 +1,7 @@
-"""Manage Claude Code session titles using fixed bilingual vocabulary."""
+"""Manage Claude Code session titles from model checkpoints."""
 
 import away
 from checkpoint import title
-import prompts
 import title_policy
 from state import digest
 
@@ -23,16 +22,6 @@ def propose(ctx, d, candidate, output):
         d["title"] = {"status": "managed", "owned": digest(wanted)}
 
 
-def look_up(ctx, d, text, info=None):
-    """A question, look-up or analysis turn gets a title only. It starts no development workflow."""
-    info = info or prompts.classify(text)
-    if info.tier not in ("lookup", "analysis") or not info.title:
-        return {}
-    output = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit"}}
-    propose(ctx, d, info.title, output)
-    return output if "sessionTitle" in output["hookSpecificOutput"] else {}
-
-
 def outside(policy, event):
     """Title a prompt sent outside any checkout if it names one registered project.
 
@@ -51,11 +40,3 @@ def outside(policy, event):
             return {}
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                    "sessionTitle": f"[{label}] {candidate}"}}
-
-
-def intent(text):
-    return prompts.dev_intent(text)
-
-
-def survey(text):
-    return prompts.lookup_title(text)

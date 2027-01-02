@@ -1,7 +1,6 @@
 """A global entry must keep working when only the active plugin is replaced."""
 from concurrent.futures import ThreadPoolExecutor
 import json
-import shutil
 import stat
 import unittest
 import uuid
@@ -84,7 +83,9 @@ class DelegationTests(unittest.TestCase):
         self.assertNotIn("plugins/cache", entry)
         self.assertIn("zeta4g-pantry:handoff", entry)
         self.assertIn("pantry-delegation: v1", entry)
-        self.assertIn("Fallback only", entry)
+        self.assertIn("every request in a registered repository", entry)
+        self.assertIn("keep work local", entry)
+        self.assertNotIn("older plugin", entry)
         self.assertFalse(self.backup.exists())
         self.assertEqual(self.doctor()["global_skill"], "linked")
         original = self.skill.stat()
@@ -239,7 +240,7 @@ class DelegationTests(unittest.TestCase):
         self.setup_global("--apply", success=False)
         self.assertIn("Conflicting", lab.event("SessionStart", source="startup")["systemMessage"])
         self.assertFalse(lab.event("UserPromptSubmit", prompt="Fix the memory bug"))
-        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_projects", tool_input={})
+        denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_brief", tool_input={})
         self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertFalse(list(lab.data.rglob("state.json")))
         self.assertEqual(lab.config.read_bytes(), before)
@@ -260,7 +261,7 @@ class DelegationTests(unittest.TestCase):
         self.assertFalse(lab.data.exists())
         self.assertIn("Local checkpoints only", str(lab.event("SessionStart", source="startup")))
         for cwd in (lab.repo, other):
-            result = lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_projects", tool_input={})
+            result = lab.event("PreToolUse", cwd=cwd, tool_name=TOOLS + "memory_brief", tool_input={})
             self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
         self.assertEqual(json.loads(lab.policy.read_text()), policy)
         self.assertEqual(lab.config.read_bytes(), self.settings[lab.config])
@@ -280,16 +281,12 @@ class DelegationTests(unittest.TestCase):
                 self.setup_global("--apply", success=False)
                 self.assertEqual(self.skill.read_bytes(), original)
 
-    def test_replay_cannot_reopen_finished_work_or_repeat_a_draft(self):
+    def test_replay_cannot_reopen_finished_work_but_a_new_draft_starts_work(self):
         lab = self.lab
         self.setup_global("--apply")
         lab.event("SessionStart", source="startup")
         lab.begin()
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_projects", tool_input={},
-                  tool_response={"structuredContent": {"projects": ["alpha"]}})
-        lab.event("PostToolUse", tool_name=TOOLS + "memory_context",
-                  tool_input={"project": "alpha", "shared": False},
-                  tool_response={"structuredContent": {"memories": []}})
+        lab.access()
         lab.finish(memory="unchanged", why="Read access")
         self.assertFalse(lab.event("Stop", stop_hook_active=False))
         self.assertEqual(lab.state()["outcome"], "complete")
@@ -299,8 +296,10 @@ class DelegationTests(unittest.TestCase):
             self.assertFalse(lab.state()["active"])
             self.assertEqual(lab.state()["outcome"], "complete")
         lab.turn = str(uuid.uuid4())
+        draft = lab.event("UserPromptSubmit", prompt="다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘")
+        self.assertIn(CUE, str(draft))
+        self.assertTrue(lab.state()["active"])
         self.assertFalse(lab.event("UserPromptSubmit", prompt="다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘"))
-        self.assertFalse(lab.state()["active"])
 
     def test_one_cue_per_turn_across_concurrent_delivery_compact_resume_and_update(self):
         lab = self.lab

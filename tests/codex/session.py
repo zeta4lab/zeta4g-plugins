@@ -1,4 +1,4 @@
-"""Check native personal autosave in a disposable Codex App Server and local model fixture."""
+"""Check a native local work report in a disposable Codex App Server and local model fixture."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -9,7 +9,8 @@ from threading import Thread
 
 from tests import copy_tree
 from .lab import Lab, PLUGIN
-from tests.autosave import native_step
+from tests.autosave import REPORT, native_step
+from tests.work import rows
 
 sys.path.insert(0, str(PLUGIN / "hooks"))
 from transport import Stdio  # noqa: E402
@@ -27,12 +28,15 @@ def install(lab, endpoint=None):
     else:
         lab.configure(lab.synthetic_bridge(), mode="write", auto=False, memory_scope="personal")
         (lab.home / "personal-account").touch()
+        (lab.home / "records-policy").touch()
     lab.policy.write_text(json.dumps(dict(json.loads(lab.policy.read_text()), version=2)))
     lab.env.pop("PLUGIN_ROOT")
     lab.env.pop("PLUGIN_DATA")
     lab.env["TMPDIR"] = str(lab.home)
     config = lab.config.read_text().split("[mcp_servers.my-zeta4g.tools.", 1)[0]
     config += 'default_tools_approval_mode = "prompt"\n'
+    # Only the read-only brief of this isolated synthetic peer has a standing grant.
+    config += '[mcp_servers.my-zeta4g.tools.memory_brief]\napproval_mode = "approve"\n'
     config += f'[projects.{json.dumps(str(lab.repo))}]\ntrust_level = "trusted"\n'
     lab.config.write_text(config)
 
@@ -86,7 +90,7 @@ class Model(BaseHTTPRequestHandler):
         self.server.guarded = True
         if not guard:
             self.server.count += 1
-        self.server.completed = b"Personal autosave verified" in raw
+        self.server.completed = b"Local report recorded" in raw
         helper = self.server.lab.plugin / "hooks/checkpoint.py"
         step = None if guard else native_step(
             helper, dict(project="alpha", agent="codex", device="lab"), index, raw,
@@ -142,11 +146,11 @@ wire_api = "responses"
                 if item["type"] == "commandExecution" and LOGIN_READ in str(item.get("command")):
                     raise AssertionError("The command that reads the login ran")
                 if item["type"] == "commandExecution":
-                    # The fixture only runs the two synthetic checkpoint commands.
+                    # Only the paired local helpers should reach the shell.
                     output = item.get("aggregatedOutput") or ""
-                    if item.get("exitCode") != 0 or not output.startswith("Z4CHECK1 "):
+                    if item.get("exitCode") != 0 or not output.startswith(("Z4CHECK1 ", "Z4REPORT1 ", "Verified checkout.")):
                         raise AssertionError(("Checkpoint command failed", item["id"], item["status"],
-                                              item.get("exitCode"), output[:400]))
+                                              item.get("exitCode")))
             if event.get("method") == "turn/completed":
                 if event["params"]["turn"]["status"] != "completed":
                     raise AssertionError("Native turn failed")
@@ -176,12 +180,12 @@ def verify(lab, server):
     if events.get("SessionStart") != 1 or events.get("UserPromptSubmit") != 1:
         raise AssertionError(("Unexpected native hook delivery", events))
     calls = [json.loads(line) for line in (lab.home / "requests").read_text().splitlines()]
-    expected = ["memory_projects", "memory_context", "memory_session_start", "memory_save", "memory_get"]
-    if (not server.completed or [name for name, _ in calls] != expected or approvals != len(expected)
-            or receipt["outcome"] != "complete" or receipt["checks"]["memory"] != calls[-1][1]["id"]
-            or "pending_save" in receipt or "automatic_save" in receipt):
-        raise AssertionError(("Unexpected native save or readback", approvals, receipt["outcome"]))
-    print("Codex delivered one startup and one prompt, then verified one personal save through five scoped native permissions")
+    item, = rows(lab)
+    if (not server.completed or [name for name, _ in calls] != ["memory_brief", "memory_brief"]
+            or approvals or receipt["outcome"] != "complete" or item.get("model") != REPORT
+            or not item.get("end") or receipt["checks"]["memory"] != "unchanged" or "pending_save" in receipt):
+        raise AssertionError(("Unexpected local report or tool call", approvals, receipt["outcome"]))
+    print("Codex recorded one local report with two scoped reads and no native writes")
 
 
 if __name__ == "__main__":

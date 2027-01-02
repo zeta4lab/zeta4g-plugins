@@ -2,22 +2,22 @@
 
 [한국어](denial-reasons.ko.md) · [Repository](../README.md)
 
-From Pantry `0.3.0-beta.13` a denied `my-zeta4g` call names its cause and one
-next step. The rules that permit or deny a call are unchanged. Messages use
-fixed text. They never repeat the rejected value, an ID, a path or a server reply.
+A denied `my-zeta4g` call names its cause and one next step. Fixed messages
+never repeat the rejected value, an ID, a path or a server reply. For an
+account link keep `repository_binding` on both calls to `memory_brief`.
 
 | The message says | Meaning | Next step |
 | --- | --- | --- |
-| Project access is unconfirmed | Each user prompt needs a new check | `memory_projects` with no arguments, then `memory_context` |
-| Context is not confirmed | Only the project check ran | `memory_context` for the project, then retry |
+| Project access is unconfirmed | Each user prompt needs a new check | `memory_brief` without `project`, then with it |
+| Project access is confirmed, but context is not | Only the project check ran | `memory_brief` for the project, then retry |
 | Pantry did not record this prompt | The prompt arrived while the host was in another folder, or a hook missed it | Stay in the checkout and send a new prompt |
 | Outside a Git checkout | No project is chosen for this conversation | Name one of the listed projects with the project checkpoint |
 | Not registered | This checkout has no approved registration, or Git cannot read it | Run doctor |
 | The content check rejected a field | The named field broke the named rule | Reword that field. Permissions are not the cause |
-| `request_id`, start request or session | An ID is missing, reused for other input or belongs elsewhere | Read the status checkpoint. Never invent a start request ID |
+| `request_id` or `start_key` | An ID is missing, reused for other input or belongs elsewhere | Reuse a request ID only for the same input. Use the hook's exact work key |
 | Scope, project, arguments, agent or device | The call differs from the registration or the operation's fields | Correct the named part |
 | An earlier save is unverified | A previous save has no confirmed readback | Verify it with `memory_get` first |
-| Read the current record first | An update needs a verified read of that exact record in this turn, and a replaced record cannot be updated | `memory_get` for the ID, then retry |
+| Read the current record first | An update needs a verified read of that exact record in this turn, and a replaced record cannot be updated | `memory_get` with `ids=[id]`, then retry the edit |
 | Check this topic | A save can replace the active record for a topic | Check the exact topic and read its current record before approving replacement |
 | Read both active records | A link needs verified endpoints | Read both IDs in the current project and scope |
 | Pantry updates only personal records | The checkout uses shared memory | Keep the correction local, or approve a new record |

@@ -16,7 +16,7 @@ Antigravity CLI installs its package folder directly.
 | Antigravity CLI | [Antigravity guide](docs/agy/README.md) | [plugins/agy](plugins/agy/zeta4g-pantry/) | Folder install | [tests/agy](tests/agy/) |
 
 [Manage registrations and diagnose hooks](docs/registrations.md) · [Review memory changes, links and history](docs/memory.md)
-· [Personal autosave and file paths](docs/personal-autosave.md)
+· [Work records and opt-out](docs/personal-autosave.md)
 
 ## Try a disposable installation
 
@@ -29,10 +29,10 @@ python3 -B -m tests.claude.install
 python3 -B -m tests.agy.install
 ```
 
-On Linux with both CLIs, OpenSSL and the system `bubblewrap` package,
-run `python3 -B -m tests.paired_session`
-to race two disposable installations against one local HTTPS memory fixture.
-It uses scripted model replies and no real login.
+On Linux with Codex, Claude Code, OpenSSL and the system `bubblewrap`
+package, run `python3 -B -m tests.paired_session`. It checks scoped
+reads and independent local reports from both clients with scripted model
+replies, one loopback HTTPS service and disposable profiles.
 
 ## One account for personal folders and repositories
 
@@ -40,41 +40,56 @@ It uses scripted model replies and no real login.
 your account. A rule like `~/github/example example` works under each
 device's home directory. With `pantry_connect` support, Codex, Claude Code
 and agy reuse existing links or create an empty personal project on the
-first development request. That request can set the session title too.
+first request. That request can set the session title too.
 Keep one installed plugin, reviewed hooks and your existing
 OAuth and GitHub logins on each client. Explicit local limits take priority.
 
-## Personal autosave (default on for personal write)
+## Work records in this development checkout
 
-For registered personal write checkouts across **Codex**, **Claude Code**, and
-**Antigravity CLI**, verified personal autosave is enabled by default (opt out
-per checkout with `manage.py autosave --disable --apply`). On a compatible
-Zeta4G server, Codex and Claude Code also honor [account-wide personal autosave](docs/personal-autosave.md)
-and project exclusions via `autosave --account`.
+**The published 0.6.2 package still saves summaries.** The next version
+treats every request in a registered repository as development work,
+including questions and short replies. It respects the requested scope.
+Asking for a review or a prompt draft gives no permission to edit or run it.
 
-Pantry saves at most one verified, de-identified outcome per task and shares
-local deduplication across clients in the same home. Concurrent attempts with
-the same normalized summary in the same personal project return one original
-record. Shared, read-only, and local checkouts never autosave.
+Switch the MCP server, `z4g` and all three clients' Pantry packages together.
+This checkout uses [memory v2](docs/memory.md). Resolve unconfirmed knowledge
+writes under their original contract first. Preserve the work queue. The sender
+checks the current account and binding with `z4g memory brief --stdin`.
+If the CLI or server is older, keep working locally and check delivery.
+
+On eligible personal write projects, Pantry records the original request,
+the main agent's messages, tool inputs and results, and any task report by
+default. These records can become training material in your own Zeta4G
+service. Tool output can include code, logs or private data. Only known
+registered values are masked before sending.
+
+**Say “do not save” or “local only”** for one request. To exclude a checkout
+in this client, run `manage.py autosave --disable --apply` from its trusted
+plugin. An account-wide off switch or an excluded project also stops
+collection. Shared, read-only, local and unregistered paths are excluded.
+
+[Check per-device requirements, retention and delivery](docs/personal-autosave.md).
+Sending requires a verified repository binding and a separate `z4g` login
+with the right project permissions. The sender runs in the background.
+If it cannot deliver, continue working and check `doctor --json`.
 
 ## One workflow per request
 
-Every package provides setup, doctor, status and handoff skills. Codex has
-nine native hooks, Claude Code has eight and Antigravity CLI has four (with
-local personal autosave and managed conversation titles). All three clients
-share a bilingual Korean/English prompt classifier that separates casual chat,
-lightweight title-only questions/analysis, and full development checkpoints.
-When automatic titles are enabled, the default `replace` mode can overwrite
-an existing title or a later edit by you or the host. Use `titles --auto --preserve`
-to protect both, or ask Pantry to keep the title of one conversation.
-Use `titles --auto --replace` to restore the default. The optional
-personal `pantry` shortcut delegates to the active host's handoff skill. That
-skill clarifies a development request once, including after a resume. A
-prompt-only request returns a draft.
+Each package provides setup, doctor, status, handoff and sample skills.
+The [sample skill](docs/memory.md#pantry-qa-samples) runs only when you
+request Q&A from specific personal sources or reject a sample.
+The optional personal `pantry` entry delegates to handoff once. On resume, reuse the
+existing goal and evidence. Give each client its own device alias and session.
 
-For manual setup, register each checkout in each CLI. Give each client its own
-device alias and session. A compatible plugin upgrade keeps the linked
-personal skill in place. Review changed hooks in the relevant CLI.
+| Host | Hook commands | Events | Separate login file guard |
+| --- | ---: | ---: | --- |
+| Codex | 10 | 9 | Bash |
+| Claude Code | 9 | 8 | Bash, Read, Grep |
+| Antigravity CLI | 5 | 4 | Shell and file tools |
+
+When automatic titles are on, `replace` can overwrite existing titles and
+later edits. Choose `titles --auto --preserve` or request that one title
+stay unchanged. Use `titles --auto --replace` to restore the default.
 
 ## When a memory call is denied
 
@@ -92,8 +107,9 @@ therefore refuses shell and file reading calls that name that login file, and po
 This check stops accidents. It does not stop a model that deliberately works around it, and if the check itself
 fails the tool still runs. `doctor` reports `secret_guard`: whether the hook is packaged and whether `z4g` was
 found on `PATH` or in Homebrew's folder. Whether the host has the hook switched on is shown by the host's own
-`/hooks` view. Codex asks you to trust the plugin's hooks again after this update. Until you do, the check does
-not run there.
+`/hooks` view. **On each Codex device, review all 10 commands in `/hooks`,
+including the separate Bash guard, and renew trust after an update.** Start
+a new session. The hooks can remain inactive until you do this.
 
 ## Keeping package copies in sync
 

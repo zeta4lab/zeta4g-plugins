@@ -5,13 +5,13 @@ import subprocess
 import unittest
 import uuid
 
-from .lab import Lab, TOOLS
+from .lab import Lab, TOOLS, grant
 
 SESSION = "ses-" + "1" * 32
 MID = "mem-" + "2" * 32
 SAVE = dict(project="alpha", agent="codex", device="lab", scope="personal",
             type="decision", title="Index plan", content="Keep exact search",
-            session_id=SESSION, request_id="first-save")
+            basis="verified", request_id="first-save")
 
 
 class RecoveryTests(unittest.TestCase):
@@ -21,30 +21,23 @@ class RecoveryTests(unittest.TestCase):
         self.lab.configure("https://memory.example.invalid/mcp", "dummy", auto=False)
 
     def pre(self, name, args):
-        return self.lab.event("PreToolUse", tool_name=TOOLS + name, tool_input=args)
+        return self.lab.event("PreToolUse", tool_use_id=str(uuid.uuid4()), tool_name=TOOLS + name, tool_input=args)
 
     def observe(self, name, args, result):
-        self.assertEqual(self.pre(name, args), {})
-        return self.lab.event("PostToolUse", tool_name=TOOLS + name, tool_input=args,
-                              tool_response={"structuredContent": result})
+        return self.lab.paired(name, args, result)
 
     def access(self):
-        self.observe("memory_projects", {}, {"projects": ["alpha"]})
-        self.observe("memory_context", {"project": "alpha", "shared": False}, {"memories": []})
+        self.lab.access("write")
 
     def start(self):
-        lab = self.lab
-        lab.event("SessionStart", source="startup")
-        lab.begin()
+        self.lab.event("SessionStart", source="startup")
+        self.lab.begin()
         self.access()
-        self.observe("memory_session_start", dict(project="alpha", agent="codex", device="lab",
-                     request_id=lab.state()["memory"]["request"]), {"session_id": SESSION})
 
-    def readback(self, session=SESSION, mid=MID, data=SAVE):
-        self.observe("memory_get", dict(project="alpha", id=mid), {
-            "memory": dict(data, id=mid, status="active"),
-            "links": [{"relation": "IN_SESSION", "target": session}],
-        })
+    def readback(self, session=None, mid=MID, data=SAVE):
+        links = [dict(relation="IN_SESSION", direction="out", target=session)] if session else []
+        self.observe("memory_get", dict(project="alpha", ids=[mid]), dict(items=[
+            dict(memory=dict(data, id=mid, status="active"), links=links)]))
 
     def test_local_subject_switch_isolates_checkpoints_and_sessions(self):
         lab = self.lab
@@ -75,7 +68,7 @@ class RecoveryTests(unittest.TestCase):
     def test_resume_after_save_before_verification(self):
         lab = self.lab
         self.start()
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         lab.event("Interrupt")
         lab.turn = str(uuid.uuid4())
         output = lab.event("SessionStart", source="resume")
@@ -94,7 +87,7 @@ class RecoveryTests(unittest.TestCase):
         lab = self.lab
         lab.configure(lab.synthetic_bridge(), auto=False)
         self.start()
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         self.readback(data=dict(SAVE, subject="other"))
         self.assertNotIn("verified", lab.state()["memory"])
         self.readback(data=dict(SAVE, subject="testing"))
@@ -107,8 +100,8 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotIn("pending_save", self.lab.state())
         for tool, extra in (
             ("memory_get", {"id": "invalid"}),
-            ("memory_context", {"limit": 51}),
-            ("memory_search", {"query": "hello", "topic": "password=unsafe"}),
+            ("memory_brief", {"limit": 51, "shared": False}),
+            ("memory_search", {"query": "hello", "shared": False, "topic": "password=unsafe"}),
             ("memory_stats", {"unknown": "unreviewed"}),
         ):
             self.assertIn("hookSpecificOutput", self.pre(tool, dict(project="alpha", **extra)))
@@ -116,7 +109,7 @@ class RecoveryTests(unittest.TestCase):
     def test_malformed_second_save_cannot_use_first_verification(self):
         lab = self.lab
         self.start()
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         self.readback()
         second = dict(SAVE, request_id="another-save", title="Revised plan")
         self.observe("memory_save", second, {"id": ""})
@@ -126,8 +119,9 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotIn("verified", lab.state()["memory"])
         self.assertIn("hookSpecificOutput", self.pre("memory_save", dict(second, request_id="other")))
         self.assertIn("hookSpecificOutput", self.pre("memory_save", dict(second, content="Changed")))
+        self.access()
         new_id = "mem-" + "4" * 32
-        self.observe("memory_save", second, {"id": new_id})
+        self.observe("memory_save", second, {"id": new_id, "similar": []})
         self.readback(mid=new_id, data=second)
         lab.finish(memory=new_id)
         self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
@@ -135,14 +129,15 @@ class RecoveryTests(unittest.TestCase):
     def test_recheck_on_changed_or_failed_readback_and_on_replay(self):
         lab = self.lab
         self.start()
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         self.readback()
         self.readback(data=dict(SAVE, content="A revised record"))
         self.assertNotIn("verified", lab.state()["memory"])
         self.assertEqual(lab.state()["pending_save"]["id"], MID)
         self.readback()
         self.assertEqual(lab.state()["memory"]["verified"], MID)
-        self.observe("memory_save", SAVE, {"id": "mem-" + "6" * 32})
+        self.observe("memory_save", SAVE, {"id": "mem-" + "6" * 32, "similar": []})
+        self.access()
         self.assertEqual(lab.state()["pending_save"]["id"], MID)
         self.assertNotIn("verified", lab.state()["memory"])
         self.readback()
@@ -152,7 +147,7 @@ class RecoveryTests(unittest.TestCase):
     def test_declined_attempt_does_not_hide_a_previous_approved_save(self):
         lab = self.lab
         self.start()
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         self.readback()
         self.assertEqual(self.pre("memory_save", dict(SAVE, title="Second", request_id="second")), {})
         lab.checkpoint("cancel-save", why="The second request was never dispatched")
@@ -165,7 +160,7 @@ class RecoveryTests(unittest.TestCase):
     def test_interrupt_between_verification_and_finish(self):
         lab = self.lab
         self.start()
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         self.readback()
         lab.event("Interrupt")
         lab.turn = str(uuid.uuid4())
@@ -178,67 +173,38 @@ class RecoveryTests(unittest.TestCase):
         lab.finish(memory=MID)
         self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
 
-    def test_failed_project_check_cannot_enable_a_manual_session(self):
-        lab = self.lab
-        lab.event("SessionStart", source="startup")
-        lab.begin()
-        start = dict(project="alpha", agent="codex", device="lab",
-                     request_id=lab.state()["memory"]["request"])
-        self.observe("memory_projects", {}, {"projects": "alphabet"})
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_start", start))
-        self.observe("memory_projects", {}, {"projects": ["alpha"]})
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_start", start))
-        self.observe("memory_context", {"project": "alpha"}, {"memories": "invalid"})
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_start", start))
-        self.access()
-        self.assertEqual(self.pre("memory_session_start", start), {})
-
-    def test_manual_closure_needs_selection_and_matching_response(self):
-        lab = self.lab
+    def test_failed_or_unpaired_brief_cannot_enable_manual_knowledge(self):
         self.start()
-        lab.event("SessionEnd")
-        lab.turn = str(uuid.uuid4())
-        lab.event("SessionStart", source="resume")
-        lab.begin()
+        lab = self.lab
+        for invalid in ({"projects": "alphabet"}, {"projects": ["alpha"]}):
+            self.observe("memory_brief", {}, invalid)
+            self.assertIn("hookSpecificOutput", self.pre("memory_save", SAVE))
+        reply = lab.event("PostToolUse", tool_name=TOOLS + "memory_brief", tool_input={},
+                          tool_use_id=str(uuid.uuid4()), tool_response={"structuredContent": grant()})
+        self.assertIn("unpaired", str(reply))
+        self.assertIn("hookSpecificOutput", self.pre("memory_save", SAVE))
+        self.observe("memory_brief", {}, grant())
+        self.assertIn("hookSpecificOutput", self.pre("memory_save", SAVE))
+        self.observe("memory_brief", dict(project="alpha", shared=False), {"memories": "invalid"})
+        self.assertIn("hookSpecificOutput", self.pre("memory_save", SAVE))
         self.access()
-        args = dict(project="alpha", agent="codex", session_id=SESSION, summary="Work pending.")
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_end", args))
-        self.assertIn(SESSION, json.dumps(lab.checkpoint("status")))
-        lab.checkpoint("close", session_id=SESSION)
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_end", dict(args, summary="Work complete.")))
-        self.observe("memory_session_end", args, {"session_id": "ses-" + "5" * 32})
-        self.assertTrue(lab.state()["close_queue"])
-        self.observe("memory_session_end", args, {"session_id": SESSION})
-        self.assertFalse(lab.state().get("close_queue"))
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_end", args))
+        self.assertEqual(self.pre("memory_save", SAVE), {})
 
-    def test_close_previous_thread_does_not_end_active_one(self):
+    def test_ended_or_previous_thread_never_authorizes_model_closure(self):
         lab = self.lab
         self.start()
         first = lab.sid
         lab.event("SessionEnd")
+        previous = lab.state(first)
         lab.sid, lab.turn = str(uuid.uuid4()), str(uuid.uuid4())
-        lab.event("SessionStart", source="startup")
-        lab.begin()
-        self.access()
-        active = "ses-" + "4" * 32
-        self.observe("memory_session_start", dict(project="alpha", agent="codex", device="lab",
-                     request_id=lab.state()["memory"]["request"]), {"session_id": active})
+        self.start()
         args = dict(project="alpha", agent="codex", session_id=SESSION, summary="Work pending.")
-        self.assertIn(SESSION, json.dumps(lab.checkpoint("status")))
-        lab.checkpoint("close", session_id=SESSION)
-        self.assertIn("hookSpecificOutput", self.pre("memory_session_end", dict(args, session_id=active)))
-        failed = self.observe("memory_session_end", args, {"session_id": active})
-        self.assertIn("unconfirmed", failed["systemMessage"])
-        self.assertEqual(lab.state()["memory"]["health"], "ready")
-        self.assertIn("hookSpecificOutput", lab.event(
-            "PreToolUse", tool_name=TOOLS + "memory_session_end", tool_input=args,
-            turn_id=str(uuid.uuid4())))
-        self.observe("memory_session_end", args, {"session_id": SESSION})
-        self.assertTrue(lab.state(first)["memory"]["closed"])
-        self.assertEqual(lab.state()["memory"]["id"], active)
-        self.assertNotIn("closed", lab.state()["memory"])
-        self.assertNotIn(SESSION, json.dumps(lab.checkpoint("status")))
+        for op in ("memory_session_end", "memory_work_session"):
+            self.assertIn("hookSpecificOutput", self.pre(op, args))
+        self.assertEqual(lab.state(first), previous)
+        self.assertNotIn(SESSION, str(lab.checkpoint("status")))
+        with self.assertRaises(subprocess.CalledProcessError):
+            lab.checkpoint("close", session_id=SESSION)
 
     def test_uncertain_write_can_be_recovered_by_search_and_exact_readback(self):
         lab = self.lab
@@ -249,6 +215,9 @@ class RecoveryTests(unittest.TestCase):
         lab.begin()
         self.assertNotIn(SAVE["request_id"], json.dumps(lab.state()))
         self.assertIn("hookSpecificOutput", self.pre("memory_save", dict(SAVE, request_id="new")))
+        self.access()
+        self.observe("memory_search", dict(project="alpha", query="Index", shared=False),
+                     dict(memories=[dict(project="alpha", id=MID)]))
         self.readback(data=dict(SAVE, content="Other decision"))
         self.assertNotIn("verified", lab.state()["memory"])
         self.readback()
@@ -260,7 +229,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.pre("memory_save", SAVE), {})
         lab.checkpoint("cancel-save", why="Request never sent")
         self.assertNotIn("pending_save", lab.state())
-        self.observe("memory_save", SAVE, {"id": MID})
+        self.observe("memory_save", SAVE, {"id": MID, "similar": []})
         lab.checkpoint("cancel-save", why="Request never sent")
         self.assertEqual(lab.state()["pending_save"]["id"], MID)
         lab.finish(memory="unchanged", why="No new decision")
@@ -275,7 +244,7 @@ class RecoveryTests(unittest.TestCase):
         path.write_text("second")
         lab.event("PostToolUse", tool_name="Bash", tool_input={"command": "generate"},
                   tool_response="updated")
-        self.assertEqual(lab.event("Stop", stop_hook_active=False).get("decision"), "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
         self.assertNotEqual(lab.state()["outcome"], "complete")
         lab.finish(memory="unchanged", why="No new decision")
         self.assertEqual(lab.event("Stop", stop_hook_active=True), {})
@@ -289,7 +258,7 @@ class RecoveryTests(unittest.TestCase):
             subprocess.run(["git", "add", path.name], cwd=lab.repo, env=lab.env, check=True)
             if value == "first":
                 lab.finish(memory="unchanged", why="No new decision")
-        self.assertEqual(lab.event("Stop", stop_hook_active=False).get("decision"), "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
 
     def test_compaction_preserves_priorities_within_declared_limit(self):
         lab = self.lab

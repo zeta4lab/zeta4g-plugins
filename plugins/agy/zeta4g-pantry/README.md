@@ -3,7 +3,7 @@
 Version `0.6.2`. Requires Git, Python 3.11+, a POSIX shell and Antigravity CLI.
 The first-prompt title checks use `agy` 1.6.5.
 
-Install this folder with `agy plugin install`. Review the four hook events in
+Install this folder with `agy plugin install`. Review the five hook commands across four events in
 `/hooks`. In the desired Git checkout ask `/zeta4g-setup` for a preview. Setup
 defaults to local checkpoints. Use a separate device alias for each client.
 
@@ -12,6 +12,7 @@ defaults to local checkpoints. Use a separate device alias for each client.
 | [zeta4g-setup](skills/zeta4g-setup/SKILL.md) | Register a checkout |
 | [zeta4g-doctor](skills/zeta4g-doctor/SKILL.md) | Check the local registration and installation |
 | [zeta4g-status](skills/zeta4g-status/SKILL.md) | Inspect the current checkpoint and pending work |
+| [zeta4g-sample](skills/zeta4g-sample/SKILL.md) | Create or reject a requested personal Q&A sample |
 | [zeta4g-handoff](skills/zeta4g-handoff/SKILL.md) | Clarify a request once, recover work and verify a handoff |
 
 Remote memory requires your own user-level `my-zeta4g` MCP server and an
@@ -19,9 +20,10 @@ explicit personal or shared policy. Each prompt requires a fresh account mode
 and project grant. A denied call names its cause and next step. Review the
 project, audience and exact content before approving a save.
 
-Enable `--auto-title` or run `manage.py titles --auto --apply` to set
-`[<label>] <title>` in the user's language when a new conversation starts
-with a recognizable request. No extra command or tool call is needed.
+Enable `--auto-title` or run `manage.py titles --auto --apply`. The first
+prompt can use the project ID for a temporary title. The checkpoint
+supplies the task title when the local service is available.
+
 When agy CLI omits the local service details, the first hook can store a
 title in `~/.gemini/antigravity-cli/annotations/` for the verified new
 conversation. The CLI records no author. In `replace` mode, a title-only
@@ -33,10 +35,29 @@ existing titles and later edits. Use `--preserve` to keep both or `--replace`
 to switch back. Explicit `protect` requests apply in either mode.
 Only explicit user requests permit `rename`.
 
-Verified personal autosave is enabled by default for registered personal write
-checkouts (opt out with `manage.py autosave --disable --apply`), while shared
-and read-only checkouts stay manual. On an approved personal folder and GitHub
-owner match, the hook can request `pantry_connect` for an unlinked repository.
-That creates an empty personal project without a session or autosave grant.
-The host permits a call if a hook times out. Keep server permissions narrow.
+This development version can record **every request** for a registered
+personal write project by default. Original prompts, assistant messages,
+tool inputs and results, and reports can become training material in your
+own Zeta4G service. Only known registered values are masked before sending.
+Say “do not save” or “local only” for one turn. Run the trusted
+`manage.py autosave --disable --apply` in the checkout to stop collection
+here. Account disable and project exclusions apply too.
+
+Use the matching memory v2 server and CLI. Verify `memory_brief` without
+a project, then with the approved project. Resolve any earlier unconfirmed
+writes under their original contract before switching.
+
+Per device, the background sender needs a verified repository binding
+and a separate `z4g` OAuth login with records and secret access. Pending
+reports and fallback prompts can remain in a private plaintext queue
+for up to seven days, cleaned on later activity. Check `doctor --json` for
+delivery counts. Continue the task if delivery fails.
+
+On an approved personal folder and GitHub owner match, the hook can request
+`pantry_connect` to create an empty personal project. The sender verifies
+policy before delivery. A later invocation can close a prior idle work
+session when its host has exited. An eight-second timeout protects the MCP
+check inside the host deadline. If the host skips the hook, server permissions
+still apply.
+
 See [license](LICENSE) for permitted use.

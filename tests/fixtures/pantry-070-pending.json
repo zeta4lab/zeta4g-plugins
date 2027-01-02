@@ -1,0 +1,90 @@
+{
+  "policy": {
+    "target": "1005c06848a8545600b786b2ed1f888969460494922230de32254c45209ebb98",
+    "profile": "policy.json",
+    "checkout": "$CHECKOUT_SHA256",
+    "inherited_from": null,
+    "registration": "session"
+  },
+  "heads": {
+    "start_key": "zs-b5f8efcd05742c295e0d255aff69276e",
+    "target": "1005c06848a8545600b786b2ed1f888969460494922230de32254c45209ebb98",
+    "created": 1900000000,
+    "marker": {
+      "turn": "zt-96f61bd2db29619fb203df6700ab43a1",
+      "session": "session",
+      "start_key": "zs-b5f8efcd05742c295e0d255aff69276e",
+      "native": "T",
+      "path": "",
+      "step": null,
+      "prompt_hash": "2a97516c354b68848cdbd8f54a226a0a55b21ed138e207ad6c5cbb9c00aa5aea",
+      "begin": null,
+      "end": {
+        "kind": "stop",
+        "mark": null
+      }
+    }
+  },
+  "pending": {
+    "turn": "zt-96f61bd2db29619fb203df6700ab43a1",
+    "target": "1005c06848a8545600b786b2ed1f888969460494922230de32254c45209ebb98",
+    "start_key": "zs-b5f8efcd05742c295e0d255aff69276e",
+    "created": 1900000000,
+    "body": {
+      "native": "T",
+      "prompt_hash": "2a97516c354b68848cdbd8f54a226a0a55b21ed138e207ad6c5cbb9c00aa5aea",
+      "path": "",
+      "step": null,
+      "agent": "codex",
+      "project": "alpha",
+      "device": "lab",
+      "session": "session",
+      "start_key": "zs-b5f8efcd05742c295e0d255aff69276e",
+      "turn": "zt-96f61bd2db29619fb203df6700ab43a1",
+      "root": "$CHECKOUT",
+      "registration": "synthetic",
+      "connection": "65f131381634b76e1df0a348084b81b48744f22dbd4703928532ad3412e8944b",
+      "begin": null,
+      "repository_binding": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "repository": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "capture": "summary",
+      "capture_reason": "no transcript path",
+      "prompt": "demo",
+      "end": {
+        "kind": "stop",
+        "mark": null
+      }
+    },
+    "attempts": 1,
+    "due": 1900000002,
+    "position": 1,
+    "batch": "92e5a33acc03a2c83cb99766c01cab1c4d55eb3606b8f5bec51bd989cb8225a8",
+    "reason": "offline"
+  },
+  "steps_sha256": "0381628610c409696b4f256c2970a33901603e6cc9fa7769f0cd44628e254fe4",
+  "capture": {
+    "capture": "full",
+    "prompt": "sample",
+    "steps": [
+      {
+        "order": 0,
+        "role": "user",
+        "kind": "message",
+        "content": "sample"
+      },
+      {
+        "order": 1,
+        "role": "assistant",
+        "kind": "message",
+        "content": "sample",
+        "model": "fixture/two"
+      },
+      {
+        "order": 2,
+        "role": "assistant",
+        "kind": "message",
+        "content": "sample"
+      }
+    ]
+  }
+}

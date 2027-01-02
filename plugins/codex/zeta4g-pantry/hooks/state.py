@@ -13,9 +13,8 @@ import subprocess
 import sys
 import tempfile
 import time
-import uuid
 
-from checkpoint import SESSION, clean, file_name, title
+from checkpoint import clean, file_name, title
 
 HOME = Path.home().resolve()
 CODEX = Path(os.environ.get("CODEX_HOME", HOME / ".codex")).resolve()
@@ -25,6 +24,8 @@ ID = re.compile("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 NAME = re.compile("[a-z][a-z0-9_-]{0,48}")
 MANUAL_SCOPES = ("personal", "shared", "local")
 AGENT = "codex"
+SESSION_ENV = "CODEX_THREAD_ID"
+ROOT_ENV = "CODEX_SESSION_ID"
 ENV = {
     "HOME": str(HOME),
     "PATH": "/usr/bin:/bin",
@@ -466,10 +467,6 @@ class Context(Binding):
         for item in (directory or self.directory).glob(".zp-*"):
             if re.fullmatch(r"\.zp-[a-zA-Z0-9_-]{8}", item.name):
                 trusted_file(item).unlink(missing_ok=True)
-
-
-def start_key():
-    return "zp-" + uuid.uuid4().hex
 
 
 def pending(ctx):

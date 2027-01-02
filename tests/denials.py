@@ -8,6 +8,8 @@ import sys
 import tempfile
 import uuid
 
+from tests import briefing, paths, trace
+
 MID = "mem-" + "a" * 32
 OTHER = "mem-" + "c" * 32
 SID = "ses-" + "b" * 32
@@ -74,7 +76,7 @@ class Deadline:
         with stalled(self.lab):
             self.expect(RETRY, "memory_save", self.save())
         self.assertNotIn("pending_save", self.state())
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
 
     def test_unsent_save_leaves_no_record_and_can_be_retried(self):
         self.prepare()
@@ -83,7 +85,7 @@ class Deadline:
         with stalled(self.lab, "/state.json"):
             self.expect(RETRY, "memory_save", self.save())
         self.assertEqual(self.state(), before)
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
 
     def test_earlier_dispatched_save_stays_pending_after_a_late_retry(self):
         self.prepare()
@@ -103,7 +105,7 @@ class Deadline:
             self.assertIn("cancel-save", self.expect(UNCLEARED, "memory_save", self.save()))
         self.lab.checkpoint("cancel-save", why="Request was never sent")
         self.assertNotIn("pending_save", self.state())
-        self.call("memory_save", self.save(request_id="another", content="Another result"), dict(id=MID))
+        self.call("memory_save", self.save(request_id="another", content="Another result"), dict(id=MID, similar=[]))
 
     def test_deadline_leaves_room_before_the_host_limit(self):
         hooks = json.loads((self.package / "hooks/hooks.json").read_text())["hooks"]
@@ -126,38 +128,34 @@ class Denials:
 
     def save(self, **changes):
         return dict(project="alpha", agent=self.agent, device=self.device, request_id="fixture-only",
-                    scope="personal", session_id=SID, type="decision", title="Search",
+                    scope="personal", basis="verified", type="decision", title="Search",
                     content="Keep the new index") | changes
 
     def access(self, role="write", consent=False, **features):
-        self.call("memory_projects", {}, dict(features, mode="personal", projects=["alpha", "beta"], project_access=[
+        features.setdefault("personal_references", True)
+        self.call("memory_brief", {}, dict(features, mode="personal", projects=["alpha", "beta"], project_access=[
             dict(project="alpha", role=role, write_consent_required=consent)]))
 
     def context(self):
-        self.call("memory_context", dict(project="alpha", shared=False), dict(memories=[]))
+        self.call("memory_brief", dict(project="alpha", shared=False), briefing())
 
     def start(self):
         self.access()
         self.context()
-        self.call("memory_session_start", self.starting(), dict(session_id=SID))
-
-    def starting(self, **changes):
-        return dict(project="alpha", agent=self.agent, device=self.device,
-                    request_id=self.state()["memory"].get("request")) | changes
 
     def test_projects_then_context_before_writes(self):
         self.prepare()
         context = dict(project="alpha", shared=False)
-        for tool, args in (("memory_context", context), ("memory_save", self.save())):
-            self.expect("Call memory_projects with no arguments", tool, args)
+        for tool, args in (("memory_brief", context), ("memory_save", self.save())):
+            self.expect("Call memory_brief without project", tool, args)
         self.start()
         self.new_prompt()
-        self.expect("Call memory_projects with no arguments", "memory_save", self.save())
+        self.expect("Call memory_brief without project", "memory_save", self.save())
         self.access()
         # The original report. A fresh project check alone does not reopen writes.
-        self.expect("Call memory_context for this project", "memory_save", self.save())
+        self.expect("Call memory_brief for this project", "memory_save", self.save())
         self.context()
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
 
     def test_content_rule_names_the_field_and_never_the_text(self):
         self.prepare()
@@ -177,85 +175,84 @@ class Denials:
         self.prepare()
         self.start()
         self.away()
-        for tool, args in (("memory_projects", {}), ("memory_context", dict(project="alpha", shared=False)),
+        for tool, args in (("memory_brief", {}), ("memory_brief", dict(project="alpha", shared=False)),
                            ("memory_save", self.save())):
             self.expect("did not record this prompt", tool, args)
-        self.expect("outside a Git checkout", "memory_projects", {}, cwd=self.lab.home)
+        self.expect("outside a Git checkout", "memory_brief", {}, cwd=self.lab.home)
         self.new_prompt()
         self.access()
 
-    def test_request_session_and_identity(self):
+    def test_only_cli_can_start_or_close_work_and_model_needs_identity(self):
         self.prepare()
-        self.access()
-        self.context()
-        self.expect("Do not create one", "memory_session_start", self.starting(request_id="own-request"))
-        self.expect("request_id is missing, malformed", "memory_session_start", self.starting(request_id=""))
-        self.expect("agent or device does not match", "memory_session_start", self.starting(agent="other"))
-        self.expect("agent or device does not match", "memory_session_start", self.starting(device="other"))
-        self.expect("session does not match", "memory_save", self.save())
-        self.call("memory_session_start", self.starting(), dict(session_id=SID))
-        self.expect("already has a memory session", "memory_session_start", self.starting())
-        self.expect("session does not match", "memory_save", self.save(session_id="ses-" + "d" * 32))
-        end = dict(project="alpha", agent=self.agent, session_id=SID, summary=PRIVATE)
-        self.expect("fixed summary", "memory_session_end", end)
+        self.start()
+        for op in ("session_start", "session_end", "work_session", "work_turn", "work_steps",
+                   "work_review", "work_export", "secret_list", "projects", "context", "stats", "update"):
+            self.expect("does not permit", "memory_" + op, {"project": "alpha"})
+        self.expect("request_id is missing, malformed", "memory_save", self.save(request_id=""))
+        self.expect("agent or device does not match", "memory_save", self.save(agent="other"))
+        self.expect("agent or device does not match", "memory_save", self.save(device="other"))
+        self.expect("current hook's start_key", "memory_save", self.save(start_key=SID))
+        for change in (dict(session_id=SID), dict(basis=None), dict(basis="accepted"),
+                       dict(type="episode"), dict(type="task")):
+            self.expect("argument is missing, unsupported", "memory_save", self.save(**change))
 
     def test_conversation_started_outside_the_checkout(self):
         """A later prompt in the checkout can recall and save."""
         self.prepare(elsewhere=True)
         self.start()
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
 
     def test_project_named_outside_any_checkout(self):
         self.prepare(elsewhere=True)
         self.lab.repo, repo = self.lab.home, self.lab.repo
         self.new_prompt()
-        message = self.expect("outside a Git checkout", "memory_projects", {})
-        self.assertTrue(message.endswith("project checkpoint, then call memory_projects. Registered projects: alpha."))
+        message = self.expect("outside a Git checkout", "memory_brief", {})
+        self.assertTrue(message.endswith("project checkpoint, then call memory_brief. Registered projects: alpha."))
         self.choose("unknown")
-        self.expect("outside a Git checkout", "memory_projects", {})
+        self.expect("outside a Git checkout", "memory_brief", {})
         self.assertIn("Project alpha selected", self.choose("alpha"))
         self.start()
-        self.expect("Use only the project", "memory_context", dict(project="beta", shared=False))
+        self.expect("Use only the project", "memory_brief", dict(project="beta", shared=False))
         self.expect("content check rejected", "memory_save", self.save(content=TEXT["Remove email addresses"]))
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
         # The choice lasts for the conversation. Each prompt still confirms access again.
         self.new_prompt()
-        self.expect("Call memory_projects with no arguments", "memory_save", self.save())
+        self.expect("Call memory_brief without project", "memory_save", self.save())
         self.access()
         # Another repository never inherits it.
         other = self.lab.home / "company"
         other.mkdir()
         self.lab.repo = other
         subprocess.run(["/usr/bin/git", "init", "-q", str(other)], check=True)
-        self.expect("not registered for memory", "memory_projects", {})
+        self.expect("not registered for memory", "memory_brief", {})
         # A repository that Git cannot read, or a folder inside one, is still a repository.
         bare = self.lab.home / "bare"
         subprocess.run(["/usr/bin/git", "init", "-q", "--bare", str(bare)], check=True)
         (other / ".git/HEAD").unlink()
         for folder in (other, other / ".git", bare, bare / "refs"):
             self.lab.repo = folder
-            self.expect("not registered for memory", "memory_projects", {})
+            self.expect("not registered for memory", "memory_brief", {})
         self.lab.repo = repo
 
     def test_arguments_scope_project_and_candidates(self):
         self.prepare()
-        self.expect("argument is missing, unsupported", "memory_projects", {"extra": PRIVATE})
+        self.expect("argument is missing, unsupported", "memory_brief", {"extra": PRIVATE})
         self.start()
-        self.expect("sharing scope", "memory_context", dict(project="alpha", shared=True))
-        self.expect("sharing scope", "memory_by_pr", dict(project="alpha", pr_number=4, shared_only=True))
+        self.expect("sharing scope", "memory_brief", dict(project="alpha", shared=True))
+        self.expect("sharing scope", "memory_trace", trace(4, shared=True))
         self.expect("sharing scope", "memory_save", self.save(scope="shared"))
-        self.expect("Use only the project", "memory_context", dict(project="beta", shared=False))
+        self.expect("Use only the project", "memory_brief", dict(project="beta", shared=False))
         self.expect("Use only the project", "memory_save", self.save(project="beta"))
         for change in (dict(refs=[PRIVATE]), dict(type="other"), dict(importance=9), dict(title="")):
             self.expect("argument is missing, unsupported", "memory_save", self.save(**change))
         self.expect("argument is missing, unsupported", "memory_get", dict(project="alpha", id=7))
-        self.expect("Fetch only a pending save", "memory_get", dict(project="alpha", id=OTHER))
+        self.expect("Fetch only a pending save", "memory_get", dict(project="alpha", ids=[OTHER]))
         self.expect("argument is missing, unsupported", "memory_link", dict(project="alpha"))
 
     def test_unverified_save_replay_and_duplicate(self):
         self.prepare()
         self.start()
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
         self.expect("earlier save is unverified", "memory_save",
                     self.save(request_id="another", content="Another result"))
         self.expect("already used for different input", "memory_save", self.save(content="Another result"))
@@ -265,11 +262,11 @@ class Denials:
         self.prepare()
         self.access(role="read")
         self.context()
-        self.expect("no confirmed write access", "memory_session_start", self.starting())
-        self.call("memory_projects", {}, dict(mode=PRIVATE, projects=[PRIVATE]))
-        self.expect("did not confirm the connection mode", "memory_context", dict(project="alpha", shared=False))
+        self.expect("no confirmed write access", "memory_save", self.save())
+        self.call("memory_brief", {}, dict(mode=PRIVATE, projects=[PRIVATE]))
+        self.expect("did not confirm the connection mode", "memory_brief", dict(project="alpha", shared=False))
         self.change_connection()
-        self.expect("no longer matches this checkout's approval", "memory_projects", {})
+        self.expect("no longer matches this checkout's approval", "memory_brief", {})
 
     def test_read_only_and_local_checkouts(self):
         self.prepare(mode="read")
@@ -277,70 +274,74 @@ class Denials:
         self.context()
         self.expect("registered as read-only", "memory_save", self.save())
         self.local()
-        self.expect("local checkpoints only", "memory_projects", {})
+        self.expect("local checkpoints only", "memory_brief", {})
 
     def record(self, mid=MID, **changes):
         """A stored personal record. The writer can be another client of the same owner."""
-        links = [dict(relation="IN_SESSION", direction="out", target=changes.pop("session", SID))]
+        session = changes.pop("session", SID)
+        links = [dict(relation="IN_SESSION", direction="out", target=session)] if session else []
         if old := changes.pop("supersedes", None):
             links.append(dict(relation="SUPERSEDES", direction="out", target=old))
         return dict(memory=dict(dict(id=mid, project="alpha", scope="personal", status="active", agent="other",
-                                     device="elsewhere", type="decision", title="Search", importance=3,
+                                     device="elsewhere", basis="verified", type="decision", title="Search", importance=3,
                                      content="Keep the old index"), **changes), links=links)
 
     def revised(self, **changes):
-        return self.record(OTHER, **dict(dict(agent=self.agent, device=self.device, supersedes=MID,
+        return self.record(OTHER, **dict(dict(agent=self.agent, device=self.device, supersedes=MID, basis="inferred",
                                               content="Keep the new index"), **changes))
 
     def update(self, **changes):
-        return dict(project="alpha", agent=self.agent, device=self.device, id=MID, request_id="revise-one",
+        return dict(project="alpha", agent=self.agent, device=self.device, id=MID, action="edit", request_id="revise-one",
                     content="Keep the new index") | changes
 
-    def read(self, mid=MID, reply=None):
-        return self.call("memory_get", dict(project="alpha", id=mid), reply or self.record(mid))
+    def read(self, mid=MID, reply=None, **fields):
+        return self.call("memory_get", dict(project="alpha", ids=[mid], **fields), dict(items=[reply or self.record(mid)]))
 
     def listed(self):
         self.access()
-        self.call("memory_context", dict(project="alpha", shared=False),
-                  dict(memories=[dict(id=MID, project="alpha", status="active")]))
+        self.call("memory_brief", dict(project="alpha", shared=False),
+                  briefing([dict(id=MID, project="alpha", status="active")]))
 
     def test_history_stays_a_preview_and_stats_grant_no_candidates(self):
         self.prepare(mode="read")
         self.access(role="read")
-        self.expect("Call memory_context", "memory_stats", dict(project="alpha"))
-        self.call("memory_context", dict(project="alpha", shared=False),
-                  dict(memories=[dict(id=MID, project="alpha")]))
-        self.expect("Use only the project", "memory_stats", dict(project="beta"))
-        stats = dict(active=1, memories=2, sessions=3, active_by_type={"decision": 1})
-        self.call("memory_stats", dict(project="alpha"), dict(stats, project="alpha"))
-        self.assertIn("Discard", str(self.call("memory_stats", dict(project="alpha"), dict(stats, project="beta"))))
-        get = dict(project="alpha", id=MID, history=2)
+        args = dict(project="alpha", shared=False)
+        self.expect("does not permit", "memory_stats", dict(project="alpha"))
+        self.expect("Use only the project", "memory_brief", dict(args, project="beta"))
+        stats = dict(project="alpha", active=1, memories=2, sessions=3, active_by_type={"decision": 1})
+        for change in (dict(project="beta"), dict(active=2), dict(active_by_type={"unknown": 1})):
+            self.call("memory_brief", args, briefing(stats=stats | change))
+            self.assertFalse(self.state()["memory"].get("access"))
+            self.access(role="read")
+        self.call("memory_brief", args, briefing([dict(id=MID, project="alpha")], stats=stats))
+        get = dict(project="alpha", ids=[MID], history=2)
         self.expect("argument is missing", "memory_get", get)
         self.read()
+        self.expect("argument is missing", "memory_get", dict(get, autosave_request_id="pa-unsupported"))
         for n in (0, 21, True):
             self.expect("argument is missing", "memory_get", dict(get, history=n))
         older = dict(project="alpha", id=OTHER, status="superseded", content="Obsolete prose")
         for bad in (dict(older, scope="shared"), dict(older, project="beta"), dict(older, status="active")):
-            msg = self.call("memory_get", get, dict(self.record(), history=[bad]))
+            msg = self.call("memory_get", get, dict(items=[dict(self.record(), history=[bad])]))
             self.assertIn("Discard", str(msg))
-        self.call("memory_get", get, dict(self.record(), history=[older]))
-        self.expect("Fetch only a pending save", "memory_get", dict(project="alpha", id=OTHER))
+        self.call("memory_get", get, dict(items=[dict(self.record(), history=[older])]))
+        self.expect("Fetch only a pending save", "memory_get", dict(project="alpha", ids=[OTHER]))
         self.assertNotIn("Obsolete prose", json.dumps(self.state()))
 
     def test_manual_link_needs_two_verified_active_ids_and_outgoing_proof(self):
         self.prepare()
         self.listed()
-        args = dict(project="alpha", id=MID, related_id=OTHER)
+        args = dict(project="alpha", id=MID, relation="RELATED_TO", target=dict(memory=OTHER))
         self.read()
         self.expect("Read both active records", "memory_link", args)
-        for change in (dict(related_id=MID), dict(refs=["pr:0"]), dict(request_id="new"), dict(id=True)):
+        for change in (dict(target=dict(memory=MID)), dict(target=dict(artifact="pr:0")), dict(related_id=OTHER), dict(request_id="new"), dict(id=True)):
             self.expect("argument is missing", "memory_link", args | change)
         self.call("memory_search", dict(project="alpha", shared=False, query="Index"),
                   dict(memories=[dict(project="alpha", id=OTHER)]))
         self.read(OTHER)
         self.assertFalse(self.unasked("memory_link", args))
         self.expect("earlier save is unverified", "memory_link", args)
-        self.expect("earlier save is unverified", "memory_update", self.update())
+        self.expect("earlier save is unverified", "memory_revise", self.update())
         self.observed("memory_link", args, dict(id=MID))
         self.assertEqual(self.state()["pending_save"]["id"], MID)
         self.assertNotIn(OTHER, json.dumps(self.state()))
@@ -361,7 +362,7 @@ class Denials:
                   dict(memories=[dict(project="alpha", id=OTHER)]))
         self.read()
         self.read(OTHER)
-        args = dict(project="alpha", id=MID, related_id=OTHER)
+        args = dict(project="alpha", id=MID, relation="RELATED_TO", target=dict(memory=OTHER))
         self.assertFalse(self.unasked("memory_link", args))
         self.new_prompt()
         self.access()
@@ -376,46 +377,67 @@ class Denials:
         self.prepare()
         self.start()
         save = self.save(refs=["pr:21", "file:src/private.py"])
-        self.call("memory_save", save, dict(id=MID))
-        saved = self.record(agent=self.agent, device=self.device, content=save["content"])
+        self.call("memory_save", save, dict(id=MID, similar=[]))
+        saved = self.record(session=None, agent=self.agent, device=self.device, content=save["content"])
         saved["links"].append(dict(direction="out", relation="REFERENCES", target="pr:alpha:21"))
         self.read(reply=saved)
         self.assertIn("pending_save", self.state())
         saved["links"].append(dict(direction="out", relation="REFERENCES", target="file:alpha:src/private.py"))
         self.read(reply=saved)
+        self.assertIn("pending_save", self.state())
+        # Even a complete link preview cannot replace the targeted check.
+        targets = [item["target"] for item in saved["links"]]
+        self.read(reply=dict(saved, matched_refs=targets), refs=save["refs"])
         self.assertNotIn("pending_save", self.state())
-        self.call("memory_link", dict(project="alpha", id=MID, refs=["branch:feat/test"]), dict(id=MID))
+        link = dict(project="alpha", id=MID, relation="REFERENCES", target=dict(artifact="branch:feat/test"))
+        self.call("memory_link", link, dict(id=MID))
+        ref = ["branch:feat/test"]
         saved["links"].append(dict(direction="out", relation="REFERENCES", target="branch:beta:feat/test"))
-        self.read(reply=saved)
+        self.read(reply=dict(saved, matched_refs=["branch:beta:feat/test"]), refs=ref)
         self.assertIn("pending_save", self.state())
         saved["links"][-1]["target"] = "branch:alpha:feat/test"
-        self.read(reply=saved)
+        self.read(reply=dict(saved, matched_refs=["branch:alpha:feat/test"]), refs=ref)
         self.assertNotIn("pending_save", self.state())
-        self.call("memory_update", self.update(content="Changed"), dict(id=OTHER))
-        changed = self.revised(content="Changed")
+        self.call("memory_revise", self.update(content="Changed"), dict(id=OTHER))
+        changed = self.revised(session=None, content="Changed")
         self.read(OTHER, changed)
         self.assertIn("pending_save", self.state())
-        changed["links"].extend(saved["links"][1:])
+        changed["links"].extend(saved["links"])
         self.read(OTHER, changed)
         self.assertNotIn("pending_save", self.state())
         for raw in ("src/private.py", "feat/test", "pr:alpha:21"):
             self.assertNotIn(raw, json.dumps(self.state()))
 
+    def test_batch_cannot_confirm_a_write_or_reopen_a_verified_one(self):
+        self.prepare()
+        self.start()
+        self.call("memory_brief", dict(project="alpha", shared=False),
+                  briefing([dict(id=OTHER, project="alpha", status="active")]))
+        save = self.save()
+        self.call("memory_save", save, dict(id=MID, similar=[]))
+        batch = dict(project="alpha", ids=[OTHER, MID])
+        self.expect("earlier save is unverified", "memory_get", batch)
+        saved = self.record(session=None, agent=self.agent, device=self.device, content=save["content"])
+        self.read(reply=saved)
+        self.assertEqual(self.state()["memory"]["verified"], MID)
+        self.call("memory_get", batch, dict(items=[self.record(OTHER), saved]))
+        self.assertNotIn("pending_save", self.state())
+        self.assertEqual(self.state()["memory"]["verified"], MID)
+
     def test_targeted_personal_reference_check_requires_exact_pending_batch(self):
         self.prepare()
         self.access(personal_references=True)
         self.context()
-        self.call("memory_session_start", self.starting(), dict(session_id=SID))
         refs = [f"pr:{n}" for n in range(1, 16)] + ["file:/home/example/credentials.json"]
         targets = [item.replace(":", ":alpha:", 1) for item in refs]
-        get = dict(project="alpha", id=MID, refs=refs)
+        get = dict(project="alpha", ids=[MID], refs=refs)
         self.expect("argument is missing", "memory_get", get)
         save = self.save(refs=refs)
-        self.call("memory_save", save, dict(id=MID))
-        saved = self.record(agent=self.agent, device=self.device, content=save["content"])
+        self.call("memory_save", save, dict(id=MID, similar=[]))
+        saved = self.record(session=None, agent=self.agent, device=self.device, content=save["content"])
         saved["links"] += [dict(direction="out", relation="REFERENCES", target=f"pr:alpha:{n}")
                            for n in range(100, 199)]
-        for change in (dict(id=OTHER), dict(project="beta"), dict(refs=refs[:-1]), dict(refs=[]),
+        for change in (dict(ids=[OTHER]), dict(project="beta"), dict(refs=refs[:-1]), dict(refs=[]),
                        dict(refs=refs + ["pr:42"]), dict(refs=refs[:-1] + ["pr:1"]),
                        dict(refs=refs[:-1] + ["pr:42"]), dict(history=1)):
             self.expect("argument is missing", "memory_get", dict(get, **change))
@@ -426,16 +448,16 @@ class Denials:
         for matches in (None, targets[:-1], targets[:-1] + [targets[0]],
                         targets[:-1] + ["file:beta:/home/example/credentials.json"],
                         targets + ["pr:alpha:42"], targets[:-1] + [True]):
-            self.call("memory_get", get, dict(saved, matched_refs=matches))
+            self.call("memory_get", get, dict(items=[dict(saved, matched_refs=matches)]))
             self.assertIn("pending_save", self.state())
-        self.call("memory_get", get, dict(saved, matched_refs=targets[::-1]))
+        self.call("memory_get", get, dict(items=[dict(saved, matched_refs=targets[::-1])]))
         self.assertNotIn("pending_save", self.state())
         self.expect("argument is missing", "memory_get", get)
-        link = dict(project="alpha", id=MID, refs=["branch:feat/new"])
+        link = dict(project="alpha", id=MID, relation="REFERENCES", target=dict(artifact="branch:feat/new"))
         self.call("memory_link", link, dict(id=MID))
         self.expect("argument is missing", "memory_get", get)
-        self.expect("argument is missing", "memory_get", dict(link, id=OTHER))
-        self.call("memory_get", link, dict(saved, matched_refs=["branch:alpha:feat/new"]))
+        self.expect("argument is missing", "memory_get", dict(get, ids=[OTHER], refs=["branch:feat/new"]))
+        self.read(reply=dict(saved, matched_refs=["branch:alpha:feat/new"]), refs=["branch:feat/new"])
         self.assertNotIn("pending_save", self.state())
         for label in ("credentials.json", "feat/new", "pr:alpha:42"):
             self.assertNotIn(label, json.dumps(self.state()))
@@ -447,15 +469,15 @@ class Denials:
         save = self.save(topic=topic, importance=4)
         self.expect("Check this topic", "memory_save", save)
         query = dict(project="alpha", shared=False, topic=topic)
-        self.call("memory_context", dict(query, limit=1), dict(memories=[]))
+        self.call("memory_brief", dict(query, limit=1), briefing())
         self.expect("Check this topic", "memory_save", save)
         head = dict(id=MID, project="alpha", status="active", topic=topic)
-        self.call("memory_context", query, dict(memories=[head]))
+        self.call("memory_brief", query, briefing([head]))
         self.expect("Read the current record", "memory_save", save)
         self.read(reply=self.record(topic_key=topic))
-        self.call("memory_save", save, dict(id=OTHER))
+        self.call("memory_save", save, dict(id=OTHER, similar=[]))
         result = self.record(OTHER, agent=self.agent, device=self.device, content=save["content"],
-                             topic_key=topic, importance=4)
+                             session=None, topic_key=topic, importance=4)
         self.read(OTHER, result)
         self.assertIn("pending_save", self.state())
         result["links"].append(dict(relation="SUPERSEDES", direction="out", target=MID))
@@ -468,13 +490,13 @@ class Denials:
 
     def test_revision_needs_a_read_and_a_verified_readback(self):
         self.prepare()
-        self.expect("Call memory_projects with no arguments", "memory_update", self.update())
+        self.expect("Call memory_brief without project", "memory_revise", self.update())
         self.listed()
-        self.expect("Read the current record first", "memory_update", self.update())
+        self.expect("Read the current record first", "memory_revise", self.update())
         self.read()
-        self.call("memory_update", self.update(), dict(id=OTHER))
+        self.call("memory_revise", self.update(), dict(id=OTHER))
         self.assertEqual(self.state()["pending_save"]["id"], OTHER)
-        self.expect("earlier save is unverified", "memory_update", self.update(request_id="two", title="Other"))
+        self.expect("earlier save is unverified", "memory_revise", self.update(request_id="two", title="Other"))
         self.read(OTHER, self.revised())
         state = self.state()
         self.assertEqual(state["memory"]["verified"], OTHER)
@@ -483,9 +505,23 @@ class Denials:
         for text in ("Keep the new index", "Keep the old index"):
             self.assertNotIn(text, json.dumps(state))
         # The replaced ID is no longer current. The verified revision can be edited again.
-        self.expect("Read the current record first", "memory_update", self.update(request_id="three"))
-        self.call("memory_update", self.update(id=OTHER, request_id="four", title="Index"),
+        self.expect("Read the current record first", "memory_revise", self.update(request_id="three"))
+        self.call("memory_revise", self.update(id=OTHER, request_id="four", title="Index"),
                   dict(id="mem-" + "e" * 32))
+
+    def test_importance_change_preserves_basis(self):
+        self.prepare()
+        self.listed()
+        self.read()
+        edit = dict(self.update(importance=5))
+        del edit["content"]
+        self.call("memory_revise", edit, dict(id=OTHER))
+        item = self.revised(importance=5, content="Keep the old index")
+        self.read(OTHER, item)
+        self.assertIn("pending_save", self.state())
+        item["memory"]["basis"] = "verified"
+        self.read(OTHER, item)
+        self.assertEqual(self.state()["memory"]["verified"], OTHER)
 
     def test_revision_grant_ends_with_the_prompt(self):
         self.prepare()
@@ -493,10 +529,11 @@ class Denials:
         self.read()
         self.new_prompt()
         self.listed()
-        self.expect("Read the current record first", "memory_update", self.update())
+        self.expect("Read the current record first", "memory_revise", self.update())
 
     def test_revision_readback_must_match_every_kept_field(self):
         for change in (dict(content="Another result"), dict(title="Changed"), dict(type="task"), dict(importance=5),
+                       dict(basis="verified"),
                        dict(session="ses-" + "d" * 32), dict(supersedes="mem-" + "f" * 32), dict(supersedes=None),
                        dict(agent="other"), dict(device="elsewhere")):
             with self.subTest(change=change):
@@ -504,7 +541,7 @@ class Denials:
                 self.prepare()
                 self.listed()
                 self.read()
-                self.call("memory_update", self.update(), dict(id=OTHER))
+                self.call("memory_revise", self.update(), dict(id=OTHER))
                 self.read(OTHER, self.revised(**change))
                 self.assertIn("pending_save", self.state())
                 self.assertNotIn("verified", self.state()["memory"])
@@ -513,13 +550,13 @@ class Denials:
         self.prepare()
         self.listed()
         self.read()
-        self.call("memory_update", self.update(), {})
+        self.call("memory_revise", self.update(), {})
         self.assertNotIn("id", self.state()["pending_save"])
         self.new_prompt()
         self.listed()
-        self.expect("earlier save is unverified", "memory_update", self.update(request_id="two"))
-        self.expect("earlier save is unverified", "memory_update", self.update(content="Another result"))
-        self.call("memory_update", self.update(), dict(id=OTHER))
+        self.expect("earlier save is unverified", "memory_revise", self.update(request_id="two"))
+        self.expect("earlier save is unverified", "memory_revise", self.update(content="Another result"))
+        self.call("memory_revise", self.update(), dict(id=OTHER))
         self.read(OTHER, self.revised())
         self.assertEqual(self.state()["memory"]["verified"], OTHER)
 
@@ -527,7 +564,7 @@ class Denials:
         self.prepare()
         self.listed()
         self.read()
-        self.call("memory_update", self.update(), dict(id=MID))
+        self.call("memory_revise", self.update(), dict(id=MID))
         self.assertNotIn("id", self.state()["pending_save"])
 
     def test_revision_arguments_identity_and_content(self):
@@ -536,53 +573,54 @@ class Denials:
         self.read()
         unchanged = self.update()
         unchanged.pop("content")
-        for args in (unchanged, self.update(scope="shared"), self.update(session_id=SID), self.update(refs=[PRIVATE]),
+        for args in (unchanged, self.update(action="state"), self.update(action="replace"), self.update(scope="shared"), self.update(session_id=SID), self.update(refs=[PRIVATE]),
                      self.update(type="task"), self.update(importance=9), self.update(title=""), self.update(id=7)):
-            self.expect("argument is missing, unsupported", "memory_update", args)
-        self.expect("Use only the project", "memory_update", self.update(project="beta"))
-        self.expect("agent or device does not match", "memory_update", self.update(agent="other"))
-        self.expect("agent or device does not match", "memory_update", self.update(device="other"))
-        self.expect("request_id is missing, malformed", "memory_update", self.update(request_id=""))
-        self.expect("The content check rejected content", "memory_update",
+            self.expect("argument is missing, unsupported", "memory_revise", args)
+        self.expect("Use only the project", "memory_revise", self.update(project="beta"))
+        self.expect("agent or device does not match", "memory_revise", self.update(agent="other"))
+        self.expect("agent or device does not match", "memory_revise", self.update(device="other"))
+        self.expect("request_id is missing, malformed", "memory_revise", self.update(request_id=""))
+        self.expect("The content check rejected content", "memory_revise",
                     self.update(content=TEXT["Remove email addresses"]))
         self.assertNotIn("pending_save", self.state())
         self.access(role="read")
         self.context()
-        self.expect("no confirmed write access", "memory_update", self.update())
+        self.expect("no confirmed write access", "memory_revise", self.update())
 
     def test_revision_needs_a_writable_checkout(self):
         self.prepare(mode="read")
         self.listed()
         self.read()
-        self.expect("registered as read-only", "memory_update", self.update())
+        self.expect("registered as read-only", "memory_revise", self.update())
 
     def test_automatic_updates_are_an_explicit_choice(self):
         self.prepare()
         file = self.lab.home / ".config/zeta4g-pantry/updates.json"
         self.listed()
         self.read()
-        self.assertFalse(self.unasked("memory_update", self.update()))
+        self.assertFalse(self.unasked("memory_revise", self.update()))
         self.new_prompt()
         self.lab.manage("updates", "--auto")
         self.assertEqual(file.stat().st_mode & 0o777, 0o600)
         self.assertEqual(json.loads(self.lab.manage("doctor", "--json"))["personal_updates"], "automatic")
         self.listed()
         # The choice removes a question. It never removes a check.
-        self.expect("earlier save is unverified", "memory_update", self.update(request_id="two"))
-        self.assertTrue(self.unasked("memory_update", self.update()))
-        self.observed("memory_update", self.update(), dict(id=OTHER))
-        self.assertTrue(self.unasked("memory_get", dict(project="alpha", id=OTHER)))
-        self.observed("memory_get", dict(project="alpha", id=OTHER), self.revised())
+        self.expect("earlier save is unverified", "memory_revise", self.update(request_id="two"))
+        self.assertTrue(self.unasked("memory_revise", self.update()))
+        self.observed("memory_revise", self.update(), dict(id=OTHER))
+        self.assertTrue(self.unasked("memory_get", dict(project="alpha", ids=[OTHER])))
+        self.observed("memory_get", dict(project="alpha", ids=[OTHER]), dict(items=[self.revised()]))
         self.assertEqual(self.state()["memory"]["verified"], OTHER)
-        self.expect("Read the current record first", "memory_update", self.update(request_id="three"))
-        self.expect("The content check rejected content", "memory_update",
+        self.expect("Read the current record first", "memory_revise", self.update(request_id="three"))
+        self.expect("The content check rejected content", "memory_revise",
                     self.update(id=OTHER, request_id="three", content=TEXT["Remove email addresses"]))
-        for tool, args in (("memory_save", self.save(session_id=SID)), ("memory_session_start", self.starting())):
-            self.assertFalse(self.unasked(tool, args), tool)
+        self.assertFalse(self.unasked("memory_save", self.save()))
+        self.expect("earlier save is unverified", "memory_revise", self.update(id=OTHER, request_id="another"))
+        self.lab.checkpoint("cancel-save", why="Test call was not dispatched")
         for broken in (dict(version=1, checkouts={str(self.lab.repo): dict(project="beta")}),
                        dict(version=2, checkouts={}), dict(version=1, checkouts=[])):
             file.write_text(json.dumps(broken))
-            self.assertFalse(self.unasked("memory_update", self.update(id=OTHER, request_id="three")))
+            self.assertFalse(self.unasked("memory_revise", self.update(id=OTHER, request_id="three")))
         file.unlink()
         self.lab.manage("updates", "--auto")
         self.lab.manage("updates", "--ask")
@@ -596,12 +634,12 @@ class Denials:
         self.assertNotIn("updates approved", self.choose("alpha"))
         self.listed()
         self.read()
-        self.assertFalse(self.unasked("memory_update", self.update()))
-        self.observed("memory_update", self.update(), dict(id=OTHER))
+        self.assertFalse(self.unasked("memory_revise", self.update()))
+        self.observed("memory_revise", self.update(), dict(id=OTHER))
         self.lab.repo = repo
         self.new_prompt()
         self.listed()
-        self.assertTrue(self.unasked("memory_get", dict(project="alpha", id=OTHER)))
+        self.assertTrue(self.unasked("memory_get", dict(project="alpha", ids=[OTHER])))
 
     def test_automatic_updates_end_with_the_connection(self):
         self.prepare()
@@ -635,7 +673,7 @@ class Denials:
         self.assertEqual(self.doctor()["registration"], "worktree")
         self.assertEqual(self.doctor()["project"], "alpha")
         self.start()
-        self.call("memory_save", self.save(), dict(id=MID))
+        self.call("memory_save", self.save(), dict(id=MID, similar=[]))
         nested = self.lab.repo / "nested"
         nested.mkdir()
         self.enter(nested)
@@ -648,7 +686,7 @@ class Denials:
         subprocess.run(["/usr/bin/git", "init", "-q", str(other)], check=True)
         for root in (copied, other):
             self.lab.repo = root
-            self.expect("not registered for memory", "memory_projects", {})
+            self.expect("not registered for memory", "memory_brief", {})
         self.lab.repo = self.main
         self.assertEqual(self.doctor()["registration"], "checkout")
 
@@ -663,7 +701,7 @@ class Denials:
         # An entry that does not match the link blocks inheritance instead of falling back.
         entry.pop("worktree_of")
         self.lab.policy.write_text(json.dumps(policy))
-        self.expect("not registered for memory", "memory_projects", {})
+        self.expect("not registered for memory", "memory_brief", {})
 
     def test_linked_worktree_follows_automatic_updates(self):
         self.prepare()
@@ -672,7 +710,7 @@ class Denials:
         self.assertEqual(self.doctor()["personal_updates"], "automatic")
         self.listed()
         self.read()
-        self.assertTrue(self.unasked("memory_update", self.update()))
+        self.assertTrue(self.unasked("memory_revise", self.update()))
         linked, main = self.lab.repo, self.main
 
         def modes():
@@ -703,73 +741,45 @@ class Denials:
         self.assertEqual(scope["explain"](ValueError(PRIVATE)), scope["UNKNOWN"])
         self.assertIn("retry the same call once", scope["explain"](TimeoutError(PRIVATE)))
 
-    def test_idle_closure_needs_a_fresh_selection_and_original_receipt(self):
-        import time
+    def test_pre_switch_pending_is_never_translated_or_replayed(self):
         self.prepare()
         self.start()
-        lab = self.lab
-        owner = str(uuid.uuid4())
-        sid = "ses-" + "e" * 32
-        path, = lab.home.rglob(f"{lab.sid}/state.json")
-        target = path.parent.parent / owner / "state.json"
-        target.parent.mkdir(mode=0o700)
-        old = dict(self.state(), session=owner, active=False, updated=int(time.time()) - 8 * 86400,
-                   status="interrupted", outcome="interrupted", memory=dict(id=sid), note=dict(goal=PRIVATE))
+        path, = self.lab.home.rglob(f"{self.lab.sid}/state.json")
+        old = dict(id=MID, input="unconfirmed", session_id=SID)
+        for pending in (old, dict(old, revises="unknown"), dict(old, link="unknown")):
+            path.write_text(json.dumps(dict(self.state(), pending_save=pending)))
+            self.new_prompt()
+            self.start()
+            self.assertIn("Never translate or resend", str(self.lab.checkpoint("status")))
+            self.expect("earlier save is unverified", "memory_save", self.save())
+            self.expect("earlier save is unverified", "memory_revise", self.update())
+            self.expect("earlier save is unverified", "memory_link", dict(project="alpha"))
+            self.read()
+            self.assertEqual(self.state()["pending_save"], pending)
 
-        def write(**changes):
-            target.write_text(json.dumps(dict(old, **changes)))
-            target.chmod(0o600)
-
-        for change in (dict(active=True), dict(pending_save={"id": MID}), dict(scope="invalid"),
-                       dict(memory_scope="shared"), dict(updated=int(time.time())), dict(inflight={"x": 1}),
-                       dict(automatic_save={"sent": True}), dict(memory=dict(id=sid, closed=True))):
-            write(**change)
-            self.assertNotIn(sid, str(lab.checkpoint("status")))
-        write()
-        status = str(lab.checkpoint("status"))
-        self.assertIn("stale", status)
-        self.assertIn(sid, status)
-        self.assertNotIn(PRIVATE, status)
-        self.assertNotIn(owner, status)
-        args = dict(project="alpha", agent=self.agent, session_id=sid, summary="Work interrupted.")
-        self.expect("session does not match", "memory_session_end", args)
-        self.assertIn("Selected", str(lab.checkpoint("close", session_id=sid)))
-        self.expect("fixed summary", "memory_session_end", dict(args, summary="Work complete."))
-        write(updated=int(time.time()))
-        self.expect("fixed summary", "memory_session_end", args)
-        write(updated=old["updated"] + 1)
-        self.expect("fixed summary", "memory_session_end", args)
-        self.new_prompt()
-        self.access()
-        self.context()
-        self.expect("session does not match", "memory_session_end", args)
-        self.assertIn("Selected", str(lab.checkpoint("close", session_id=sid)))
-        self.call("memory_session_end", args, dict(session_id=SID))
-        self.assertFalse(json.loads(target.read_text())["memory"].get("closed"))
-        self.assertFalse(self.state()["memory"].get("closed"))
-        self.expect("Call memory_projects", "memory_session_end", args)
-        self.access()
-        self.context()
-        self.call("memory_session_end", args, dict(session_id=sid))
-        self.assertTrue(json.loads(target.read_text())["memory"]["closed"])
-        self.assertNotIn(sid, str(lab.checkpoint("status")))
-        self.assertEqual(self.state()["memory"]["id"], SID)
-        self.assertFalse(self.state()["memory"].get("closed"))
-
-    def test_closed_session_resets_on_next_prompt(self):
+    def test_only_valid_review_and_pr_previews_authorize_ordered_batch(self):
         self.prepare()
         self.start()
-        self.call("memory_session_end",
-                  dict(project="alpha", agent=self.agent, session_id=SID, summary="Work complete."),
-                  dict(session_id=SID))
-        self.assertTrue(self.state()["memory"].get("closed"))
-        self.new_prompt()
-        self.assertFalse(self.state()["memory"].get("closed"))
-        self.access()
-        self.context()
-        reopened = "ses-" + "e" * 32
-        self.call("memory_session_start", self.starting(), dict(session_id=reopened))
-        self.call("memory_save", self.save(session_id=reopened), dict(id=MID))
+        source = dict(id=MID, project="alpha", scope="personal", status="active")
+        second = dict(source, id=OTHER)
+        self.call("memory_trace", trace(4), paths(4, source, project="beta"))
+        self.start()
+        for change in (dict(depth=2), dict(relations=["DERIVED_FROM"]), {"from": dict(artifact="pr:beta:4")}):
+            self.expect("argument is missing", "memory_trace", trace(4) | change)
+        self.call("memory_trace", trace(4), paths(4, source))
+        batch = dict(project="alpha", ids=[MID, OTHER])
+        self.expect("Fetch only", "memory_get", batch)
+        self.call("memory_review", dict(project="alpha", shared=False, kinds=["unverified"]),
+                  dict(items=[dict(kind="unverified", memory=second)]))
+        self.expect("Read the current record first", "memory_revise", self.update())
+        for items in ([self.record(OTHER), self.record()], [self.record(), None],
+                      [self.record(), self.record(OTHER, project="beta")]):
+            self.assertIn("Discard", str(self.call("memory_get", batch, dict(items=items))))
+            self.assertFalse(self.state()["memory"].get("revisable"))
+        self.call("memory_get", batch, dict(items=[self.record(), self.record(OTHER)]))
+        self.assertEqual(len(self.state()["memory"]["revisable"]), 2)
+        self.call("memory_revise", self.update(), dict(id="mem-" + "d" * 32))
+        self.expect("earlier save is unverified", "memory_get", batch)
 
     def test_checkpoint_filter_blocks_homoglyphs_and_allows_benign_prose(self):
         import importlib.util
@@ -803,7 +813,7 @@ class Denials:
             self.assertIn("Project alpha selected", self.choose("alpha"))
             repo.rename(moved)
             self.new_prompt()
-            self.expect("outside a Git checkout", "memory_projects", {})
+            self.expect("outside a Git checkout", "memory_brief", {})
         finally:
             if moved.exists() and not repo.exists():
                 moved.rename(repo)

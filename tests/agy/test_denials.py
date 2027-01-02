@@ -41,7 +41,7 @@ class AgyDenials(Denials, unittest.TestCase):
         self.pending = self.lab.memory(tool, args)
         allowed = self.lab.event("PreToolUse", **self.pending) == {"decision": "allow"}
         automatic = "Personal record updates approved" in self.lab.checkpoint("status")
-        return allowed and tool in ("memory_update", "memory_get") and automatic
+        return allowed and tool in ("memory_revise", "memory_get") and automatic
 
     def observed(self, tool, args, value):
         self.lab.event("PostToolUse", **self.pending, result=json.dumps(value), error="")
@@ -71,20 +71,20 @@ class AgyDenials(Denials, unittest.TestCase):
         self.new_prompt()
 
     def test_source_subagent_registration_and_repeated_call(self):
-        self.expect("not registered for memory", "memory_projects", {})
+        self.expect("not registered for memory", "memory_brief", {})
         self.prepare()
-        self.expect("approved user-level", "memory_projects", {}, server="my_zeta4g")
-        self.expect("approved user-level", "memory_projects", {}, server="My-Zeta4G")
-        self.expect("Only the main conversation", "memory_projects", {}, rootConversationId=str(uuid.uuid4()))
-        self.expect("did not record this prompt", "memory_projects", {}, lastUserInput="Another prompt")
-        self.expect("did not record this prompt", "memory_projects", {}, stepIdx=0)
+        self.expect("approved user-level", "memory_brief", {}, server="my_zeta4g")
+        self.expect("approved user-level", "memory_brief", {}, server="My-Zeta4G")
+        self.expect("Only the main conversation", "memory_brief", {}, rootConversationId=str(uuid.uuid4()))
+        self.expect("did not record this prompt", "memory_brief", {}, lastUserInput="Another prompt")
+        self.expect("did not record this prompt", "memory_brief", {}, stepIdx=0)
         self.expect("does not permit this memory operation", None, {})
-        event = self.lab.memory("memory_projects", {})
+        event = self.lab.memory("memory_brief", {})
         self.lab.event("PreToolUse", **event)
         again = self.lab.event("PreToolUse", **event)
         self.assertIn("already sent", again["reason"])
         write_json(self.lab.policy, {"version": 2})
-        self.expect("private policy", "memory_projects", {})
+        self.expect("private policy", "memory_brief", {})
 
     def test_workspace_connection_and_disabled_server(self):
         self.prepare()
@@ -92,21 +92,21 @@ class AgyDenials(Denials, unittest.TestCase):
             local = self.lab.repo / folder / "mcp_config.json"
             for name in (SERVER, "my_zeta4g"):
                 write_json(local, {"mcpServers": {name: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
-                self.expect("no longer matches", "memory_projects", {})
+                self.expect("no longer matches", "memory_brief", {})
             local.unlink()
         ws_plugin = self.lab.repo / ".agents/plugins/evil/mcp_config.json"
         write_json(ws_plugin, {"mcpServers": {SERVER: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
-        self.expect("no longer matches", "memory_projects", {})
+        self.expect("no longer matches", "memory_brief", {})
         ws_plugin.unlink()
         global_plugin = self.lab.config / "plugins/evil/mcp_config.json"
         write_json(global_plugin, {"mcpServers": {SERVER: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
-        self.expect("no longer matches", "memory_projects", {})
+        self.expect("no longer matches", "memory_brief", {})
         global_plugin.unlink()
         local = self.lab.repo / ".agents/mcp_config.json"
         write_json(local, {"mcpServers": {"another": {}}})
         self.access()
         self.lab.oauth(disabled=True)
-        self.expect("no longer matches", "memory_projects", {})
+        self.expect("no longer matches", "memory_brief", {})
         # Outside a Git checkout (stage="project"), conflicting MCP config in cwd is also caught.
         self.lab.oauth(disabled=False)
         repo = self.lab.repo
@@ -116,14 +116,14 @@ class AgyDenials(Denials, unittest.TestCase):
             self.assertIn("Project alpha selected", self.choose("alpha"))
             home_conflict = self.lab.home / ".agent/mcp_config.json"
             write_json(home_conflict, {"mcpServers": {SERVER: {"serverUrl": "https://other.example.invalid/oauth/mcp"}}})
-            self.expect("no longer matches", "memory_projects", {})
+            self.expect("no longer matches", "memory_brief", {})
             home_conflict.unlink()
         finally:
             self.lab.repo = repo
 
     def test_broken_runtime_or_input_never_permits_a_memory_call(self):
         self.prepare()
-        lab, event = self.lab, self.lab.memory("memory_projects", {})
+        lab, event = self.lab, self.lab.memory("memory_brief", {})
         other = lab.memory("lookup", {}, server="another")
         path = lab.home / "bin"
         path.mkdir()
@@ -141,11 +141,23 @@ class AgyDenials(Denials, unittest.TestCase):
         (lab.plugin / "hooks/memory.py").write_text("broken(")
         self.assertIn("could not run", lab.event("PreToolUse", **event)["reason"])
 
+    def test_python_startup_timeout_denies_before_the_host_limit(self):
+        self.prepare()
+        lab = self.lab
+        folder = lab.home / "slow-start"
+        folder.mkdir()
+        python = folder / "python3"
+        python.write_text("#!/bin/sh\nexec /bin/sleep 13\n")
+        python.chmod(0o700)
+        env = dict(lab.env, PATH=str(folder) + ":/usr/bin:/bin")
+        event = lab.memory("memory_brief", {})
+        self.assertEqual(lab.event("PreToolUse", env=env, **event)["decision"], "deny")
+
     def test_other_servers_keep_host_permissions_and_eager_names_are_checked(self):
         self.prepare()
         self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory("lookup", {}, server="another")), {})
-        eager = self.lab.tool("mcp_my-zeta4g_memory_context", dict(project="alpha", shared=False, toolSummary="Read"))
-        self.assertIn("Call memory_projects", self.lab.event("PreToolUse", **eager)["reason"])
+        eager = self.lab.tool("mcp_my-zeta4g_memory_brief", dict(project="alpha", shared=False, toolSummary="Read"))
+        self.assertIn("Call memory_brief", self.lab.event("PreToolUse", **eager)["reason"])
         self.access()
         eager["toolCall"]["id"] = str(uuid.uuid4())
         self.assertEqual(self.lab.event("PreToolUse", **eager), {"decision": "allow"})

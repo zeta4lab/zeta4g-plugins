@@ -21,7 +21,10 @@ development request can create an empty personal project and set the thread
 title. The same guide covers updating an older offline path checker. Follow
 the manual instructions below for local, read-only, shared or individual grants.
 
-[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)
+[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
+
+**This checkout uses [memory v2](../memory.md) and work records.** Switch
+the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
 
 ## How a handoff works
 
@@ -35,30 +38,28 @@ flowchart LR
     End -->|Approved save and readback| Memory
 ```
 
-Ten [hook commands](lifecycle.md) handle nine Codex events. Automatic titles and
-automatic session management are opt-in. With `titles --auto`, the default
-`replace` mode can replace existing titles and later edits by you or Codex.
-Add `--preserve` to protect both or `--replace` to switch back. A question
-or analysis request can get a title without starting development. Where
-autosave is on, design advice and reviews can also be saved.
-Personal autosave is enabled by default on registered
-version 2 `personal` write checkouts (with per-checkout opt-out via
-`autosave --disable --apply`). A handoff is verified only when
-the stored record matches its scope, content, project, agent and original
-session. If the service is unavailable, the local checkpoint helps you recover.
+Ten [hook commands](lifecycle.md) handle nine Codex events. After an update,
+review all ten, including the Bash guard, in `/hooks` and renew trust on
+each device. Start a new session. Optional `titles --auto` defaults to
+`replace`. Add `--preserve` to protect existing names and later edits.
 
-For development and review, [handoff](lifecycle.md#automatic-prompt-optimization)
+Every request follows the same workflow. Questions and reviews can also
+be recorded. Check the [work record policy](../personal-autosave.md)
+before the first request. Keep working locally if delivery fails.
+
+For every request, [handoff](lifecycle.md#automatic-prompt-optimization)
 clarifies the goal, constraints and completion checks once in the current model.
 It reuses that work when global `pantry` is also active. Asking only for a
 better prompt returns a draft without executing the task inside it.
 
-For manual sessions, [choose a scope per checkout](connections.md#manual-memory-scopes).
+For direct memory calls, [choose a scope per checkout](connections.md#manual-memory-scopes).
 One person can use the same project on multiple devices with
 `--memory-scope personal`. Give each device its own alias and session.
 Use `shared` only for a separately approved audience, or `local` to keep
 checkpoints without MCP. Version 2 requires a matching server mode and
-current project access before recall or storage. Version 1 retains its
-existing behavior. An upgrade leaves existing records and permissions intact.
+current project access before recall or storage. On each request use
+`memory_brief` without `project`, then with the project and explicit scope
+flag. Use the v2 server, CLI and plugin together. An upgrade leaves existing records and permissions intact.
 
 ## Install the GitHub preview
 
@@ -121,8 +122,7 @@ to force a clean installation.
    [connection guide](connections.md). Reserve this name for Pantry.
    Select a memory-only service with the minimum project grants you need.
 3. **Open the intended checkout in Codex.** Ask the setup skill to preview
-   your project, label, device alias and approved memory scope. It defaults to read access and
-   manual sessions. Approve the exact root before applying. Linked Git
+   your project, label, device alias and approved memory scope. It defaults to read access. Approve the exact root before applying. Linked Git
    worktrees [follow this registration](connections.md#bind-a-checkout).
 4. **Inspect the ten commands in `/hooks`** and trust only those you accept.
    Check both `PreToolUse` entries, one for MCP and one for Bash.
@@ -133,21 +133,25 @@ to force a clean installation.
 | --- | --- |
 | `zeta4g-pantry:setup` | “Preview read access for project alpha on this checkout. Use Example and workstation as aliases.” |
 | `zeta4g-pantry:doctor` | “Check Pantry settings without contacting MCP.” |
+| `zeta4g-pantry:sample` | “Create one [Q&A sample](../memory.md#pantry-qa-samples) from this procedure ID.” |
 | `zeta4g-pantry:status` | “Which project is active, and which handoffs still need verification?” |
 | `zeta4g-pantry:handoff` | “Resume the last verified decision and list the checks still to run.” |
 
-Personal write checkouts (`--memory-scope personal --mode write`) have
-[personal autosave](../personal-autosave.md) enabled by default across devices
-(with opt-out via `autosave --disable --apply` and account-level control via
-`autosave --account`). Shared, local, read-only, and version 1 checkouts stay
-manual and require review before saving. Keep credentials, raw prompts and private project details out of
-checkpoints. Session outcome text can be visible to other project members.
+Registered personal write checkouts can record original prompts, model
+replies, tool inputs and results, and task reports by default. Use “do not
+save” or “local only” for one request. To stop collection here use
+`autosave --disable --apply`. Use `autosave --account` for account settings
+and project exclusions. Sending requires a verified repository binding
+and a separate `z4g` OAuth login with records and secret access. Check
+`doctor --json` for delivery counts. Verify direct memory writes against
+the approved scope, content, basis, project, agent and any session link.
+Manual and shared knowledge without a work key stays independent.
 
 Use [goal-to-handoff](../../plugins/codex/zeta4g-pantry/skills/handoff/GOAL-CONTRACT.md)
 to plan from a broad outcome, check revision-bound evidence, and preserve why
-a choice was made. Exact PR evidence reads require the server's
-`memory_by_pr` tool (verified with Zeta4G Base 1.1.0); existing personal
-handoffs still use the standard project-memory connection.
+a choice was made. For exact PR evidence use `memory_trace` from the PR in
+the current project. Verify incoming `REFERENCES` and read the matching
+records with `memory_get` and `ids`.
 
 ## Memory model and distribution
 

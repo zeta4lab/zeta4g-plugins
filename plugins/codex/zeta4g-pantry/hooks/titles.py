@@ -15,7 +15,6 @@ from types import SimpleNamespace
 import away
 
 from checkpoint import title
-import prompts
 import title_policy
 from state import HOME, CODEX, ENV, digest, repository, trusted_executable
 from transport import Unix, Stdio, RPCError
@@ -182,11 +181,3 @@ def manage(ctx, d, requested, pivot=False, *, explicit=False, initial=False):
                 break
     t["status"] = "manual"
     return "manual"
-
-
-def intent(text):
-    return prompts.dev_intent(text)
-
-
-def survey(text):
-    return prompts.lookup_title(text)

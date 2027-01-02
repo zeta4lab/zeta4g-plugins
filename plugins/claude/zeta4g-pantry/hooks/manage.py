@@ -1,4 +1,4 @@
-"""Preview and apply Claude Code checkout bindings without starting an MCP client."""
+"""Manage Pantry for a checkout. Only explicit sample operations use the memory CLI."""
 import argparse
 import json
 import os
@@ -11,10 +11,12 @@ import autosave
 import delegation
 import enrollment
 import guard
+import work
 import memory
 import registrations
 import recall
 import revision
+import sample
 from state import Binding, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json, repository
 
 
@@ -57,7 +59,7 @@ def setup(args):
 
     proposed = proposal()
     print(f"Project {args.project} | {args.mode} | memory {args.memory_scope} | "
-          f"manual sessions | automatic titles {args.auto_title}")
+          f"independent knowledge | automatic titles {args.auto_title}")
     if entry.get("connection", {}).get("transport") == "oauth":
         print("Reuse Claude Code OAuth. Only the checkout policy will be written.")
     if not args.apply:
@@ -129,14 +131,14 @@ def doctor(args):
     ctx = binding(policy)
     report = dict(configuration="matched", registration="worktree" if ctx.inherited else "checkout",
                   project=ctx.project, requested_access=ctx.mode,
-                  memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx), account_autosave=autosave.account_status(ctx),
+                  memory_scope=ctx.memory_scope, personal_autosave=autosave.status(ctx),
                   cross_client_recall=recall.status(ctx),
                   personal_updates="automatic" if revision.automatic(ctx) else "ask",
                   automatic_sessions=False, auto_title=ctx.auto_title,
                   title_mode=ctx.title_mode if ctx.auto_title else "off",
                   transport=ctx.connection["transport"] if ctx.requires_mode else "none", live_mcp="not_checked",
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins(),
-                  secret_guard=guard.status(Path(__file__).with_name("hooks.json")))
+                  work_delivery=work.diagnostics(), secret_guard=guard.status(Path(__file__).with_name("hooks.json")))
     if ctx.requires_mode:
         report["required_server_mode"] = ctx.memory_scope
         if report["transport"] == "oauth":
@@ -180,7 +182,7 @@ def main():
     personal.add_argument("--restore", action="store_true")
     enrollment.arguments(personal, commands)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
-                                    help="Preview or apply one-time personal storage approval.")
+                                    help="Review local work record settings.")
     action = automatic.add_mutually_exclusive_group(required=True)
     action.add_argument("--account", action="store_true", help="Print the account settings link without contacting the server.")
     action.add_argument("--enable", action="store_true")
@@ -190,6 +192,7 @@ def main():
     automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
     automatic.set_defaults(run=configure_autosave)
     revision.arguments(commands, configure_updates)
+    sample.arguments(commands)
     check = commands.add_parser("doctor", allow_abbrev=False)
     check.add_argument("--json", action="store_true")
     recall.arguments(commands, binding, guard=delegation.check_installation)

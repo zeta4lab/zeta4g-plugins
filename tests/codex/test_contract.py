@@ -39,7 +39,7 @@ def example_chain():
     anchor = f"pr:{project}:{num}"
     ids = ["mem-" + str(i) * 32 for i in range(1, 4)]
     memories = [{"project": project, "status": "active", "id": mid,
-                 "scope": "project", "title": role, "content": "Synthetic evidence"}
+                 "scope": "personal", "title": role, "content": "Synthetic evidence"}
                 for mid, role in zip(ids, CONTRACT.ROLES)]
     records = {}
     for i, (role, memory) in enumerate(zip(CONTRACT.ROLES, memories)):
@@ -47,10 +47,11 @@ def example_chain():
                  {"direction": "out", "relation": "REFERENCES", "target": f"commit:{project}:{TARGET}"}]
         if i < 2:
             links.append({"direction": "out", "relation": "RELATED_TO", "target": ids[i + 1]})
-        records[role] = {"memory": copy.deepcopy(memory), "links": links}
+        records[role] = {"items": [{"memory": copy.deepcopy(memory), "links": links}]}
+    paths = [dict(nodes=[dict(artifact=anchor), m], relations=["REFERENCES"], directions=["in"]) for m in memories]
     return {"project": project, "repository": "example/demo", "pr_number": num, "pr_head": TARGET,
             "pr_source": {"repository": "example/demo", "number": num, "head": TARGET}, "records": records,
-            "lookup": {"artifact_id": anchor, "memories": memories, "has_more": False}}
+            "lookup": {"paths": paths, "has_more": False}}
 
 
 class ContractTests(unittest.TestCase):
@@ -157,24 +158,32 @@ class ContractTests(unittest.TestCase):
         result = CONTRACT.validate_chain(raw)
         self.assertEqual(result["readback_count"], 3)
         self.assertFalse(result["causality_inferred"])
-        for broken in ("wrong_pr", "edge", "inactive", "foreign", "incomplete", "missing_pr_link", "reuse", "wrong_repo", "changed_head"):
+        for broken in ("wrong_pr", "direction", "scope", "missing_row", "multiple", "edge", "inactive", "foreign", "incomplete", "missing_pr_link", "reuse", "wrong_repo", "changed_head"):
             data = example_chain()
             if broken == "wrong_pr":
-                data["lookup"]["artifact_id"] = "pr:example:77"
+                data["lookup"]["paths"][0]["nodes"][0]["artifact"] = "pr:example:77"
+            elif broken == "direction":
+                data["lookup"]["paths"][0]["directions"] = ["out"]
+            elif broken == "scope":
+                data["lookup"]["paths"][0]["nodes"][1]["scope"] = "shared"
+            elif broken == "missing_row":
+                data["records"]["review"]["items"] = [None]
+            elif broken == "multiple":
+                data["records"]["review"]["items"] *= 2
             elif broken == "edge":
-                data["records"]["review"]["links"].pop()
+                data["records"]["review"]["items"][0]["links"].pop()
             elif broken == "wrong_repo":
                 data["pr_source"]["repository"] = "other/demo"
             elif broken == "changed_head":
                 data["pr_head"] = data["pr_source"]["head"] = "b" * 40
             elif broken == "inactive":
-                data["records"]["review"]["memory"]["status"] = "archived"
+                data["records"]["review"]["items"][0]["memory"]["status"] = "archived"
             elif broken == "foreign":
-                data["records"]["implementation"]["memory"]["project"] = "foreign"
+                data["records"]["implementation"]["items"][0]["memory"]["project"] = "foreign"
             elif broken == "incomplete":
                 data["lookup"]["has_more"] = True
             elif broken == "missing_pr_link":
-                data["records"]["implementation"]["links"].pop(0)
+                data["records"]["implementation"]["items"][0]["links"].pop(0)
             else:
                 data["records"]["verification"] = data["records"]["implementation"]
             with self.subTest(broken=broken), self.assertRaises(CONTRACT.Invalid):
@@ -221,21 +230,21 @@ class ContractTests(unittest.TestCase):
         raw["project"] = "my_project"
         self.assertTrue(CONTRACT.validate_contract(raw)["completion_evidence_present"])
         chain = example_chain()
-        scope = "@personal/oauth/" + "c" * 64 + "/my_project"
-        anchor = f"pr:{scope}:7"
-        commit = f"commit:{scope}:{TARGET}"
+        anchor = "pr:my_project:7"
+        commit = f"commit:my_project:{TARGET}"
         chain["project"] = "my_project"
-        chain["lookup"]["artifact_id"] = anchor
-        for row in chain["lookup"]["memories"]:
-            row["project"] = "my_project"
-        for rec in chain["records"].values():
+        for path in chain["lookup"]["paths"]:
+            path["nodes"][0]["artifact"] = anchor
+            path["nodes"][1]["project"] = "my_project"
+        for result in chain["records"].values():
+            rec, = result["items"]
             rec["memory"]["project"] = "my_project"
             rec["links"][0]["target"] = anchor
             rec["links"][1]["target"] = commit
         self.assertEqual(CONTRACT.validate_chain(chain)["readback_count"], 3)
         # Mismatched commit anchor scope must fail.
         broken = copy.deepcopy(chain)
-        broken["records"]["implementation"]["links"][1]["target"] = f"commit:my_project:{TARGET}"
+        broken["records"]["implementation"]["items"][0]["links"][1]["target"] = f"commit:other:{TARGET}"
         with self.assertRaises(CONTRACT.Invalid):
             CONTRACT.validate_chain(broken)
         # Invalid project names are still rejected.

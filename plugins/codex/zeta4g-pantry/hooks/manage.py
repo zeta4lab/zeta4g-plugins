@@ -1,4 +1,4 @@
-"""Set up or diagnose Pantry from a checkout. Never print connection values."""
+"""Manage Pantry for a checkout. Never print connection values."""
 import argparse
 import json
 import os
@@ -13,10 +13,13 @@ import autosave
 import delegation
 import enrollment
 import guard
+import work
 import memory
+import connection
 import registrations
 import recall
 import revision
+import sample
 import titles
 from state import (Binding, CODEX, HOME, MANUAL_SCOPES, POLICY, atomic, lock, private_dir, read_json,
                    repository, trusted_executable)
@@ -26,10 +29,10 @@ def binding(policy):
     ctx = Binding(Path.cwd(), policy)
     if not ctx.enabled:
         raise SystemExit("No matching checkout. Check the exact root and worktree_of setting.")
-    if ctx.auto and urlsplit(ctx.url).path == "/oauth/mcp":
-        raise SystemExit("OAuth uses Codex manual sessions; disable automatic_sessions for this binding.")
+    if ctx.auto:
+        raise SystemExit("Pantry uses the CLI for work sessions. Review pending work before disabling automatic_sessions.")
     try:
-        server, _ = memory.connection(ctx)
+        connection.configured(ctx)
     except memory.ERRORS:
         raise SystemExit("Check my-zeta4g in config.toml, the endpoint, bridge and project grants.")
     if ctx.codex:
@@ -37,10 +40,6 @@ def binding(policy):
             trusted_executable(ctx.codex, ctx.root, "codex")
         except memory.ERRORS:
             raise SystemExit(titles.REFUSED + " Or disable automatic titles.")
-    if ctx.auto:
-        for op in memory.automatic_tools(ctx.mode):
-            if not memory.approved(server, op):
-                raise SystemExit(f"Automatic mode needs an explicit approval for {op}.")
     return ctx
 
 
@@ -58,7 +57,7 @@ def setup(args):
     if POLICY.is_relative_to(root):
         raise SystemExit("Keep the Pantry policy outside the checkout.")
     try:
-        server = memory.configured_server()
+        server = connection.configured_server()
     except memory.ERRORS:
         raise SystemExit("Configure one my-zeta4g server in the user Codex config first.")
     entry = dict(label=args.label, project=args.project, device=args.device,
@@ -100,7 +99,7 @@ def setup(args):
         return config
 
     proposed = proposal()
-    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope or 'personal'} | manual sessions | "
+    print(f"Project {args.project} | {args.mode} | memory {args.memory_scope or 'personal'} | independent knowledge | "
           f"{transport_name(entry['url'], 'bridge' in entry)}")
     if not args.apply:
         print("Preview only. Repeat with --apply after reviewing the checkout and connection.")
@@ -172,11 +171,12 @@ def hook_status(result, manifest):
     if result.get("errors"):
         return dict(hook_trust="unavailable")
     declared = json.loads(manifest.read_text())["hooks"]
-    events = {name[0].lower() + name[1:] for name in declared}
+    events = {name[0].lower() + name[1:]: len(groups) for name, groups in declared.items()}
     hooks = [h for h in result["hooks"] if h["source"] == "plugin"
              and h["key"].startswith("zeta4g-pantry@")]
     # One event can hold more than one command, such as the secret guard beside the memory check.
-    if len(hooks) != sum(map(len, declared.values())) or {h["eventName"] for h in hooks} != events:
+    if (len(hooks) != sum(events.values()) or len({h["key"] for h in hooks}) != len(hooks)
+            or any(sum(h["eventName"] == event for h in hooks) != n for event, n in events.items())):
         return dict(hook_trust="missing-or-duplicate")
     if any(Path(h["sourcePath"]) != manifest for h in hooks):
         return dict(hook_trust="different-installation")
@@ -232,11 +232,12 @@ def doctor(args):
                   "automatic_sessions": ctx.auto, "memory_scope": ctx.memory_scope,
                   "auto_title": bool(ctx.codex),
                   "title_mode": ctx.title_mode if ctx.codex else "off",
-                  "personal_autosave": autosave.status(ctx), "account_autosave": autosave.account_status(ctx),
+                  "personal_autosave": autosave.status(ctx),
                   "global_skill": global_skill, "duplicate_plugins": duplicate,
                   "cross_client_recall": recall.status(ctx),
                   "personal_updates": "automatic" if revision.automatic(ctx) else "ask",
                   "live_mcp": "not_checked",
+                  "work_delivery": work.diagnostics(),
                   "secret_guard": guard.status(Path(__file__).with_name("hooks.json"))}
         if ctx.requires_mode:
             report["required_server_mode"] = ctx.memory_scope
@@ -251,6 +252,7 @@ def doctor(args):
     print(f"Personal autosave: {autosave.status(ctx)}")
     print(f"Personal record updates: {'automatic' if revision.automatic(ctx) else 'ask'}")
     print(f"Global Pantry skill: {global_skill}")
+    print(f"Work delivery {work.diagnostics()}")
     print(f"Secret guard: {guard.status(Path(__file__).with_name('hooks.json'))}")
     if duplicate:
         print("Conflicting Pantry plugins. Enable only one copy. Pantry hooks are paused.")
@@ -259,7 +261,7 @@ def doctor(args):
     elif global_skill != "linked":
         print("Review the global skill privately. Automatic migration is unavailable.")
     if ctx.requires_mode:
-        print(f"Require memory_projects mode={ctx.memory_scope} before any other memory call.")
+        print(f"Require memory_brief without project and mode={ctx.memory_scope} before any other memory call.")
     if args.server:
         if not ctx.bridge:
             raise SystemExit("Run Base checks on the server host for a remote connection.")
@@ -315,7 +317,7 @@ def main():
     entry.add_argument("--restore", action="store_true", help="Return to the pre-delegation skill.")
     enrollment.arguments(entry, commands)
     automatic = commands.add_parser("autosave", allow_abbrev=False,
-                                    help="Preview or apply one-time personal storage approval.")
+                                    help="Review local work record settings.")
     action = automatic.add_mutually_exclusive_group(required=True)
     action.add_argument("--account", action="store_true", help="Print the account settings link without contacting the server.")
     action.add_argument("--enable", action="store_true")
@@ -325,6 +327,7 @@ def main():
     automatic.add_argument("--apply", action="store_true", help="Apply the reviewed selection.")
     automatic.set_defaults(run=configure_autosave)
     revision.arguments(commands, configure_updates)
+    sample.arguments(commands)
     check = commands.add_parser("doctor", help="Validate settings without contacting MCP.")
     output = check.add_mutually_exclusive_group()
     output.add_argument("--server", action="store_true", help="Also run the local z4g checks.")

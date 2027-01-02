@@ -10,6 +10,7 @@ from checkout import PAUSED, PROFILE, PROFILES, require
 import delegation
 import github
 import memory
+from connection import repository_connection
 import workspaces
 from state import NAME, POLICY, atomic, lock, private_dir, read_json, repository
 
@@ -48,7 +49,7 @@ def proposal(args, current):
     tool = github.executable(args.gh or shutil.which("gh") or "", roots)
     require(not any(delegation.ROOT.is_relative_to(root) or delegation.DIRECTORY.is_relative_to(root)
                     for root in roots))
-    connection = memory.repository_connection(Path(roots[0]))
+    connection = repository_connection(Path(roots[0]))
     spec = dict(version=1, device=args.device, roots=roots, exclude=exclude, gh=str(tool),
                 owners=sorted({x.lower() for x in args.github_owner}), connection=connection)
     changed[PROFILE] = spec
@@ -124,10 +125,10 @@ def preview(args):
             raise SystemExit("To query GitHub for this checkout only, review its origin and use --verify-current.")
         # A foreground request can verify this repository for browser registration.
         # It never installs a local folder profile or authorizes a memory call.
-        connection = memory.repository_connection(root, True)
+        connection = repository_connection(root, True)
         _, current = workspaces.start(root, gitdir, current, connection, registering=True)
     p = checkout.profile(current)
-    require(memory.repository_connection(root) == p["connection"])
+    require(repository_connection(root) == p["connection"])
     info = checkout.inspect(root, gitdir, current, registering=True)
     require(info["project"] in (None, args.project))
     _, owner, repo = github.verify(root, gitdir, current, registering=True)
@@ -170,12 +171,12 @@ def arguments(global_entry, commands):
 def check_offline(root, gitdir, current):
     if PROFILE in current:
         p = checkout.profile(current)
-        require(memory.repository_connection(root) == p["connection"] and delegation.status() == "linked")
+        require(repository_connection(root) == p["connection"] and delegation.status() == "linked")
         checkout.inspect(root, gitdir, current)
         return p
     delegation.check_installation()
     require(delegation.status() in ("absent", "linked") and delegation.compatible_handoff())
-    connection = memory.repository_connection(root, True)
+    connection = repository_connection(root, True)
     _, proposed = workspaces.start(root, gitdir, current, connection)
     return checkout.profile(proposed)
 
@@ -205,7 +206,10 @@ def diagnose(current, args):
         candidate = check_offline(root, gitdir, current)
     except (subprocess.SubprocessError, *memory.ERRORS):
         raise SystemExit("No verified personal workspace. Check local exclusions, Git and connection settings.")
-    report = dict(configuration="workspace", registration="check-at-runtime", transport="oauth",
+    import work
+    import guard
+    report = dict(work_delivery=work.diagnostics(), secret_guard=guard.status(Path(__file__).with_name("hooks.json")),
+                  configuration="workspace", registration="check-at-runtime", transport="oauth",
                   memory_scope="local", project=None, automatic_sessions=False,
                   account_autosave="check-at-runtime", personal_autosave="off", live_mcp="not_checked",
                   global_skill=delegation.status(), duplicate_plugins=delegation.duplicate_plugins())
@@ -219,6 +223,8 @@ def diagnose(current, args):
                 global_gate.check_creation()
         except memory.ERRORS:
             report["global_path_gate"] = "review"
+    if not args.json:
+        print(f"Work delivery {report['work_delivery']}")
     if args.json:
         import json
         print(json.dumps(report, sort_keys=True))
@@ -226,5 +232,5 @@ def diagnose(current, args):
         print("Global path checker needs review. Keep work local. Preview setup-global --account-workspaces.")
     else:
         print("No live grant checked. Verify the personal workspace, GitHub and account registration "
-              "in a development prompt. Use status in that same session.")
+              "on the next eligible request. Use status in that same session.")
     return True

@@ -47,9 +47,8 @@ def names(policy):
 
 def named_title(policy, text):
     """Identify one personal label from the first line without selecting a project."""
-    import prompts
-    info = prompts.classify(text)
-    if not info.title or info.opt_out_title:
+    import exclusions
+    if not isinstance(text, str) or not text.strip() or exclusions.protected(text):
         return None
     line = text.strip().splitlines()[0][:200]
     named = [roots for project, roots in projects(policy).items()
@@ -62,7 +61,7 @@ def named_title(policy, text):
     entry = policy["repositories"][str(root)]
     if entry.get("title_mode", "replace") not in ("replace", "preserve"):
         return None
-    return root, entry, info.title
+    return root, entry, entry["project"]
 
 
 def record(sid):

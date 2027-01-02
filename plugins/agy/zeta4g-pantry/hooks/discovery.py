@@ -2,14 +2,13 @@
 import json
 import os
 import subprocess
-from types import SimpleNamespace
 
 import checkout
 from checkout import RUNTIME, require
 import connection
 import github
 import memory
-import prompts
+import exclusions
 from state import (AGENT, AGY, HOME, POLICY, Context, atomic, check_installation_files, device_policy,
                    digest, forget_turn, lock, private_dir, read_json, repository)
 import titles
@@ -19,7 +18,7 @@ import workspaces
 def configured(ctx, *, creating=False):
     require(titles.installed() and AGY.resolve() == AGY and not AGY.is_relative_to(ctx.repo))
     check_installation_files(AGY / "plugins/zeta4g-pantry")
-    names = {workspaces.TOOL, workspaces.LOOKUP, "memory_projects", "memory_context", "memory_search", "memory_get"}
+    names = {workspaces.TOOL, workspaces.LOOKUP, "memory_brief", "memory_search", "memory_get"}
     if creating:
         names.add(workspaces.CONNECT)
     pin = connection.configured(ctx.repo, "", "write", ctx.cwd, required=names)
@@ -52,22 +51,16 @@ def begin(ctx, ev, policy, gitdir, path, previous, start):
         row["title"] = previous["title"]
     if previous:
         block(path, row)
-    info = prompts.classify(prompt, continuing=previous.get("phase") == "active")
-    if not prompts.saves(info) or info.opt_out_memory:
+    if exclusions.declined(prompt):
         return {}
     if start is None:
         start, _ = workspaces.start(ctx.repo, gitdir, policy, configured(ctx), cwd=ctx.cwd)
     require(device_policy() == policy)
     row.update(start)
-    if info.opt_out_title:
+    if exclusions.protected(prompt):
         row["title"] = dict(status="protected", explicit=True)
-    elif not previous:
-        # The interactive CLI accepts a title at conversation creation, before
-        # any account selector or project label can be trusted.
-        target = SimpleNamespace(sid=ctx.sid, label=None, auto_title=True, title_mode="replace")
-        titles.initial(target, row, info.title, ev)
     atomic(path, row)
-    return workspaces.NOTICE + prompts.advice_hint(info)
+    return workspaces.NOTICE
 
 
 def observe(ctx, policy, gitdir):
@@ -76,15 +69,18 @@ def observe(ctx, policy, gitdir):
     return row, info
 
 
-def active(ctx, policy, row, info):
+def entry(root, policy, profile, info, row):
     require(row["phase"] == "active")
-    entry = dict(label=workspaces.label(row, info), project=row["project"], device=row["device"],
-                 mode="write", memory_scope="personal", connection=row["connection"],
+    value = dict(label=workspaces.label(row, info), project=row["project"], device=profile["device"],
+                 mode="write", memory_scope="personal", connection=profile["connection"],
                  auto_title=True, title_mode="replace")
-    if ctx.repo != info["primary"]:
-        entry.update(worktree_of=str(info["primary"]))
-    return Context(dict(conversationId=ctx.sid, cwd=str(ctx.cwd)),
-                   resolved=(ctx.repo, entry, row["binding"], policy))
+    if root != info["primary"]:
+        value.update(worktree_of=str(info["primary"]))
+    return root, value, row["binding"], policy
+
+
+def active(ctx, policy, row, info):
+    return Context(dict(conversationId=ctx.sid, cwd=str(ctx.cwd)), resolved=entry(ctx.repo, policy, row, info, row))
 
 
 def title_context(ctx):
@@ -117,11 +113,8 @@ def paired(ctx, ev, call, receipt, path, row, info, gitdir, policy):
     data = memory.result(ev["result"])
     if op == workspaces.TOOL:
         effective = workspaces.accept(ctx.repo, gitdir, policy, row, data, cwd=ctx.cwd)
-        proof, _, _ = github.verify(ctx.repo, gitdir, effective, cwd=ctx.cwd)
+        notice = github.prepare(row, ctx.repo, gitdir, effective, cwd=ctx.cwd)
         require(device_policy() == policy and configured(ctx) == row["connection"])
-        row.update(proof)
-        notice = ("Use native my-zeta4g pantry_repository once with repository=" + row["repository"]
-                  + " workspace=" + row["workspace"] + ". Wait for the paired hook before using memory.")
     else:
         notice = workspaces.resolve(row, info, data, policy)
         if notice and row.get("connecting"):
@@ -148,9 +141,7 @@ def route(ctx, ev, call, receipt):
     require(root == ctx.repo)
     start = None
     if not os.path.lexists(path):
-        # Do not create discovery state for chats, unsafe paths or unconfigured installations.
-        info = prompts.classify(ev["lastUserInput"])
-        if not prompts.saves(info) or info.opt_out_memory:
+        if exclusions.declined(ev["lastUserInput"]):
             return None
         try:
             start, _ = workspaces.start(root, gitdir, policy, configured(ctx), cwd=ctx.cwd)
@@ -158,9 +149,11 @@ def route(ctx, ev, call, receipt):
             return None
     private_dir(POLICY.parent)
     private_dir(RUNTIME)
-    with lock(private_dir(path.parent)):
+    with lock(private_dir(path.parent), 0):
         previous = read_json(path) if os.path.lexists(path) else {}
-        if first:
+        if first and not (previous.get("phase") == "active"
+                          and previous.get("prompt") == digest(ev["lastUserInput"])
+                          and (previous.get("child_pending") or previous["first_step"] == ev["initialNumSteps"])):
             return begin(ctx, ev, policy, gitdir, path, previous, start)
         if previous.get("phase") == "blocked":
             return None
@@ -176,6 +169,11 @@ def route(ctx, ev, call, receipt):
                 atomic(path, row)
                 return notice
             return None
+        if name == "Stop":
+            row["child_pending"] = ev.get("fullyIdle") is False
+            atomic(path, row)
+        elif first and row.pop("child_pending", None):
+            atomic(path, row)
         if call:
             server, op, args = call
             require(server == memory.SERVER and isinstance(args, dict)

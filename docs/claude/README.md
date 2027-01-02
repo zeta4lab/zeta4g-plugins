@@ -5,11 +5,12 @@
 **Version `0.6.2`** · Claude Code 2.1.357+, Git and Python 3.11+.
 Keep your personal skill and user MCP connection on [update](#update-and-remove).
 For personal OAuth writes, [approve folders and GitHub owners once per account](../account-repositories.md)
-to connect eligible repositories. With `pantry_connect`, a first development
-request can create an empty personal project. The prompt hook can set a task
-title immediately. Use the manual steps for separate profiles or checkouts.
+to connect eligible repositories. With `pantry_connect`, a first request can create an empty personal project. The first checkpoint can set a task title. Use the manual steps for separate profiles or checkouts.
 
-[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Autosave and file paths](../personal-autosave.md)
+[Optional cross-client handoff and previous sessions](../registrations.md#pick-up-work-in-another-client) · [Work records and opt-out](../personal-autosave.md)
+
+**This checkout uses [memory v2](../memory.md) and work records.** Switch
+the server, `z4g` and Pantry together. Published 0.6.2 saves summaries.
 
 ## Install from this checkout
 
@@ -25,7 +26,7 @@ claude plugin install zeta4g-pantry@zeta4g --scope user
 claude plugin details zeta4g-pantry@zeta4g
 ```
 
-Check that one copy provides four skills and eight hooks. Review `/hooks`
+Check that one copy provides five skills and nine hook commands across eight events. Review `/hooks`
 and restart Claude Code. This package does not install an MCP server.
 
 ## Bind one checkout
@@ -44,14 +45,8 @@ python3 -I -B "$PANTRY/hooks/manage.py" setup-global
 
 Review each action and repeat only the requested command with `--apply`.
 Add `--auto-title` to the registration (or run `manage.py titles --auto [--preserve] --apply`)
-if wanted. The shared bilingual prompt hook proposes a title in the user's
-language from an expanded Korean/English vocabulary for development tasks,
-substantive questions, code explanations, design/opinion reviews, and look-up
-requests. Questions, analysis and look-up turns get a title without starting
-the development workflow, Stop checks, or automatic saving, except that design
-advice and reviews can be saved where autosave is on; requests that fit
-both (such as `Review PR #23` or `PR #23 점검해 줘`) start development, while
-`Check PR #23` or `PR #23 확인해 줘` only get a title. Default
+if wanted. All requests in a registered checkout follow the same workflow.
+Questions and reviews keep the scope you requested. Default
 `replace` mode can replace an existing title. If Claude Code reports a later
 edit, Pantry can propose a new title on the next eligible prompt. Use
 `--preserve` to keep existing titles and later edits, or `--replace` to switch
@@ -71,6 +66,7 @@ in the default profile. It delegates to the active `zeta4g-pantry:handoff`
 without pinning a cache path. Existing custom skills are preserved. Inspect
 `/zeta4g-pantry:doctor` for the local binding, duplicates and link status.
 Use `/zeta4g-pantry:status` to inspect pending work.
+Use `/zeta4g-pantry:sample` for an explicit [Q&A sample request](../memory.md#pantry-qa-samples).
 
 ## Reuse an existing OAuth connection
 
@@ -129,19 +125,29 @@ Use your own loopback port and TLS settings. Its private policy must specify a
 subject, `agent=claude`, the exact projects and a read or write role.
 
 The default access is read-only. Request `--mode write` explicitly if needed.
-Only manual sessions are supported. A version 2 policy checks account mode,
-scope, connection provenance and project grants on each prompt. Use
-`--memory-scope shared` only for an approved shared audience. Manual saves
-require approval for each summary. For [personal autosave](../personal-autosave.md)
-use `autosave --account` to display the owner's settings link. A single
-approval covers both clients on all devices with eligible registered
-projects. The server starts a session for a new record only when needed.
-Pantry verifies the record and original session link. Closure stays manual.
+A version 2 policy checks mode, scope, connection and project access
+on each request. Keep shared writes and direct memory saves under
+individual review. Check `memory_brief` without `project`, then with the
+project. Use `memory_get` with `ids=[id]` to verify the save, its basis
+and any original session link. Manual and shared knowledge without a
+work key remains independent.
+
+Registered personal write checkouts can record prompts, assistant replies,
+tool input and output, and reports by default. The sender manages work
+sessions and needs a verified account repository binding and a separate
+`z4g` OAuth login with records and secret access. See
+[work records](../personal-autosave.md). Say “do not save” or “local only”
+for one request. Use `autosave --disable --apply` for a checkout or
+`autosave --account` to review account settings and project exclusions.
+Claude Code may prompt before running the installed report helper. Even
+without a report, the turn can be recorded. Check `doctor --json` for
+delivery counts. A delivery failure does not stop work.
+
 Inspect [privacy](../../PRIVACY.md) and [security](../../SECURITY.md).
 
 ## Correct a personal record
 
-Ask for the correction. Pantry reads the record, sends `memory_update` and
+Ask for the correction. Pantry reads the record, sends `memory_revise` with `action=edit` and
 verifies the new ID. The server keeps the replaced record. Claude Code asks
 each time unless you run `manage.py updates --auto` once in the checkout. It covers
 linked worktrees too. It still asks elsewhere or after the server changes.

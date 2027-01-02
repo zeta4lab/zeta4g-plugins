@@ -8,7 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/codex/zeta4g-pantry"
-SKILLS = {"setup", "doctor", "status", "handoff"}
+SKILLS = {"setup", "doctor", "status", "handoff", "sample"}
 
 
 class PackageTests(unittest.TestCase):
@@ -71,11 +71,11 @@ class PackageTests(unittest.TestCase):
         expected = {
             "LICENSE", "LICENSE-APACHE", "plugin.json",
             "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
-            "skills/setup/global-pantry.md",
+            "skills/setup/global-pantry.md", "hooks/sample.py",
         }
         expected.update(f"skills/{name}/SKILL.md" for name in SKILLS)
         expected.update(f"hooks/{name}.py" for name in (
-            "account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles", "transport"
+            "artifacts", "away", "connection", "denial", "exclusions", "work", "report", "capture", "transcript", "sender", "wire", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "global_gate", "checkpoint", "delegation", "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles", "transport"
         ))
         self.assertEqual(files, expected | {"hooks/hooks.json"})
 

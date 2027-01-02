@@ -1,9 +1,13 @@
 """Native Antigravity event pairing for a new approved personal checkout."""
 import json
+from types import SimpleNamespace
+from tests import briefing
 import unittest
 
 from tests.codex.test_workspaces import PROJECT, REVISION, selector
-from tests.repositories import BINDING, KEY, clone, git
+from tests.repositories import BINDING, KEY, clone, git, identify
+from tests.test_work_hooks import DUMMY, execute, rows, wait_for
+from tests.work import Events
 from .lab import Lab, write_json
 
 
@@ -22,7 +26,7 @@ class Workspaces(unittest.TestCase):
         self.resolved = dict(self.missing, project=PROJECT, binding=BINDING)
         self.bound = dict(repository_binding=BINDING)
         self.grant = dict(self.bound, mode="personal", projects=[PROJECT],
-                          project_access=[dict(project=PROJECT, role="write", write_consent_required=False)],
+                          project_access=[dict(project=PROJECT, role="write", write_consent_required=False, autosave=False)],
                           personal_autosave=dict(version=1, agent="agy", state="unset", revision=None))
 
     def call(self, op, args, response, eager=False):
@@ -31,10 +35,52 @@ class Workspaces(unittest.TestCase):
                  else lab.memory(op, args))
         self.assertEqual(lab.event("PreToolUse", **event), {"decision": "allow"}, op)
         lab.event("PostToolUse", **event, result=json.dumps(response), error="")
-        return lab.invoke(1)
+        return identify(lab, lab.invoke(1))
 
     def denied(self, op, args):
         self.assertEqual(self.lab.event("PreToolUse", **self.lab.memory(op, args)).get("decision"), "deny")
+
+    def send_after_unset(self, mode, *, handoff=False):
+        lab = self.lab
+        root = lab.home / "fixture"
+        root.mkdir()
+        cli = root / "z4g"
+        cli.write_text(DUMMY.replace('"alpha"', json.dumps(PROJECT)))
+        cli.chmod(0o700)
+        (root / "mode").write_text(mode)
+        lab.env["PATH"] = f"{root}:/usr/bin:/bin"
+        self.assertIn("pantry_workspaces", lab.invoke())
+        self.call("pantry_workspaces", {}, self.policy)
+        self.call("pantry_repository", self.query, self.resolved)
+        self.call("memory_brief", self.bound, self.grant)
+        item, = rows(lab)
+        self.assertEqual((item["agent"], item["project"], item["repository_binding"]), ("agy", PROJECT, BINDING))
+        if handoff:
+            Events.report(SimpleNamespace(case=self, lab=lab, agent="agy"), item["turn"],
+                          dict(handoff=True, outcome="Completed", open_questions="Which follow-up?"))
+            self.assertTrue(rows(lab)[0]["session_end"])
+        self.assertFalse((root / "calls").exists())
+        self.assertNotEqual(lab.stop().get("decision"), "block")
+        if mode == "offline":
+            wait_for(lambda: execute(lab, "SELECT reason FROM pending") == [("offline",)])
+        else:
+            wait_for(lambda: not rows(lab))
+        return (root / "calls").read_text().splitlines()
+
+    def test_unset_checks_personal_cli_before_work(self):
+        self.assertEqual(self.send_after_unset("normal"), ["status", "brief", "mask", "turn"])
+
+    def test_unset_does_not_override_explicit_off(self):
+        self.assertEqual(self.send_after_unset("off"), ["status", "brief"])
+
+    def test_unset_does_not_override_project_exclusion(self):
+        self.assertEqual(self.send_after_unset("excluded"), ["status", "brief"])
+
+    def test_cli_brief_failure_keeps_work_local(self):
+        self.assertEqual(self.send_after_unset("offline"), ["status", "brief"])
+
+    def test_explicit_handoff_still_checks_the_current_cli_policy(self):
+        self.assertEqual(self.send_after_unset("excluded", handoff=True), ["status", "brief"])
 
     def test_first_request_title_project_creation_and_read(self):
         lab = self.lab
@@ -48,32 +94,32 @@ class Workspaces(unittest.TestCase):
         env = dict(lab.env, PLUGIN_ROOT=str(lab.plugin), ANTIGRAVITY_CONVERSATION_ID=lab.sid)
         lab.text = "핸드오프해."
         self.assertIn("pantry_workspaces once", lab.invoke(artifactDirectoryPath=str(brain), env=env))
-        self.assertEqual((cli / "annotations" / (lab.sid + ".pbtxt")).read_text(), 'title:"핸드오프 작성"')
+        self.assertFalse((cli / "annotations").exists())
         self.assertFalse(lab.invoke(1))
         self.denied("pantry_connect", self.query)
         self.assertIn("pantry_repository once", self.call("pantry_workspaces", {}, self.policy, eager=True))
         self.denied("pantry_connect", self.query)
         self.assertIn("pantry_connect once", self.call("pantry_repository", self.query, self.missing))
         self.denied("pantry_connect", dict(self.query, project="other"))
-        self.denied("memory_projects", {})
+        self.denied("memory_brief", {})
         cue = self.call("pantry_connect", self.query, self.resolved, eager=True)
         self.assertIn("repository_binding=" + BINDING, cue)
         self.assertIn("project=" + PROJECT, cue)
         self.assertNotIn("Personal autosave approved", cue)
         self.assertFalse(lab.policy.exists())
-        self.denied("memory_projects", {})
-        self.denied("memory_context", dict(self.bound, project=PROJECT, shared=False))
-        self.call("memory_projects", self.bound, self.grant)
-        self.call("memory_context", dict(self.bound, project=PROJECT, shared=False), {"memories": []}, eager=True)
-        self.assertEqual(lab.state()["title"]["status"], "managed")
+        self.denied("memory_brief", {})
+        self.denied("memory_brief", dict(self.bound, project=PROJECT, shared=False))
+        self.call("memory_brief", self.bound, self.grant)
+        self.call("memory_brief", dict(self.bound, project=PROJECT, shared=False), briefing(project=PROJECT), eager=True)
+        self.assertNotIn("owned", lab.state()["title"])
         self.assertNotIn("id", lab.state()["memory"])
         lab.begin()
         self.assertTrue(lab.state()["checks"]["begun"])
-        self.assertEqual(lab.state()["title"]["status"], "managed")
+        self.assertNotIn("owned", lab.state()["title"])
         self.assertFalse(lab.invoke())
-        self.call("memory_context", dict(self.bound, project=PROJECT, shared=False), {"memories": []})
+        self.call("memory_brief", dict(self.bound, project=PROJECT, shared=False), briefing(project=PROJECT))
         self.assertIn("pantry_workspaces once", lab.submit("Fix the search bug"))
-        self.denied("memory_projects", self.bound)
+        self.denied("memory_brief", self.bound)
 
     def test_respect_tool_filters_and_installed_file_permissions(self):
         lab = self.lab
@@ -102,7 +148,7 @@ class Workspaces(unittest.TestCase):
             for response in (self.resolved | bad, self.resolved):
                 lab.event("PostToolUse", **event, result=json.dumps(response), error="")
                 self.assertNotIn("repository_binding=", lab.invoke(1))
-                self.denied("memory_projects", self.bound)
+                self.denied("memory_brief", self.bound)
 
     def test_existing_account_binding_rechecks_exclusions_connection_and_turn(self):
         lab = self.lab
@@ -113,15 +159,15 @@ class Workspaces(unittest.TestCase):
         self.assertIn("pantry_workspaces", lab.submit())
         self.call("pantry_workspaces", {}, self.policy)
         self.assertIn("repository_binding=", self.call("pantry_repository", self.query, self.resolved))
-        self.call("memory_projects", self.bound, dict(self.grant, repository_binding="1"*64))
-        self.denied("memory_context", dict(self.bound, project=PROJECT, shared=False))
-        self.call("memory_projects", self.bound, self.grant)
-        self.denied("memory_context", dict(self.bound, project="other", shared=False))
+        self.call("memory_brief", self.bound, dict(self.grant, repository_binding="1"*64))
+        self.denied("memory_brief", dict(self.bound, project=PROJECT, shared=False))
+        self.call("memory_brief", self.bound, self.grant)
+        self.denied("memory_brief", dict(self.bound, project="other", shared=False))
         lab.oauth("https://another.example.invalid/oauth/mcp")
-        self.denied("memory_projects", self.bound)
+        self.denied("memory_brief", self.bound)
 
     def test_no_discovery_for_local_opt_out_or_ambiguous_origin(self):
-        for prompt in ("Hello", "핸드오프가 뭐야?", "Fix the bug. No memory."):
+        for prompt in ("로컬에서만", "저장하지 마", "Fix the bug. No memory."):
             self.assertNotIn("pantry_workspaces", self.lab.submit(prompt))
         write_json(self.lab.policy, {"version": 2, "repositories": {}, "account_workspaces": False})
         self.assertNotIn("pantry_workspaces", self.lab.submit("Fix the bug"))

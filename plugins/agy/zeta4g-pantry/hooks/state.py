@@ -13,7 +13,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import uuid
 
 from checkpoint import clean, file_name, title
 
@@ -25,6 +24,8 @@ ID = re.compile("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 NAME = re.compile("[a-z][a-z0-9_-]{0,48}")
 MANUAL_SCOPES = ("personal", "shared", "local")
 AGENT = "agy"
+SESSION_ENV = "ANTIGRAVITY_CONVERSATION_ID"
+ROOT_ENV = "ANTIGRAVITY_ROOT_CONVERSATION_ID"
 
 
 def digest(s):
@@ -394,12 +395,14 @@ class Context(Binding):
         if not ID.fullmatch(self.sid):
             raise ValueError
         policy = device_policy()
+        self.account_entry = None
         self.repository_binding = None
         if resolved:
             root, entry, binding, expected = resolved
             if policy != expected or str(root) in policy["repositories"]:
                 raise PermissionError
             self.repository_binding = binding
+            self.account_entry = entry
             policy["repositories"][str(root)] = entry
         super().__init__(event["cwd"], policy)
         if resolved:
@@ -443,10 +446,6 @@ class Context(Binding):
         for item in (directory or self.directory).glob(".zp-*"):
             if re.fullmatch(r"\.zp-[a-zA-Z0-9_-]{8}", item.name):
                 trusted_file(item).unlink(missing_ok=True)
-
-
-def start_key():
-    return "zp-" + uuid.uuid4().hex
 
 
 def pending(ctx):

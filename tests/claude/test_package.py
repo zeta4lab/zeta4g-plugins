@@ -27,9 +27,9 @@ class Package(unittest.TestCase):
     def test_exact_package_no_cross_host_or_absolute_paths(self):
         files = {"LICENSE", "LICENSE-APACHE", ".claude-plugin/plugin.json", ".claude-plugin/icon.svg", "hooks/hooks.json",
                  "skills/handoff/contract.py", "skills/handoff/GOAL-CONTRACT.md",
-                 "skills/setup/global-pantry.md", "README.md"}
-        files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status"))
-        files.update(f"hooks/{name}.py" for name in ("account", "artifacts", "away", "closures", "denial", "prompts", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "checkpoint", "connection", "delegation",
+                 "skills/setup/global-pantry.md", "hooks/sample.py", "README.md"}
+        files.update(f"skills/{skill}/SKILL.md" for skill in ("handoff", "setup", "doctor", "status", "sample"))
+        files.update(f"hooks/{name}.py" for name in ("artifacts", "away", "denial", "exclusions", "work", "report", "capture", "transcript", "sender", "wire", "recall", "references", "registrations", "revision", "autosave", "workspaces", "checkout", "discovery", "enrollment", "github", "guard", "checkpoint", "connection", "delegation",
                                                      "lifecycle", "manage", "memory", "run", "state", "title_policy", "titles"))
         actual = set()
         for path in PACKAGE.rglob("*"):
@@ -42,11 +42,6 @@ class Package(unittest.TestCase):
                         names = 'CLIENTS = {"codex": "policy.json", "claude": "claude-policy.json", "agy": "agy-policy.json"}'
                         self.assertEqual(text.splitlines().count(names), 1)
                         text = text.replace(names, "", 1)
-                    if path == PACKAGE / "hooks/account.py":
-                        # A server receipt can name either writer. The package must still be standalone.
-                        protocol = 'WRITERS = ("codex", "claude")'
-                        self.assertEqual(text.splitlines().count(protocol), 1)
-                        text = text.replace(protocol, "", 1)
                     self.assertNotRegex(text, r"(?i)\bcodex\b|CODEX_|\.agents/|\$\{PLUGIN_ROOT}")
         self.assertEqual(actual, files)
         for name in ("LICENSE", "LICENSE-APACHE"):
@@ -75,7 +70,7 @@ class Package(unittest.TestCase):
                 self.assertEqual(bool(matcher.fullmatch("Edit")), event == "PostToolUse")
 
     def test_one_handoff_owner_and_no_secondary_hook_declarations(self):
-        for skill in ("handoff", "doctor", "setup", "status"):
+        for skill in ("handoff", "doctor", "setup", "status", "sample"):
             text = (PACKAGE / "skills" / skill / "SKILL.md").read_text()
             opening, front, body = text.split("---\n", 2)
             self.assertFalse(opening)

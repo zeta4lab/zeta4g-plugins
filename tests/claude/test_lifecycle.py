@@ -56,9 +56,12 @@ class Lifecycle(unittest.TestCase):
         lab.setup()
         before = lab.policy.read_bytes()
         self.assertIn("Preview only", lab.manage("setup-global"))
-        self.assertFalse(lab.entry.exists())
+        self.assertFalse(lab.entry.parent.exists())
         with ThreadPoolExecutor(3) as pool:
-            list(pool.map(lambda _: lab.manage("setup-global", "--apply"), range(3)))
+            results = list(pool.map(lambda _: lab.manage("setup-global", "--apply"), range(3)))
+        self.assertEqual(sum("Global Pantry linked" in r for r in results), 1)
+        self.assertEqual(sum("already linked" in r for r in results), 2)
+        self.assertEqual(list(lab.entry.parent.iterdir()), [lab.entry])
         original = lab.entry.read_bytes(), lab.entry.stat().st_ino, lab.entry.stat().st_mtime_ns
         self.assertEqual(original[0].count(b"zeta4g-pantry:handoff"), 1)
         self.assertNotIn(str(lab.plugin).encode(), original[0])
@@ -78,6 +81,48 @@ class Lifecycle(unittest.TestCase):
         lab.manage("setup-global", "--restore", "--apply", ok=False)
         self.assertEqual(lab.entry.read_text(), "My custom entry")
         self.assertEqual(lab.policy.read_bytes(), before)
+
+    def test_setup_global_waits_for_skill_publication(self):
+        lab = self.lab
+        lab.setup()
+        lab.manage("setup-global", "--apply")
+        body = lab.entry.read_bytes()
+        # Pause a writer on either side of link(). Finish when the next setup
+        # requests the directory lock, without relying on process timing.
+        publish = """
+import fcntl, os, runpy, sys
+from pathlib import Path
+entry = Path(sys.argv.pop(1))
+pending = entry.with_name(".zp-fixture")
+writer = os.open(entry.parent, os.O_RDONLY | os.O_DIRECTORY)
+fcntl.flock(writer, fcntl.LOCK_EX)
+def finish(event, args):
+    if event == "fcntl.flock" and os.path.samefile(args[0], entry.parent) and pending.exists():
+        if not entry.exists():
+            entry.hardlink_to(pending)
+        pending.unlink()
+        os.close(writer)
+sys.addaudithook(finish)
+sys.argv.pop(0)
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+        pending = lab.entry.with_name(".zp-fixture")
+        for stage in ("before link", "after link"):
+            with self.subTest(stage=stage):
+                lab.entry.unlink(missing_ok=True)
+                pending.write_bytes(body)
+                pending.chmod(0o600)
+                inode = pending.stat().st_ino
+                if stage == "after link":
+                    lab.entry.hardlink_to(pending)
+                # Without an active publisher, neither a stray file nor a second link is safe.
+                lab.manage("setup-global", "--apply", ok=False)
+                self.assertEqual(lab.entry.exists(), stage == "after link")
+                result = lab.run("python3", "-I", "-B", "-c", publish, lab.entry,
+                                 lab.plugin / "hooks/manage.py", "setup-global", "--apply")
+                self.assertIn("already linked", result)
+                self.assertFalse(pending.exists())
+                self.assertEqual((lab.entry.stat().st_ino, lab.entry.read_bytes()), (inode, body))
 
     def test_tampered_link_untrusted_helper_and_duplicate_plugins(self):
         lab = self.lab
@@ -129,8 +174,8 @@ class Lifecycle(unittest.TestCase):
         lab = self.lab
         lab.setup("local", "--auto-title")
         lab.event("SessionStart", source="startup")
-        self.assertFalse(lab.submit("배포 계획 확인해 줘. 기존 제목 유지."))
-        self.assertFalse(lab.state()["active"])
+        self.assertIn("handoff", str(lab.submit("배포 계획 확인해 줘. 기존 제목 유지.")))
+        self.assertTrue(lab.state()["active"])
         lab.prompt = str(uuid.uuid4())
         self.assertNotIn("sessionTitle", lab.submit(session_title="User choice")["hookSpecificOutput"])
         self.assertEqual(lab.state()["title"], {"status": "protected", "explicit": True})
@@ -145,8 +190,7 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn("sessionTitle", lab.submit(session_title=initial)["hookSpecificOutput"])
         lab.prompt = str(uuid.uuid4())
         result = lab.submit("Check the release plan", session_title="Later host title")
-        self.assertEqual(result, {"hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit", "sessionTitle": "[Example] Release Plan Check"}})
+        self.assertEqual(result["hookSpecificOutput"]["sessionTitle"], "[Example] alpha")
         self.assertEqual(lab.state()["title"]["status"], "managed")
         self.assertNotIn("Later host title", str(lab.state()))
         lab.manage("titles", "--auto", "--preserve", "--apply")
@@ -170,7 +214,7 @@ class Lifecycle(unittest.TestCase):
         lab.setup("local", "--auto-title")
         lab.event("SessionStart", source="startup")
         task = "Refactor the parser"
-        self.assertEqual(lab.submit(task)["hookSpecificOutput"]["sessionTitle"], "[Example] Code Refactor")
+        self.assertEqual(lab.submit(task)["hookSpecificOutput"]["sessionTitle"], "[Example] alpha")
         lab.begin()
         lab.checkpoint("progress", progress="Parser reviewed")
         lab.event("Interrupt", reason="user")
@@ -186,17 +230,16 @@ class Lifecycle(unittest.TestCase):
         self.assertEqual(next_prompt["additionalContext"].count("Let handoff alone clarify"), 1)
         self.assertNotIn("already recorded", lab.begin())
 
-    def test_manual_title_is_never_replaced_in_preserve_mode_and_chat_is_quiet(self):
+    def test_manual_title_is_never_replaced_in_preserve_mode(self):
         lab = self.lab
         lab.setup("local", "--auto-title", "--preserve")
         lab.event("SessionStart", source="startup", session_title="Private custom title")
         for text in ("안녕하세요", "다음 프롬프트만 다듬어 줘. 오류를 고쳐 줘"):
             lab.prompt = str(uuid.uuid4())
-            self.assertFalse(lab.submit(text))
+            self.assertIn("handoff", str(lab.submit(text)))
         lab.prompt = str(uuid.uuid4())
-        # Technical question stays title-protected in preserve mode and never activates dev.
-        self.assertFalse(lab.submit("How do I test the plugin?"))
-        self.assertFalse(lab.state()["active"])
+        self.assertIn("handoff", str(lab.submit("How do I test the plugin?")))
+        self.assertTrue(lab.state()["active"])
         lab.prompt = str(uuid.uuid4())
         output = lab.submit()
         self.assertNotIn("sessionTitle", output["hookSpecificOutput"])
@@ -204,65 +247,15 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn("Private custom title", str(lab.state()))
         self.assertEqual(lab.state()["title"]["status"], "protected")
 
-    def test_look_up_requests_get_a_title_without_starting_development(self):
+    def test_question_is_active_and_titles_do_not_quote_the_prompt(self):
         lab = self.lab
         lab.setup("local", "--auto-title")
-        lab.event("SessionStart", source="startup")
-        for text in ("연결 상태 확인해 줘", "계획대로 진행해"):
-            lab.prompt = str(uuid.uuid4())
-            self.assertEqual(lab.submit(text), {}, text)
-        # Bilingual questions and analysis requests get titles in user's language without activating dev.
-        for prompt_text, expected_title in (
-            ("현재, 자동제목이 기존 제목이 있으면 못 바꾸는 걸로 고정되어 있니?", "[Example] 자동제목 확인"),
-            ("Is auto-title currently hardcoded?", "[Example] Auto Title Check"),
-            ("자동제목 로직 어때? 코드 변경없이 의견줘.", "[Example] 자동제목 검토"),
-            ("릴리스 계획이 무엇인지 확인해 줘", "[Example] 릴리스 계획 확인"),
-        ):
-            lab.sid = str(uuid.uuid4())
-            lab.event("SessionStart", source="startup")
-            lab.prompt = str(uuid.uuid4())
-            self.assertEqual(lab.submit(prompt_text), {"hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit", "sessionTitle": expected_title}}, prompt_text)
-            self.assertFalse(lab.state()["active"])
-            self.assertFalse(lab.event("Stop", stop_hook_active=False))
-        lab.sid = str(uuid.uuid4())
-        lab.event("SessionStart", source="startup")
-        lab.prompt = str(uuid.uuid4())
-        text = "최근 업그레이드 계획 확인해서 어디서부터 진행해야 되는지 보고해. PRIVATE-EXAMPLE"
-        self.assertEqual(lab.submit(text), {"hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit", "sessionTitle": "[Example] 업그레이드 계획 확인"}})
-        self.assertFalse(lab.state()["active"])
-        self.assertFalse(lab.event("Stop", stop_hook_active=False))
-        self.assertNotIn("PRIVATE-EXAMPLE", str(lab.state()))
-        # The first title stays, and a later task still starts the workflow.
-        lab.prompt = str(uuid.uuid4())
-        self.assertEqual(lab.submit("릴리스 문서 정리해 줘", session_title="[Example] 업그레이드 계획 확인"), {})
-        lab.prompt = str(uuid.uuid4())
-        task = lab.submit(session_title="[Example] 업그레이드 계획 확인")["hookSpecificOutput"]
-        self.assertNotIn("sessionTitle", task)
-        self.assertIn("Let handoff alone clarify", task["additionalContext"])
-
-    def test_look_up_title_replace_default_and_preserve_mode(self):
-        lab = self.lab
-        lab.setup("local")
-        text = "Check the release plan"
-        lab.event("SessionStart", source="startup")
-        self.assertEqual(lab.submit(text), {})
-        # Default replace mode can change a pre-existing title.
-        lab.manage("titles", "--auto", "--apply")
-        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "replace")
-        lab.prompt = str(uuid.uuid4())
-        self.assertEqual(lab.submit(text, session_title="Auto host title"), {"hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit", "sessionTitle": "[Example] Release Plan Check"}})
-        self.assertEqual(lab.state()["title"]["status"], "managed")
-        # Preserve mode protects pre-existing non-Pantry titles.
-        lab.manage("titles", "--auto", "--preserve", "--apply")
-        self.assertEqual(json.loads(lab.manage("doctor", "--json"))["title_mode"], "preserve")
-        lab.sid = str(uuid.uuid4())
-        lab.event("SessionStart", source="startup")
-        lab.prompt = str(uuid.uuid4())
-        self.assertEqual(lab.submit(text, session_title="User choice"), {})
-        self.assertEqual(lab.state()["title"], {"status": "protected", "reason": "existing"})
+        reply = lab.submit("PRIVATE?")["hookSpecificOutput"]
+        self.assertIn("handoff", reply["additionalContext"])
+        self.assertEqual(reply["sessionTitle"], "[Example] alpha")
+        self.assertTrue(lab.state()["active"])
+        self.assertNotIn("PRIVATE", str(lab.state()) + str(reply))
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
 
     def test_first_prompt_outside_a_checkout_names_its_project(self):
         lab = self.lab
@@ -282,23 +275,22 @@ class Lifecycle(unittest.TestCase):
             return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "sessionTitle": name}}
 
         lab.event("SessionStart", source="startup", cwd=lab.home)
-        self.assertEqual(first("alpha의 업그레이드 계획 확인해서 보고해"), title("[Example] 업그레이드 계획 확인"))
-        self.assertEqual(first("Fix the alpha search tests. PRIVATE-EXAMPLE"), title("[Example] Tests Bug Fix"))
+        self.assertEqual(first("alpha의 업그레이드 계획 확인해서 보고해"), title("[Example] alpha"))
+        self.assertEqual(first("Fix the alpha search tests. PRIVATE-EXAMPLE"), title("[Example] alpha"))
         for text in ("업그레이드 계획 확인해 줘",  # No project.
                      "alpha와 alpha-tools 계획 확인해 줘",  # More than one.
                      "alpha-tools 계획 확인해 줘",  # Automatic titles are off there.
-                     "alphabet 계획 확인해 줘",
-                     "alpha 안녕?"):
+                     "alphabet 계획 확인해 줘"):
             self.assertEqual(first(text), {}, text)
         # Default replace mode replaces an unowned title, but skips an already-labeled Pantry title.
-        self.assertEqual(first("alpha 계획 확인해 줘", session_title="Host auto title"), title("[Example] 계획 확인"))
+        self.assertEqual(first("alpha 계획 확인해 줘", session_title="Host auto title"), title("[Example] alpha"))
         self.assertEqual(first("alpha 계획 확인해 줘", session_title="[Example] 기존 라벨 제목"), {})
         lab.manage("titles", "--auto", "--preserve", "--apply")
         self.assertEqual(first("alpha 계획 확인해 줘", session_title="User choice"), {})
         # A title selects no project, opens no memory and leaves no record.
         self.assertFalse(list(lab.data.rglob("state.json")))
         self.assertFalse((lab.policy.parent / "away").exists())
-        reply = lab.event("PreToolUse", cwd=lab.home, tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+        reply = lab.event("PreToolUse", cwd=lab.home, tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
                           tool_use_id="fixture", mcp_server=dict(name="my-zeta4g", source="user"))
         self.assertEqual(reply["hookSpecificOutput"]["permissionDecision"], "deny")
 
@@ -313,7 +305,7 @@ class Lifecycle(unittest.TestCase):
         self.assertNotIn(" · Check ", lab.finish())
         self.assertEqual(lab.state()["outcome"], "complete")
         lab.event("PostToolUse", tool_name="Edit", tool_input={}, tool_response={})
-        self.assertEqual(lab.event("Stop", stop_hook_active=False)["decision"], "block")
+        self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
         self.assertNotIn("decision", lab.event("Stop", stop_hook_active=True))
         lab.event("Interrupt", reason="user")
         self.assertEqual(lab.state()["status"], "interrupted")
@@ -369,14 +361,14 @@ class Lifecycle(unittest.TestCase):
         pre = lambda cwd: lab.event(
             "PreToolUse", cwd=cwd, process_cwd=lab.repo,
             tool_use_id="toolu_" + uuid.uuid4().hex,
-            tool_name="mcp__my-zeta4g__memory_projects", tool_input={},
+            tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
             mcp_server=dict(name="my-zeta4g", source="user"),
         )
         # Session in a Claude worktree while hook process runs in the original checkout.
         start = lab.event("SessionStart", source="startup", cwd=worktree, process_cwd=lab.repo)
         self.assertIn("Personal memory only", str(start))
         self.assertIn("Let handoff alone clarify", str(lab.submit(cwd=worktree, process_cwd=lab.repo)))
-        self.assertEqual(pre(worktree)["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(pre(worktree), {})
         cmd = ["python3", "-I", "-B", str(lab.plugin / "hooks/checkpoint.py"), '{"stage":"status"}']
         output = lab.run(*cmd, cwd=worktree, env=env)
         status = lab.event("PostToolUse", cwd=worktree, process_cwd=lab.repo, tool_name="Bash",
@@ -388,7 +380,7 @@ class Lifecycle(unittest.TestCase):
         lab.prompt = str(uuid.uuid4())
         self.assertIn("Personal memory only", str(lab.event("SessionStart", source="startup", cwd=sub, process_cwd=lab.repo)))
         self.assertIn("Let handoff alone clarify", str(lab.submit(cwd=sub, process_cwd=lab.repo)))
-        self.assertEqual(pre(sub)["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertEqual(pre(sub), {})
         # Conflicting plugin setting in the worktree is caught even when hook runs in the main checkout.
         wt_settings = worktree / ".claude/settings.local.json"
         write_json(wt_settings, {"enabledPlugins": {"zeta4g-pantry@other": True}})

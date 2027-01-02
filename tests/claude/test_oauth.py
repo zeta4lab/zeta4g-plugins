@@ -67,6 +67,7 @@ class OAuth(unittest.TestCase):
             self.assertIn("already recorded", lab.begin())
             self.assertEqual(lab.state()["note"]["progress"], "Checked first file")
         lab.prompt = str(uuid.uuid4())
+        self.assertIn("Let handoff alone clarify", str(lab.submit("/pantry")))
         self.assertFalse(lab.submit("/pantry"))
         lab.prompt = str(uuid.uuid4())
         self.assertIn("Let handoff alone clarify", str(lab.submit()))
@@ -89,12 +90,20 @@ class OAuth(unittest.TestCase):
         lab.oauth(oauth=reordered, headers={"x-zeta4g-memory-consent": "read-write"})
         write_json(self.config, dict(json.loads(self.config.read_text()), unrelated=True))
         lab.manage("doctor", "--json")
+        notices = []
         for options in (dict(oauth=dict(OAUTH, clientId="another"), headers=CONSENT),
                         dict(oauth=dict(OAUTH, callbackPort=8181), headers=CONSENT),
                         dict(oauth=OAUTH), dict(headers=CONSENT), {}):
             lab.oauth(**options)
             lab.manage("doctor", "--json", ok=False)
-            self.assertIn("Keep checkpoints local", str(lab.event("SessionStart", source="startup")))
+            notices.append("Keep checkpoints local" in str(lab.event("SessionStart", source="startup")))
+            lab.prompt = str(uuid.uuid4())
+            lab.submit()
+            result = lab.event("PreToolUse", tool_use_id="toolu_" + uuid.uuid4().hex,
+                               tool_name="mcp__my-zeta4g__memory_brief", tool_input={},
+                               mcp_server=dict(name=SERVER, source="user"))
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertEqual(notices, [True, False, False, False, False])
         self.assertEqual(lab.policy.read_bytes(), previous)
 
     def test_reject_secrets_overrides_ambiguous_and_invalid_options(self):

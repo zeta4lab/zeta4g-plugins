@@ -6,10 +6,13 @@
 
 [플러그인을 갱신](#갱신과-제거)할 때 기존 전역 연결과 OAuth를 유지하세요.
 개인 쓰기용은 [계정에서 개인 폴더와 GitHub 소유자를 한 번 승인](../account-repositories.ko.md)하세요.
-첫 개발 요청부터 작업 제목을 붙이고 `pantry_connect`를 지원하면 미등록
+첫 체크포인트에서 제목을 붙일 수 있고 `pantry_connect`를 지원하면 미등록
 저장소에 빈 개인 프로젝트를 만들어 연결합니다. 별도 프로필은 아래에서 직접 등록하세요.
 
-[다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [자동 저장과 파일 경로](../personal-autosave.ko.md)
+[다른 앱에서 작업 이어가기와 이전 세션 확인](../registrations.ko.md#다른-앱에서-작업-이어가기) · [작업 기록과 저장 제외](../personal-autosave.ko.md)
+
+**이 개발본은 [기억 도구 v2](../memory.ko.md)와 작업 기록을 사용합니다.**
+서버와 `z4g`, Pantry를 함께 전환하세요. 공개된 0.6.2는 요약을 저장합니다.
 
 ## 설치하기
 
@@ -25,7 +28,7 @@ claude plugin install zeta4g-pantry@zeta4g --scope user
 claude plugin details zeta4g-pantry@zeta4g
 ```
 
-활성 설치본 하나에 스킬 4개와 훅 8개가 있는지 확인하세요. `/hooks`에서
+활성 설치본 하나에 스킬 5개와 이벤트 8종의 훅 명령 9개가 있는지 확인하세요. `/hooks`에서
 명령을 검토하고 Claude Code를 다시 여세요. MCP 서버는 별도로 관리합니다.
 
 ## 작업 경로와 전역 스킬 연결하기
@@ -37,12 +40,8 @@ claude plugin details zeta4g-pantry@zeta4g
 
 기본값은 로컬 전용입니다. 제목 자동 지정은 등록할 때 `--auto-title`로 선택하거나
 기존 등록 경로에서 `manage.py titles --auto [--preserve] --apply`로 바꿀 수 있습니다.
-공통 한·영 프롬프트 분류기가 사용자 언어로 개발 요청뿐 아니라 기술 질문, 설명, 설계
-의견 검토, 계획·릴리스·업그레이드·배포·백업·PR 확인 요청에도 제목을 붙입니다.
-질문·분석·확인 요청은 제목만 지정하고 개발 절차, Stop 검사, 자동 저장을 시작하지
-않습니다. 다만 자동 저장을 켠 저장소에서 설계 의견이나 검토를 요청하면 결과를 저장할 수
-있습니다. 둘 다 해당하는 요청(`Review PR #23`, `PR #23 점검해 줘`)은 개발 절차를
-시작하고, `PR #23 확인해 줘`나 `Check PR #23`에는 제목만 붙습니다. 기본 `replace`
+등록된 저장소의 질문, 검토, 짧은 답도 같은 작업 절차를 따릅니다. 요청한
+검토 범위와 실행 권한은 유지됩니다. 기본 `replace`
 모드는 기존 제목을 바꿀 수 있습니다. 이후 Claude Code가 제목 변경을 알려 오면
 다음 요청에서 새 제목을 제안할 수 있습니다. 기존 제목과 이후 수정한 제목을
 보호하려면 `--preserve`를, 기본값으로 돌아가려면 `--replace`를 사용하세요.
@@ -67,6 +66,7 @@ claude plugin details zeta4g-pantry@zeta4g
 `zeta4g-pantry:handoff`에 한 번만 위임합니다. `/zeta4g-pantry:doctor`에서
 `global_skill=linked`와 `duplicate_plugins=false`를 확인하세요.
 `/zeta4g-pantry:status`로 미확인 작업을 볼 수 있습니다.
+`/zeta4g-pantry:sample`로 [질문·답변 표본](../memory.ko.md#pantry-질문답변-표본)을 직접 요청할 수 있습니다.
 
 ## 기존 OAuth 연결 사용하기
 
@@ -120,16 +120,25 @@ claude mcp add --scope user --transport http my-zeta4g https://memory.example.in
 작업 경로 등록 시 `--memory-scope personal` 또는 별도로 승인된
 `--memory-scope shared`를 선택하세요. 기본 권한은 읽기이며 쓰기는
 `--mode write`로 별도 설정합니다. 계정 모드와 프로젝트 권한이 맞을 때만
-조회합니다. 수동 저장은 프로젝트, 범위와 내용을 건별로 승인합니다.
-[개인 메모리 자동 저장](../personal-autosave.ko.md)은 `autosave --account`로
-설정 링크를 표시합니다. 브라우저에서 한 번 승인하면 모든 기기의 두 도구에
-적용됩니다. 필요한 경우에만 세션을 시작하고 저장 후 원래 세션 연결까지
-확인합니다. 세션 종료는 별도 요청이 필요합니다. 토큰 환경변수와
+조회합니다. `project` 없이 `memory_brief`를 호출한 뒤 프로젝트를 지정해 확인합니다.
+수동 저장은 프로젝트, 범위와 내용을 건별로 승인합니다. `ids=[id]`로 `memory_get`을
+호출해 내용과 근거, 원래 세션 연결 여부를 확인합니다. 작업 키가 없는 수동·공유
+지식은 세션 없이 저장합니다.
+
+개인 쓰기 경로에서는 요청 원문, 응답, 도구 입력과 결과, 작업 보고가 기본
+[기록 대상](../personal-autosave.ko.md)입니다. 전송기가 세션을 관리하며
+계정의 저장소 연결과 작업 기록·비밀 권한이 있는 별도 `z4g` 로그인이 필요합니다.
+요청별로 “저장하지 마” 또는 “로컬에서만”을 지정할 수 있습니다.
+경로별로 끄려면 `autosave --disable --apply`를 쓰고 계정 설정과 프로젝트 제외는
+`autosave --account`로 확인하세요. Claude Code가 로컬 보고 명령 실행 전에
+질문할 수 있습니다. 보고가 없어도 해당 차례가 기록될 수 있습니다.
+`doctor --json`으로 사유별 건수를 확인할 수 있고 전송 장애 중에도 작업을 계속합니다.
+
 로컬 브리지의 [연결 조건](README.md#optional-zeta4g-memory)도 확인하세요.
 
 ## 개인 기록 수정
 
-고칠 내용을 요청하면 Pantry가 기록을 읽고 `memory_update`를 보낸 뒤 새 ID를
+고칠 내용을 요청하면 Pantry가 기록을 읽고 `action=edit`로 `memory_revise`를 보낸 뒤 새 ID를
 확인합니다. 바뀌기 전 기록은 서버에 남습니다. 매번 묻지 않게 하려면 저장소에서
 `manage.py updates --auto`를 한 번 실행하세요. 연결된 작업 트리에도 적용됩니다.
 그 밖의 곳에서 작업하거나 서버가 바뀌면 다시 묻습니다. 개인 기록만 수정할 수 있습니다.

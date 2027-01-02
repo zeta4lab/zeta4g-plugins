@@ -12,6 +12,7 @@ from .base_fixture import memory_server, tls_endpoint
 from contextlib import ExitStack, contextmanager
 from urllib.parse import urlsplit
 from .lab import Lab, PLUGIN, TOOLS
+from tests.work import rows as work_rows
 
 sys.path.insert(0, str(PLUGIN / "hooks"))
 from transport import Stdio  # noqa: E402
@@ -22,7 +23,6 @@ class PersonalClient(NamedTuple):
     thread: str
     turn: str
     device: str
-    session: str
     mid: str
     content: str
 
@@ -60,14 +60,33 @@ class CodexMemory(unittest.TestCase):
                 self.assertIn(entry["name"], stored)
 
         with memory_server(stdio=True, on_ready=check) as (bridge, _):
-            self.lab.configure(bridge)
-            self.assertIn("ready", json.dumps(self.lab.event("SessionStart", source="startup")))
+            self.lab.configure(bridge, auto=False)
+            self.lab.event("SessionStart", source="startup")
+            self.assertNotIn("id", self.lab.state()["memory"])
 
     def test_stdio(self):
         self.round_trip(True)
 
     def test_simulated_stdio(self):
-        self.round_trip(True, simulated=True)
+        lab = self.lab
+        (lab.home / "records-policy").touch()
+        with self.manual_profile("personal") as (begin, call):
+            begin()
+            self.assertFalse((lab.home / "requests").exists())
+            call("memory_brief", expect_report=True)
+            call("memory_brief", project="alpha", shared=False)
+            first, = work_rows(lab)
+            self.assertNotIn("model", first)
+            lab.event("PreCompact", trigger="auto")
+            lab.event("SessionStart", source="compact")
+            self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
+            lab.event("SessionEnd")
+            final, = work_rows(lab)
+            self.assertEqual(final["turn"], first["turn"])
+            self.assertEqual(final["end"]["kind"], "stop")
+            self.assertTrue(final["session_end"])
+            names = [json.loads(line)[0] for line in (lab.home / "requests").read_text().splitlines()]
+            self.assertEqual(names, ["memory_brief", "memory_brief"])
 
     @contextmanager
     def manual_profile(self, scope):
@@ -94,14 +113,16 @@ class CodexMemory(unittest.TestCase):
                 lab.event("SessionStart", source="startup")
                 lab.begin()
 
-            def call(tool, *, expect_personal=False, **args):
+            def call(tool, *, expect_personal=False, expect_report=False, **args):
                 event = dict(tool_name=TOOLS + tool, tool_input=args, tool_use_id=str(uuid.uuid4()))
                 self.assertEqual(lab.event("PreToolUse", **event), {})
                 result = rpc.call("mcpServer/tool/call", threadId=lab.sid,
                                   server="my-zeta4g", tool=tool, arguments=args)
                 self.assertFalse(result.get("isError"))
                 post = lab.event("PostToolUse", **event, tool_response=result)
-                if expect_personal:
+                if expect_report:
+                    self.assertIn("Local work report", post["hookSpecificOutput"]["additionalContext"])
+                elif expect_personal:
                     self.assertIn("mode=personal", post["hookSpecificOutput"]["additionalContext"])
                 else:
                     self.assertEqual(post, {})
@@ -117,38 +138,36 @@ class CodexMemory(unittest.TestCase):
             for root, device in ((lab.repo, "lab"), (lab.home / "second", "second")):
                 lab.repo = root
                 begin()
-                self.assertEqual(call("memory_projects")["mode"], "personal")
-                call("memory_context", project="alpha", shared=False)
+                self.assertEqual(call("memory_brief")["mode"], "personal")
+                call("memory_brief", project="alpha", shared=False)
                 who = dict(project="alpha", agent="codex", device=device)
-                session = call("memory_session_start", **who,
-                               request_id=lab.state()["memory"]["request"])["session_id"]
                 content = f"Check handoff from {device}"
-                mid = call("memory_save", **who, session_id=session, scope="personal", type="procedure",
+                mid = call("memory_save", **who, basis="verified", scope="personal", type="procedure",
                            request_id=f"save-{device}", title="Read back", content=content)["id"]
                 self.assertIn("pending_save", lab.state())
-                call("memory_get", project="alpha", id=mid)
+                call("memory_get", project="alpha", ids=[mid])
                 self.assertEqual(lab.state()["memory"]["verified"], mid)
-                clients.append(PersonalClient(root, lab.sid, lab.turn, device, session, mid, content))
+                clients.append(PersonalClient(root, lab.sid, lab.turn, device, mid, content))
             first, second = clients
-            self.assertNotEqual(first.session, second.session)
+            self.assertNotEqual(first.thread, second.thread)
             self.assertNotEqual(first.mid, second.mid)
             for current, other in ((first, second), (second, first)):
                 lab.repo, lab.sid, lab.turn = current.root, current.thread, current.turn
                 # Refresh to clear previews cached while opening the second device.
-                call("memory_projects")
+                call("memory_brief")
                 denied = lab.event("PreToolUse", tool_name=TOOLS + "memory_get",
-                                   tool_input=dict(project="alpha", id=other.mid))
+                                   tool_use_id=str(uuid.uuid4()), tool_input=dict(project="alpha", ids=[other.mid]))
                 self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
                 rows = call("memory_search", project="alpha", shared=False, query=other.content)["memories"]
                 self.assertEqual(rows, [dict(project="alpha", id=other.mid)])
-                detail = call("memory_get", **rows[0])
+                detail = call("memory_get", project="alpha", ids=[other.mid])["items"][0]
                 record = detail["memory"]
                 self.assertEqual((record["scope"], record["status"], record["device"], record["content"]),
                                  ("personal", "active", other.device, other.content))
-                self.assertIn(dict(relation="IN_SESSION", direction="out", target=other.session), detail["links"])
-                self.assertEqual(lab.state()["memory"]["id"], current.session)
+                self.assertEqual(detail["links"], [])
+                self.assertNotIn("id", lab.state()["memory"])
                 self.assertEqual(lab.state()["memory"]["verified"], current.mid)
-                call("memory_context", project="alpha", shared=False)
+                call("memory_brief", project="alpha", shared=False)
                 lab.finish(memory=current.mid)
                 self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
             self.assertNotIn("memory_session_end", (lab.home / "requests").read_text())
@@ -159,28 +178,26 @@ class CodexMemory(unittest.TestCase):
             begin()
             marker = lab.home / "personal-account"
             marker.touch()
-            self.assertEqual(call("memory_projects", expect_personal=True)["mode"], "personal")
-            blocked = lab.event("PreToolUse", tool_name=TOOLS + "memory_context",
+            self.assertEqual(call("memory_brief", expect_personal=True)["mode"], "personal")
+            blocked = lab.event("PreToolUse", tool_name=TOOLS + "memory_brief",
                                 tool_input=dict(project="alpha", shared=True))["hookSpecificOutput"]
             self.assertEqual(blocked["permissionDecision"], "deny")
             self.assertIn("mode=personal", blocked["permissionDecisionReason"])
             self.assertEqual((lab.home / "requests").read_text().splitlines(),
-                             [json.dumps(["memory_projects", {}])])
+                             [json.dumps(["memory_brief", {}])])
             marker.unlink()
-            self.assertEqual(call("memory_projects")["mode"], "shared")
-            self.assertEqual(call("memory_context", project="alpha", shared=True)["memories"], [])
+            self.assertEqual(call("memory_brief")["mode"], "shared")
+            self.assertEqual(call("memory_brief", project="alpha", shared=True)["memories"], [])
             self.assertEqual(call("memory_search", project="alpha", shared=True,
                                   query="handoff")["memories"], [])
             who = dict(project="alpha", agent="codex", device="lab")
-            session = call("memory_session_start", **who,
-                           request_id=lab.state()["memory"]["request"])["session_id"]
-            mid = call("memory_save", **who, session_id=session, scope="shared",
+            mid = call("memory_save", **who, basis="verified", scope="shared",
                        type="procedure", request_id="shared-save", title="Read back",
                        content="Confirm the shared handoff")["id"]
             self.assertIn("pending_save", lab.state())
             row = call("memory_search", project="alpha", shared=True, query="handoff")["memories"][0]
             self.assertEqual(row, dict(project="alpha", id=mid))
-            self.assertEqual(call("memory_get", **row)["memory"]["scope"], "shared")
+            self.assertEqual(call("memory_get", project="alpha", ids=[mid])["items"][0]["memory"]["scope"], "shared")
             self.assertEqual(lab.state()["memory"]["verified"], mid)
             lab.finish(memory=mid)
             self.assertEqual(lab.event("Stop", stop_hook_active=False), {})
@@ -193,17 +210,14 @@ class CodexMemory(unittest.TestCase):
     def test_https(self):
         self.round_trip(False, tls=True)
 
-    def round_trip(self, stdio, tls=False, simulated=False):
+    def round_trip(self, stdio, tls=False):
         lab = self.lab
         with ExitStack() as stack:
-            if simulated:
-                url, token = lab.synthetic_bridge(), "unused"
-            else:
-                url, token = stack.enter_context(memory_server(stdio))
+            url, token = stack.enter_context(memory_server(stdio))
             if tls:
                 url, ca = stack.enter_context(tls_endpoint(urlsplit(url).port, lab.home))
                 lab.env.update(SSL_CERT_FILE=ca, CODEX_CA_CERTIFICATE=ca)
-            lab.configure(url, token)
+            lab.configure(url, token, auto=False)
             # This fixture exercises MCP plus the replayed hook inputs below.
             # Plugin install/discovery have their own actual Codex test. An
             # unrelated default marketplace clone can otherwise still write to
@@ -213,28 +227,30 @@ class CodexMemory(unittest.TestCase):
                 rpc.initialize()
                 thread = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True)
                 lab.sid = thread["thread"]["id"]
-                info = lab.event("SessionStart", source="startup")
-                self.assertIn("ready", json.dumps(info))
-                session = lab.state()["memory"]["id"]
-                self.assertIn(session, json.dumps(lab.event("SessionStart", source="resume")))
+                lab.event("SessionStart", source="startup")
+                self.assertNotIn("id", lab.state()["memory"])
                 lab.begin()
 
-                def pre(tool, args):
-                    return lab.event("PreToolUse", tool_name=TOOLS + tool, tool_input=args)
+                def pre(tool, args, request=None):
+                    return lab.event("PreToolUse", tool_use_id=request or str(uuid.uuid4()),
+                                     tool_name=TOOLS + tool, tool_input=args)
 
                 def call(tool, **args):
-                    self.assertEqual(pre(tool, args), {})
+                    request = str(uuid.uuid4())
+                    self.assertEqual(pre(tool, args, request), {})
                     result = rpc.call("mcpServer/tool/call", threadId=lab.sid,
                                       server="my-zeta4g", tool=tool, arguments=args)
                     self.assertFalse(result.get("isError"))
-                    lab.event("PostToolUse", tool_name=TOOLS + tool,
+                    lab.event("PostToolUse", tool_name=TOOLS + tool, tool_use_id=request,
                               tool_input=args, tool_response=result)
                     return result.get("structuredContent") or json.loads(result["content"][0]["text"])
 
-                self.assertEqual(call("memory_projects")["projects"], ["alpha"])
+                self.assertEqual(call("memory_brief")["projects"], ["alpha"])
+                call("memory_brief", project="alpha", shared=False)
+                self.assertNotIn("id", lab.state()["memory"])
                 data = dict(project="alpha", type="decision", agent="codex",
                             device="lab", title="Index design", content="Keep exact search",
-                            scope="personal", request_id="fixture-save", session_id=session)
+                            scope="personal", request_id="fixture-save", basis="verified")
                 for override in (dict(project="beta"), dict(type="incident"), dict(scope="project"), dict(topic="replace"),
                                  dict(session_id="other"), dict(content="password=secret")):
                     self.assertEqual(pre("memory_save", dict(data, **override))
@@ -246,12 +262,14 @@ class CodexMemory(unittest.TestCase):
                 lab.turn = str(uuid.uuid4())
                 resumed = lab.event("SessionStart", source="resume")
                 self.assertIn(mid, json.dumps(resumed))
-                self.assertEqual(lab.state()["memory"]["id"], session)
+                self.assertNotIn("id", lab.state()["memory"])
                 self.assertNotIn("verified", lab.state()["memory"])
                 lab.begin()
+                call("memory_brief")
+                call("memory_brief", project="alpha", shared=False)
                 recalled = call("memory_search", project="alpha", query="exact", shared=False)
                 self.assertEqual([m["id"] for m in recalled["memories"]], [mid])
-                detail = call("memory_get", project="alpha", id=mid)
+                detail = call("memory_get", project="alpha", ids=[mid])["items"][0]
                 self.assertEqual(detail["memory"]["content"], data["content"])
                 self.assertEqual(lab.state()["memory"].get("verified"), mid)
                 lab.finish(memory=mid)
@@ -262,24 +280,37 @@ class CodexMemory(unittest.TestCase):
                 self.assertNotIn("closed", lab.state()["memory"])
                 self.assertNotIn(token, json.dumps(lab.state()))
                 self.assertNotIn(data["content"], json.dumps(lab.state()))
-                lab.sid = str(uuid.uuid4())
+                lab.sid = rpc.call("thread/start", cwd=str(lab.repo), ephemeral=True)["thread"]["id"]
+                lab.turn = str(uuid.uuid4())
                 second = lab.event("SessionStart", source="startup")
-                self.assertIn(mid, json.dumps(second))
+                # Startup cannot recall a completed write or inherit its verification.
+                self.assertNotIn(mid, json.dumps(second))
                 self.assertNotIn(data["content"], json.dumps(second))
-                self.assertTrue(lab.state(first)["memory"]["closed"])
-                self.assertNotEqual(lab.state()["memory"]["id"], session)
-                lab.configure(url, token, mode="read")
+                self.assertNotIn("closed", lab.state(first)["memory"])
+                self.assertNotIn("id", lab.state()["memory"])
+                self.assertNotIn("verified", lab.state()["memory"])
+                lab.begin()
+                self.assertEqual(call("memory_brief")["projects"], ["alpha"])
+                call("memory_brief", project="alpha", shared=False)
+                hits = call("memory_search", project="alpha", query="exact", shared=False)
+                self.assertEqual([m["id"] for m in hits["memories"]], [mid])
+                again = call("memory_get", project="alpha", ids=[mid])["items"][0]
+                self.assertEqual(again["memory"], detail["memory"])
+                self.assertFalse(any(link["relation"] == "IN_SESSION" for link in again["links"]))
+                self.assertNotIn("id", lab.state()["memory"])
+                self.assertNotIn("verified", lab.state()["memory"])
+                lab.configure(url, token, mode="read", auto=False)
                 lab.sid = str(uuid.uuid4())
                 lab.event("SessionStart", source="startup")
-                self.assertEqual(lab.state()["memory"]["health"], "read")
                 self.assertNotIn("id", lab.state()["memory"])
                 self.assertIn("hookSpecificOutput", pre("memory_save", data))
-                lab.configure(url, "invalid")
+                lab.configure(url, "invalid", auto=False)
                 if stdio:
                     lab.config.write_text(lab.config.read_text().replace("--memory-policy", "--wrong-policy"))
                 lab.sid = str(uuid.uuid4())
-                self.assertIn("unavailable", lab.event("SessionStart", source="startup")["systemMessage"])
-                self.assertEqual(lab.state()["memory"]["health"], "offline")
+                lab.event("SessionStart", source="startup")
+                self.assertNotIn("access", lab.state()["memory"])
+                self.assertNotIn("id", lab.state()["memory"])
 
 
 if __name__ == "__main__":

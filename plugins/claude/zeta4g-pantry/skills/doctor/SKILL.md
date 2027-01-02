@@ -30,24 +30,36 @@ still receive automatic prompt guidance.
 
 Local scope never uses MCP. For an explicitly requested live check in a
 registered remote checkout only, require the approved user connection and
-verify `memory_projects` mode and access to the exact project for this prompt.
+check mode and the exact project with `memory_brief` without a project.
+Then call `memory_brief` for that project with `shared=false` for personal
+or `shared=true` for shared.
 Stop on any discrepancy. Do not write, rename or start a session.
 
-Report `account_autosave` separately. `check-at-runtime` indicates a local
-candidate only. The live account decision and effective project access
-come from `memory_projects`. Never print a revision or an account identifier.
-Report the checkout preference `personal_autosave` from `doctor --json` separately from
-`automatic_sessions`. The default is `off`. `enabled` is a local preference
-for verified personal work. `review` means the approval or binding needs
-attention. Use setup only on request. Session closure always needs its own
-authorization for this feature.
+Report `personal_autosave` as a local preference. The model's policy
+cannot authorize delivery. The sender checks `z4g memory brief --stdin`
+with the original binding under the current personal CLI login. An unset
+preference permits delivery only after this check. Explicit disable or
+exclusion prevents it. An unavailable check leaves delivery pending.
+Never open or close work sessions.
+
+For an account-linked live check, include `repository_binding` on both
+calls. Confirm the same binding and project before reading a project brief.
+For `unsupported`, check the matching v2 CLI, plugin and server versions.
+Never switch to an older tool name.
+
+Read `work_delivery.waiting` and `work_delivery.totals` as per-client
+counts for this home. Give the reason and count without printing queued
+data. `open` and `session_end` can be normal. For `identity` check the
+original account and binding. For `masking` check project secret access.
+`sent` includes supplements. It cannot verify a particular memory.
+Keep working locally on failure. Never redirect, inspect or edit the queue.
 
 For `configuration=workspace` and `registration=check-at-runtime`, report
 a local candidate only. `workspace_policy=check-at-runtime` means the
-account folder list must be checked on a development prompt. A value of
+account folder list must be checked on a request. A value of
 `device` means a configured local folder profile takes priority.
 The offline doctor does not contact GitHub or
-check account registration. Discovery runs on a development prompt.
+check account registration. Discovery runs on a request.
 Do not start discovery or use memory during this check.
 
 Use `doctor --all-clients --json` for an offline comparison of registrations

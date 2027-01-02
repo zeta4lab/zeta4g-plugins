@@ -9,8 +9,8 @@ on macOS. If your devices use different layouts, list each relative path.
 | Where | What to do |
 | --- | --- |
 | Once per account | Approve personal folder and GitHub owner pairs |
-| Optional per repository | Map to a specific existing project. An eligible unlinked repository gets an empty personal project on the first development request |
-| Optional account choice | Enable [personal autosave](personal-autosave.md) and manage exclusions |
+| Optional per repository | Map to a specific existing project. An eligible unlinked repository gets an empty personal project on the first request |
+| Optional account choice | Manage [work records](personal-autosave.md) and project exclusions |
 | Each client on each device | Install one plugin, review the hooks and check your existing user-level `my-zeta4g` OAuth and GitHub CLI logins |
 
 Automatic creation needs the updated plugin, authorization server and MCP
@@ -79,8 +79,8 @@ preserves its binding.
 
 `doctor --json` runs offline. A report with `workspace_policy=check-at-runtime`,
 `registration=check-at-runtime` and `memory_scope=local` awaits the live
-checks on a development prompt. Chat, status checks and local-only requests
-skip discovery.
+checks on an eligible request. A local-only instruction or an explicit
+storage refusal stops discovery. The offline status command does no lookup.
 
 1. The hook checks local limits. When it needs account rules, it asks for
    `pantry_workspaces` once with empty arguments. The optional Codex global
@@ -106,19 +106,16 @@ skip discovery.
    and the owner. Concurrent clients reuse the same project. The limit is
    128 automatic projects per owner. Creation opens no session and writes no
    memory. Include the resulting `repository_binding` on
-   every memory call. Require `memory_projects` to confirm a single matching
+   every memory call. Require `memory_brief` without `project` to confirm a single matching
    personal project with write access. Missing or failed checks keep work local.
-5. Global and plugin skills share one workflow per prompt. Devices and
-   clients keep separate sessions. When autosave is enabled, matching
-   normalized summaries in one personal project resolve to a single
-   original record and its original session. Account autosave approval covers
-   Codex and Claude Code. An automatic agy link does not inherit it.
+5. Keep separate sessions and devices. Every eligible personal write
+   request can produce one [work record](personal-autosave.md), even
+   without a model report. All three clients honor account disable and
+   project exclusions. Each sender rechecks the original binding through
+   the device's separate `z4g` OAuth login before sending.
 
-For a recognized first development request, Claude Code and agy can set a
-local task title before the account check. The title uses fixed vocabulary
-without a guessed project. Codex names the persistent thread on activation
-with a trusted local CLI. An explicit request to keep the title wins.
-A title alone never grants access.
+Automatic titles use the verified registration and task checkpoint.
+An explicit request to keep the title wins. Titling grants no access.
 
 ## Existing profiles and removal
 

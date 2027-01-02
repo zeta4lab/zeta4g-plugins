@@ -60,15 +60,18 @@ dependencies. A blocking question suppresses the runnable task. An outcome
 check can remain pending even after every task passes. Use this data to
 write the next agent's prompt, not to grant permissions.
 
-For an explicit PR-chain read, use the exact-project
-`memory_by_pr` payload as `lookup`. Under `records`, provide the full
-`memory_get` result for each independently identified role
-`review`, `implementation`, `verification`; include the approved `project`, `repository` as owner/name, `pr_number`,
-and full `pr_head` at the top level. Under `pr_source`, include the
+For a PR-chain read, pass the complete `memory_trace` result as `lookup`.
+Use the current project, `{"from":{"artifact":"pr:71"},"relations":["REFERENCES"],"depth":1}`
+with the requested number and explicit `shared_only`. Require `has_more=false`
+and the exact project-qualified PR at the start of each incoming path.
+Under `records`, give a separate `memory_get` result with a single `items` entry
+for each role (`review`, `implementation`, `verification`). Include the approved
+`project`, `repository` as owner/name, `pr_number` and full `pr_head` at the
+top level. Under `pr_source`, include the
 authenticated Git hosting read of `repository`, `number` and `head`.
 The project-to-repository binding must be independently verified; do not
 derive it from a memory title. A changed PR head keeps historical notes as
-context but cannot pass the exact-head chain check. Run the same helper with `chain` instead
+context but cannot establish evidence for the current revision. Run the same helper with `chain` instead
 of `plan`. It checks the exact PR anchor, active project records, and the
 two directed links. It does not choose records, resolve truncated windows,
 infer causality, or turn generic related links into semantic predicates.

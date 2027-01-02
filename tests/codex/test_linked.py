@@ -8,6 +8,7 @@ import uuid
 from tests.autosave import URL, approved, setup_pair
 from tests.claude.lab import write_json
 from tests.repositories import HOOKS, git, prepare
+from tests.work import rows
 
 DATA = "3" * 64
 STATUS = "import sys, json; sys.path.insert(0, sys.argv[1]); import global_gate; print(json.dumps(global_gate.status(True)))"
@@ -42,17 +43,16 @@ class LinkedApprovals(unittest.TestCase):
         for client in self.pair:
             client.begin()
             client.access()
-        self.c.finish()
-        self.c.start()
-        self.c.save()
-        self.c.verify()
+        self.assertEqual({item["agent"] for item in rows(self.c.lab)}, {"codex", "claude"})
         self.c.configure("--disable", "--apply")
         self.assertEqual(self.states(), ("enabled", "off"))
+        self.assertEqual([item["agent"] for item in rows(self.c.lab)], ["codex"])
         enter(self.pair, main)
         self.assertEqual(self.states(), ("enabled", "enabled"))
         self.c.configure("--both", "--disable", "--apply")
         enter(self.pair, tree)
         self.assertEqual(self.states(), ("off", "off"))
+        self.assertEqual(rows(self.c.lab), [])
         self.assertNotIn("Check account autosave", str(self.x.submit()))
         # A choice made in the worktree applies there only.
         self.x.configure("--both", "--enable", "--apply")
@@ -71,7 +71,7 @@ class LinkedApprovals(unittest.TestCase):
         write_json(self.x.lab.policy, cfg)
         self.assertEqual(self.states(), ("review", "enabled"))
         write_json(self.x.lab.policy, dict(cfg, repositories={}))
-        self.x.denied("projects", {})
+        self.x.denied("brief", {})
 
     def test_account_approval(self):
         link(self.pair)
@@ -100,7 +100,8 @@ class LinkedGate(unittest.TestCase):
         report = self.x.gate()
         self.assertEqual((report["scope"], report["project"], report["registration"]),
                          ("personal", "alpha", "checkout"), report)
-        self.assertEqual(report["start_request_id"], lab.state()["memory"]["request"])
+        self.assertNotIn("start_request_id", report)
+        self.assertNotIn("session_id", report)
         policy = json.loads(lab.policy.read_bytes())
         policy["repositories"] = {}
         write_json(lab.policy, policy)
@@ -126,7 +127,8 @@ class LinkedGate(unittest.TestCase):
         lab.event("SessionStart", source="startup")
         report = self.legacy()
         self.assertEqual((report["scope"], report["project"]), ("personal", "alpha"), report)
-        self.assertIn("start_request_id", report)
+        self.assertNotIn("start_request_id", report)
+        self.assertNotIn("session_id", report)
         write_json(skills, dict(version=2, server="my-zeta4g", device="lab", paths={},
                                 codex_pantry=dict(native, paths={})))
         self.assertEqual(self.legacy()["scope"], "local")

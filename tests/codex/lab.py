@@ -11,8 +11,15 @@ import tempfile
 import time
 import uuid
 
+from tests import briefing
+
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins/codex/zeta4g-pantry"
 TOOLS = "mcp__my-zeta4g__"
+
+
+def grant(role="write", consent=False):
+    return dict(mode="personal", projects=["alpha"], personal_references=True,
+                project_access=[dict(project="alpha", role=role, write_consent_required=consent)])
 
 
 class Lab:
@@ -93,7 +100,7 @@ class Lab:
             binding["url"] = url
             self.env["Z4_MEMORY_TOKEN"] = token
             config.extend([f'url = "{url}"', 'bearer_token_env_var = "Z4_MEMORY_TOKEN"'])
-        for tool in ("projects", "context", "session_start", "session_end", "get"):
+        for tool in ("brief", "search", "get"):
             config.extend([f'[mcp_servers.my-zeta4g.tools.memory_{tool}]',
                            'approval_mode = "approve"'])
         self.config.write_text("\n".join(config))
@@ -111,6 +118,17 @@ class Lab:
                               input=json.dumps(event), capture_output=True, text=True,
                               timeout=command["timeout"], check=True)
         return json.loads(proc.stdout or "{}")
+
+    def paired(self, name, args, result, **kwargs):
+        event = dict(tool_name=TOOLS + name, tool_input=args, tool_use_id=str(uuid.uuid4()), **kwargs)
+        decision = self.event("PreToolUse", **event)
+        if decision != {}:
+            raise AssertionError(f"Unexpected pre-call decision for {name}")
+        return self.event("PostToolUse", **event, tool_response={"structuredContent": result})
+
+    def access(self, role="read", **kwargs):
+        self.paired("memory_brief", {}, grant(role), **kwargs)
+        self.paired("memory_brief", dict(project="alpha", shared=False), briefing(), **kwargs)
 
     def state(self, sid=None):
         files = list(self.data.glob("sessions/*/" + (sid or self.sid) + "/state.json"))
