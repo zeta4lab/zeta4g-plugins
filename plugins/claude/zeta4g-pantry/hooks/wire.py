@@ -148,9 +148,17 @@ def packets(item, record, values, *, review=False, close=False):
             message["prompt"] = prompt
         else:
             reason = "prompt exceeds wire limits"
+    source = item.get("pickup_from")
+    if source:
+        reason = f"pantry-pickup:{source}" + (f" {reason}" if reason else "")
     if reason:
-        message["capture_reason"] = mask(reason)
-        check(0 < len(message["capture_reason"]) <= 512 and "\0" not in message["capture_reason"])
+        reason = mask(reason)
+        check(0 < len(reason) <= 512 and "\0" not in reason)
+        # Put provenance in the first packet. Keep all other retry batches byte-identical.
+        if source:
+            message = dict(capture_reason=reason, **message)
+        else:
+            message["capture_reason"] = reason
     if record["capture"] == "summary":
         message["capture"] = "summary"
     yield from turns(base, message)

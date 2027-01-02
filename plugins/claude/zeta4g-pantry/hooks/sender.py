@@ -382,7 +382,9 @@ def send_one(peer=None, registered=None, *, clock=time.time):
                 with work.queue() as db:
                     db.execute("UPDATE pending SET body=json_set(body,'$.pickup_policy','verified'),"
                                "due=0,attempts=0,reason=NULL WHERE target=? AND turn=? "
-                               "AND json_extract(body,'$.pickup_policy')='check'", (target, item["turn"]))
+                               "AND json_extract(body,'$.pickup_policy')='check' "
+                               "AND json_extract(body,'$.pickup_check')=?",
+                               (target, item["turn"], item["pickup_check"]))
                 return "checked"
             transfer(peer, registered, job, clock, cursor)
             status, reason = "sent", "closed" if item.get("close_only") else "sent"

@@ -190,8 +190,12 @@ adds no separate provider call, local draft store or training job.
   and handoff notes after registered-value masking, the confirmed session
   ID, a matching fingerprint and a one-use ID. Hooks remove that content
   on pickup in another chat. The receiving host can retain hook context
-  in its own history. An ID alone grants no access.
-  Entries expire after seven days, with cleanup on subsequent activity.
+  in its own history. An ID alone grants no access. The receiving work
+  record includes the source session ID and turn key in `capture_reason`.
+  The user's literal message and native steps retain their own content.
+  The seven-day window starts when the original turn enters the queue.
+  Expired receipts cannot be picked up. Rows are removed on subsequent
+  queue activity, so an idle device can retain expired rows.
   Registration checks and aggregate diagnostics can remain longer. Row
   removal does not guarantee erasure of database pages or backups.
   Checkout preferences live under `~/.config/zeta4g-pantry/autosave/`

@@ -517,7 +517,12 @@ sys.addaudithook(started)
                     self.assertNotIn("No confirmed Pantry continuation", repeated)
                     self.assertNotIn("Previous tests passed", str(target.lab.state()))
                     self.assertNotIn("Previous tests passed", target.last_notice)
-                    self.assertNotEqual(rows(lab)[0]["start_key"], item["start_key"])
+                    received, = rows(lab)
+                    self.assertNotEqual(received["start_key"], item["start_key"])
+                    if "Previous tests passed" in response:
+                        self.assertEqual(received["pickup_from"], "ses-" + item["start_key"][3:] + "/" + item["turn"])
+                    else:
+                        self.assertNotIn("pickup_from", received)
                     stop(target.lab)
                     wait_for(lambda: not rows(lab))
                     return response

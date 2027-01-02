@@ -125,7 +125,16 @@ with that ID after reconnection. Keep the original chat until you have
 checked the result. If the native text cannot be verified, the masked
 bundle exceeds 6,000 UTF-8 bytes, or the host misses the response, restate
 the task and any attachments yourself. A local-only request, storage refusal
-or revoked access prevents transfer. Work can continue locally.
+or observed revocation prevents transfer. Antigravity rechecks the personal
+CLI policy after each new access listing, even within a turn. Remote changes
+after a check take effect at the next check. Work can continue locally.
+
+Pickup expires seven days after the original turn entered the queue.
+Subsequent queue activity removes expired rows. The receiving record keeps
+the literal input and steps and identifies the source session and turn in
+`capture_reason`. A `z4g memory export chat` build that understands this
+marker groups both sessions in the same project and excludes the pickup
+turn from samples. An unresolved source holds the receiving group.
 
 ## Check delivery
 

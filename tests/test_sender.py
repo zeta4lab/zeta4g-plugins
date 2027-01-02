@@ -266,6 +266,48 @@ class Delivery(unittest.TestCase):
         with work.queue() as db:
             self.assertNotIn("continuation", work.receipt(db, self.turn))
 
+    def test_pickup_provenance_survives_retry_without_rewriting_the_prompt(self):
+        self.assertEqual(self.send(), "sent")
+        self.pivot()
+        self.assertEqual(self.send(), "sent")
+        origin = "ses-" + "2"*32 + "/" + self.turn
+        ctx, self.d = self.destination("new")
+        self.ctx.sid = ctx.sid
+        self.assertIn("Recheck", work.pickup(self.ctx, self.d))
+        work.end(self.ctx, self.d, "new", "stop")
+        self.peer.calls.clear()
+        self.mock.return_value = record(text="이어서")
+        self.peer.action = lambda op, args: {} if op == "turn" else None
+        self.assertEqual(self.send(), "retry")
+        self.now += 2
+        self.peer.action = None
+        self.assertEqual(self.send(), "sent")
+        sent = unpack(self.peer.calls)
+        headers = [data for op, data in sent if op == "turn" and "prompt" in data]
+        self.assertEqual(headers, [headers[0]] * 2)
+        self.assertEqual(headers[0]["capture_reason"], "pantry-pickup:" + origin)
+        self.assertEqual(headers[0]["prompt"], "이어서")
+        self.assertEqual([d["steps"] for op, d in sent if op == "steps"], [self.mock.return_value["steps"]])
+        self.assertNotIn("Recheck", str(sent))
+        summary = dict(prompt="Pantry continue", capture="summary", capture_reason="no transcript path")
+        packet, = unpack(sender.packets(dict(item(), pickup_from=origin), summary, []))
+        self.assertEqual(packet[1]["capture_reason"], "pantry-pickup:" + origin + " no transcript path")
+
+    def test_expiry_stops_delivery_before_queue_cleanup(self):
+        self.assertEqual(self.send(), "sent")
+        self.pivot()
+        self.assertEqual(self.send(), "sent")
+        self.now += work.MAX_AGE - 1
+        with work.queue(read=True) as db:
+            self.assertIn("continuation", work.receipt(db, self.turn))
+        self.now += 1
+        with work.queue(read=True) as db:
+            self.assertIsNone(work.receipt(db, self.turn))
+            self.assertIsNotNone(db.execute("SELECT 1 FROM receipts WHERE turn=?", (self.turn,)).fetchone())
+        self.assertEqual(self.send(), "idle")
+        with work.queue(read=True) as db:
+            self.assertFalse(db.execute("SELECT 1 FROM receipts").fetchall())
+
     def test_late_supplement_cannot_resurrect_a_consumed_goal(self):
         self.assertEqual(self.send(), "sent")
         token = self.pivot()

@@ -102,6 +102,7 @@ class Workspaces(unittest.TestCase):
         start("Design synthetic storage")
         lab.checkpoint("pivot", title="Storage", goal="Review", plan="Transfer")
         item, = rows(lab)
+        self.source = "ses-" + item["start_key"][3:] + "/" + item["turn"]
         signal = dict(handoff=True, outcome="Previous design finished", next_steps="Check constraints")
         event = SimpleNamespace(case=self, lab=lab, agent="agy")
         notice = Events.report(event, item["turn"], signal)
@@ -122,6 +123,30 @@ class Workspaces(unittest.TestCase):
         wait_for(lambda: not rows(self.lab))
         self.assertEqual((root / "calls").read_text().splitlines()[-2:], ["status", "brief"])
         self.assertFalse(execute(self.lab, "SELECT 1 FROM receipts"))
+
+    def refresh_pickup_policy(self, mode):
+        root = self.prepare_continuation(mode)
+        try:
+            if mode == "normal":
+                wait_for(lambda: rows(self.lab)[0].get("pickup_policy") == "verified")
+            else:
+                wait_for(lambda: (root / "calls").read_text().splitlines().count("brief") == 2)
+            (root / "mode").write_text("off")
+            self.call("memory_brief", self.bound, self.grant)
+        finally:
+            (root / "release").touch()
+        wait_for(lambda: not any(item.get("pickup_policy") == "check" for item in rows(self.lab)))
+        args = dict(self.bound, project=PROJECT, shared=False)
+        result = self.call("memory_brief", args, briefing(project=PROJECT))
+        self.assertNotIn("Design synthetic storage", result)
+        self.assertEqual((root / "calls").read_text().splitlines().count("brief"), 3)
+        self.assertFalse(execute(self.lab, "SELECT 1 FROM receipts"))
+
+    def test_new_listing_cannot_reuse_verified_policy_on_the_same_turn(self):
+        self.refresh_pickup_policy("normal")
+
+    def test_new_listing_cannot_reuse_a_late_allow_on_the_same_turn(self):
+        self.refresh_pickup_policy("checking")
 
     def test_slow_policy_check_leaves_the_continuation_available(self):
         root = self.prepare_continuation("checking")
@@ -149,6 +174,7 @@ class Workspaces(unittest.TestCase):
         message = lab.invoke(1)
         self.assertIn("Design synthetic storage", message)
         self.assertIn("Previous design finished", message)
+        self.assertEqual(rows(lab)[0]["pickup_from"], self.source)
         self.assertNotIn("Design synthetic storage", lab.invoke(2))
         self.assertNotIn("Design synthetic storage", self.call("memory_brief", args, briefing(project=PROJECT)))
         lab.checkpoint("pivot", title="No recursion", goal="Ignore", plan="None")
