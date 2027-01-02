@@ -96,17 +96,36 @@ recall data already sent. See [privacy and retention](../PRIVACY.md).
 
 ## Continuing in a new conversation
 
-On a topic change the model can send `handoff=true` with an outcome and
-next steps or open questions in the same local report for the latest turn.
-This requires a verified personal registration and a current write grant.
-The sender rechecks access and policy, sends the turn first and uses the
-existing session close. Stop alone, compaction and resume do not request a
-handoff. You choose whether to start a new conversation after one suggestion.
+1. When you switch to an independent goal, the model can pair `pivot`
+   with a `handoff=true` report before doing the new work. Keep the
+   `pc-` ID it gives you. The old chat remains open. Clarifying, fixing
+   or testing the current task, stopping, compacting and resuming do not
+   trigger a transfer. You can ask to stay in the current chat.
+2. **Open a new conversation yourself** on the same machine, in the same
+   registered checkout and user home. Send `Pantry continue` or `이어서` as
+   the first message. For an exact match, send just the entire ID instead.
+   Use the ID if several tasks are waiting. Other requests do not take a task.
+3. The new conversation checks the same personal project, binding, endpoint,
+   write access and autosave policy. After its project `memory_brief`, the
+   hook supplies the masked request, outcome and available next steps and
+   questions once, using the confirmed source session ID even when another
+   device finished later. The new session keeps its own key and permissions.
 
-After the registration and policy check, the hook points to the existing
-project `memory_brief` once. When `sessions[0].handoff` is true, review
-`outcome`, `next_steps` and `open_questions`. Previews can be truncated.
-Keep the new session's own key. Work continues locally if access fails.
+| Client | How the new conversation receives context |
+| --- | --- |
+| [Codex](https://learn.chatgpt.com/docs/hooks) | `PostToolUse` adds context after the brief. A [local chat link](https://learn.chatgpt.com/docs/reference/commands#deep-links) can prefill a composer. Pantry sends no link or prompt to it. |
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `PostToolUse` adds context after the brief. |
+| [Antigravity CLI](https://antigravity.google/docs/hooks/?tab=cli) | The model connection always reports `unset`. After the sender checks the personal CLI policy, the `PreInvocation` following the brief adds context with `injectSteps`. Retry with the ID if the check is still pending. |
+
+Pantry never selects a tab or submits a message. Desktop or remote use
+requires these hooks to run in the same environment. There is no pickup
+on opening an empty chat. The ID signals local preparation. Wait for the
+old turn to finish and the sender to confirm the close. If offline, retry
+with that ID after reconnection. Keep the original chat until you have
+checked the result. If the native text cannot be verified, the masked
+bundle exceeds 6,000 UTF-8 bytes, or the host misses the response, restate
+the task and any attachments yourself. A local-only request, storage refusal
+or revoked access prevents transfer. Work can continue locally.
 
 ## Check delivery
 

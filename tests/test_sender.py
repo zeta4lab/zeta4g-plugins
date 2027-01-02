@@ -176,6 +176,7 @@ class Delivery(unittest.TestCase):
         stack.enter_context(patch.object(sender, "resolve", return_value=self.ctx))
         self.peer = Peer()
         self.values = []
+        self.convert = sender.capture.convert
         self.mock = stack.enter_context(patch.object(sender.capture, "convert", return_value=record(3)))
         self.start()
 
@@ -211,6 +212,131 @@ class Delivery(unittest.TestCase):
     def grant_report(self):
         self.d.update(turn=self.d["work"]["native"],
                       memory=dict(access=True, server_mode="personal", project_write=True, work_policy=True))
+
+    def pivot(self, native="pivot", kind="stop"):
+        self.start(native, end=False)
+        self.grant_report()
+        self.d["checks"] = dict(begun=True, pivot=True)
+        self.mock.return_value = record(3, "demo")
+        self.assertIn("pc-", self.handoff())
+        work.end(self.ctx, self.d, native, kind)
+        return self.current()["continuation"]["id"]
+
+    def destination(self, sid, cue="이어서"):
+        ctx = SimpleNamespace(**(vars(self.ctx) | dict(sid=sid)))
+        state = dict(work=work.marker(sid, cue, None), turn=sid, repository=self.d["repository"],
+                     memory=dict(self.d["memory"], health="read"))
+        self.assertTrue(work.open_turn(ctx, state, cue))
+        state["work"]["briefed"] = True
+        return ctx, state
+
+    def test_prepared_goal_survives_lost_close_and_busy_receipt_but_has_one_consumer(self):
+        self.assertEqual(self.send(), "sent")
+        token = self.pivot()
+        self.values = {"GOAL": "demo", "NOTE": '"sample'}
+        self.peer.action = lambda op, _: {} if op == "session" else None
+        self.assertEqual(self.send(), "retry")
+        self.assertNotIn("Recheck", work.pickup(*self.destination("early", token)))
+        self.now += 2
+        with closing(sqlite3.connect(work.DATABASE)) as busy:
+            def hold(op, args):
+                if op == "session":
+                    busy.execute("BEGIN IMMEDIATE")
+            self.peer.action = hold
+            self.assertEqual(self.send(), "unavailable")
+            busy.rollback()
+        self.peer.action = None
+        self.assertEqual(self.send(), "sent")
+        closes = [body for name, body in self.peer.calls if name == "session"]
+        self.assertEqual(closes, [closes[0]] * 3)
+        self.assertEqual(sum(op == "turn" and args.get("prompt") == "[GOAL]"
+                             for op, args in unpack(self.peer.calls)), 1)
+        self.assertNotIn(token, str(self.peer.calls))
+        with work.queue() as db:
+            proof = work.receipt(db, self.turn)
+            self.assertNotIn("demo", str(proof))
+            self.assertNotIn('"sample', str(proof))
+        readers = [self.destination("A"), self.destination("B", token)]
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(lambda pair: work.pickup(*pair), readers))
+        self.assertEqual(sum("Recheck" in response for response in responses), 1)
+        self.assertEqual(sum("Ready [NOTE]" in response for response in responses), 1)
+        self.assertEqual(sum("[GOAL]" in response for response in responses), 1)
+        self.assertEqual(sum("ses-" + "2"*32 in response for response in responses), 1)
+        with work.queue() as db:
+            self.assertNotIn("continuation", work.receipt(db, self.turn))
+
+    def test_late_supplement_cannot_resurrect_a_consumed_goal(self):
+        self.assertEqual(self.send(), "sent")
+        token = self.pivot()
+        self.assertEqual(self.send(), "sent")
+        self.assertTrue(self.handoff(title="Late", report="Review"))
+        self.assertNotIn("continuation", self.current())
+        self.assertIn(token, work.pickup(*self.destination("new", token)))
+        self.assertEqual(self.send(), "sent")
+        self.assertNotIn(token, work.pickup(*self.destination("another", token)))
+
+    def test_pickup_never_guesses_from_a_newer_close_or_unrelated_native_input(self):
+        self.assertEqual(self.send(), "sent")
+        first = self.pivot()
+        self.assertEqual(self.send(), "sent")
+        self.ctx.sid = "separate"
+        second = self.pivot("separate goal")
+        self.assertEqual(self.send(), "sent")
+        self.assertNotEqual(first, second)
+        for text in ("Pantry continue", "choose " + first, "pc-" + "0"*20):
+            self.assertNotIn("Recheck", work.pickup(*self.destination("other " + text, text)))
+        for text in ("이어서 로컬 전용", first + " 저장하지 마"):
+            self.assertIsNone(work.marker("new", text, None))
+        for change in (dict(repository_binding="c"*64), dict(project="other"), dict(subject_hash=SUBJECT),
+                       dict(url="https://else.invalid/oauth/mcp"), dict(memory_scope="shared"),
+                       dict(root=self.ctx.root / "other"), dict(sid="session")):
+            ctx, state = self.destination(str(change), first)
+            vars(ctx).update(change)
+            self.assertNotIn("Recheck", work.pickup(ctx, state))
+        ctx, state = self.destination("denied", first)
+        state["memory"]["work_policy"] = False
+        self.assertNotIn("Recheck", work.pickup(ctx, state))
+        self.assertIn(first, work.pickup(*self.destination("new", first)))
+        self.now += work.MAX_AGE
+        self.assertNotIn(second, work.pickup(*self.destination("expired", second)))
+
+    def test_no_automatic_goal_from_unavailable_input_cancellation_or_partial_context(self):
+        self.assertEqual(self.send(), "sent")
+        for kind, record_data in (("stop", dict(capture="summary")), ("Interrupt", record()),
+                                  ("stop", record(text="가"*3000))):
+            token = self.pivot(str(len(self.peer.calls)), kind)
+            self.mock.return_value = record_data
+            self.assertEqual(self.send(), "sent")
+            self.assertNotIn("Recheck", work.pickup(*self.destination("trial" + token, token)))
+
+    def test_only_complete_native_turn_matching_the_original_input_can_transfer(self):
+        from tests.codex.test_transcript import answer, ask, message, meta
+        self.assertEqual(self.send(), "sent")
+        self.mock.side_effect = self.convert
+        for native, text in (("forged", "from a file"), ("ambiguous", "demo"), ("verified", "demo")):
+            path = self.ctx.root / (native + ".jsonl")
+            path.write_text(json.dumps(meta(self.ctx.sid)) + "\n")
+            self.start(native, end=False, path=str(path))
+            self.grant_report()
+            self.d["checks"] = dict(pivot=True)
+            self.handoff(request="Model summary")
+            events = list(ask(native, text))
+            if native == "ambiguous":
+                events.append(message("user", "from another request"))
+            with path.open("a") as output:
+                for row in (*events, *answer(native, "Completed")):
+                    print(json.dumps(row), file=output)
+            work.end(self.ctx, self.d, native, "stop", "Completed", str(path))
+            self.assertEqual(self.send(), "sent")
+            with work.queue() as db:
+                payload = work.receipt(db, self.turn).get("continuation")
+            if native == "verified":
+                self.assertEqual(payload["goal"], "demo")
+                work.withdraw(self.ctx, self.d, native)
+                self.assertNotIn("Recheck", work.pickup(*self.destination("withdrawn", payload["id"])))
+            else:
+                self.assertIsNone(payload)
 
     def test_handoff_after_stop_reuses_receipt_and_lost_close(self):
         self.grant_report()

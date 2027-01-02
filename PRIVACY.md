@@ -184,7 +184,13 @@ adds no separate provider call, local draft store or training job.
   `*.cancel` files use hashed identifiers to carry a withdrawal through
   a lock. They are removed when the deletion commits.
 - Successful delivery drops queued content. A handoff can wait until
-  session end. Short receipts and session markers support late events.
+  session end. Receipts and session markers support late events.
+  A goal change paired with an explicit handoff can also leave a
+  **plaintext** continuation in the receipt. It holds the original request
+  and handoff notes after registered-value masking, the confirmed session
+  ID, a matching fingerprint and a one-use ID. Hooks remove that content
+  on pickup in another chat. The receiving host can retain hook context
+  in its own history. An ID alone grants no access.
   Entries expire after seven days, with cleanup on subsequent activity.
   Registration checks and aggregate diagnostics can remain longer. Row
   removal does not guarantee erasure of database pages or backups.

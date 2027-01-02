@@ -318,13 +318,25 @@ def transfer(peer, registered, job, clock, cursor):
             if (reply.get("ended") is not True or not isinstance(reply.get("session_id"), str)
                     or not SESSION_ID.fullmatch(reply["session_id"])):
                 raise Retry("incomplete")
+            # Only the confirmed close and masked native input can prepare a new conversation.
+            if "continuation" in item and item["end"]["kind"] in ("stop", "STOP", "NO_TOOL_CALL", "SessionEnd"):
+                goal = next((p["prompt"] for name, raw in parts if name == "turn"
+                             and "prompt" in (p := json.loads(raw))), None)
+                prepared = dict(item["continuation"], session_id=reply["session_id"], goal=goal,
+                                **{k: args[k] for k in SESSION if k in args})
+                verified = not item.get("path") or any(name == "steps" for name, _ in parts)
+                # Leave room for the hook's instructions. Never truncate a requested task.
+                if verified and goal and len(work.encode(prepared).encode()) <= 6000:
+                    item["continuation"] = prepared
         if op == "steps" and args.get("final") and reply.get("complete") is not True:
             with work.queue() as db:
                 db.execute("UPDATE pending SET position=1 WHERE turn=?", (item["turn"],))
             raise Retry("incomplete")
         if op == "review" and reply.get("linked") is False:
             raise Retry
-        cursor.update(target=target, turn=item["turn"], batch=signature, position=index, confirmed=True)
+        # A lost local commit must replay this same close to recover its exact session ID.
+        cursor.update(target=target, turn=item["turn"], batch=signature, position=index,
+                      confirmed=not (op == "session" and "continuation" in item))
     if not latest and not item.get("closed"):
         # This claim completed the turn only. Do not attest a skipped close in the receipt.
         item.pop("session_end", None)
@@ -356,7 +368,7 @@ def finish(db, item, target):
 
 
 def send_one(peer=None, registered=None, *, clock=time.time):
-    """Attempt one ended turn. The host never needs a worker to be available."""
+    """Check a pending pickup or send one ended turn without blocking the host."""
     cursor = {}
     reason = None
     try:
@@ -365,6 +377,13 @@ def send_one(peer=None, registered=None, *, clock=time.time):
             return "idle"
         item, target, attempts, _, _ = job
         try:
+            if item.get("pickup_policy") == "check" and not item.get("end"):
+                authorize(item, target, peer)
+                with work.queue() as db:
+                    db.execute("UPDATE pending SET body=json_set(body,'$.pickup_policy','verified'),"
+                               "due=0,attempts=0,reason=NULL WHERE target=? AND turn=? "
+                               "AND json_extract(body,'$.pickup_policy')='check'", (target, item["turn"]))
+                return "checked"
             transfer(peer, registered, job, clock, cursor)
             status, reason = "sent", "closed" if item.get("close_only") else "sent"
         except (Reject, capture.Discard, PermissionError, KeyError, ValueError, TypeError) as exc:

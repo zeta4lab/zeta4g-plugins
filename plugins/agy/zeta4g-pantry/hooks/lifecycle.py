@@ -192,6 +192,8 @@ def invocation(ctx, d, ev, recent=None):
         d.pop("awaiting_child", None)
         if not number and (hint := work.attempt(work.retry, ctx, d, turn, prompt)):
             notify(d, hint)
+        if number and (context := work.attempt(work.pickup, ctx, d)):
+            notify(d, context)
         return inject(d.pop("notices", []))
     if number:
         return {}
@@ -346,10 +348,11 @@ def checkpoint(ctx, d, data, result_text=""):
     if stage in ("begin", "pivot"):
         d["note"] = {}
         d.pop("review_stamp", None)
+        d["checks"] = {"begun": True}
         if stage == "pivot":
             memory.require_readback(d)
             d["memory"].pop("written", None)
-        d["checks"] = {"begun": True}
+            d["checks"]["pivot"] = True
         d["baseline"] = git_info(ctx)
         outcome = title_outcome(ctx, data, result_text)
         title_state = d.get("title", {}).get("status")

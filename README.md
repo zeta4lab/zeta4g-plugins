@@ -81,6 +81,11 @@ request Q&A from specific personal sources or reject a sample.
 The optional personal `pantry` entry delegates to handoff once. On resume, reuse the
 existing goal and evidence. Give each client its own device alias and session.
 
+When a changed goal produces a `pc-` ID, open a **new conversation** in the
+same registered checkout and send `Pantry continue` or the exact ID.
+After the personal access checks, Pantry attaches the prepared task and
+its handoff once. [Steps and client limits](docs/personal-autosave.md#continuing-in-a-new-conversation)
+
 | Host | Hook commands | Events | Separate login file guard |
 | --- | ---: | ---: | --- |
 | Codex | 10 | 9 | Bash |
